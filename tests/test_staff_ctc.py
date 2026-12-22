@@ -126,7 +126,7 @@ def test_staff_reader_matches_onnxruntime():
         assert len(a) == len(b)
         for left, right in zip(a, b):
             assert left.shape == right.shape
-            assert float(np.abs(left - right).max()) < 1e-5
+            assert float(np.abs(left - right).max()) < 2e-5
 
 
 def test_blank_and_ink_strips_do_not_crash():

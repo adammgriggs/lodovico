@@ -11,6 +11,9 @@ for a sign that has no staff position, just ``barLine``. Position 0 is the
 bottom line and 8 is the top line, the same counting the rest of Lodovico uses.
 The CTC blank is class 0 and is not a token.
 
+A coloured breve is its own shape, ``note.brevis.colored``, not a plain breve
+with a flag. The whole-staff reader is trained to name that token.
+
 Nothing here is copied from another optical-music program.
 """
 from __future__ import annotations

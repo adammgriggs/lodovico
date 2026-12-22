@@ -29,6 +29,7 @@ Code: `src/lodovico/rhythm/` (`read_voice`, `PROFILES`, `Settings`, `from_symbol
 | Signs | C = imperfect tempus and prolation. C| = the same values; for sounding values, a dupla or just a time signature (setting `cut_c`). O = perfect tempus. | pp. 96-99, 147, 191-192 |
 | Dots | After a note in imperfect mensuration: dot of addition, the value plus half of it. | pp. 108-109 |
 | Rests | Their value from their size; a long rest covering 3 spaces is perfect. | pp. 94-95 |
+| Rests in a triple section | Inside `O`, a bare `3`, `C3`, `C|3` or `3/2`, a breve rest is perfect (`= 3` semibreves) and a long rest stays imperfect (`= 2` perfect breves). Neither reading is flagged. Each rest can still be overridden (`perfect`: true or false). | pp. 94-95, 107 |
 | Simple ligatures | Binaria and ternaria by the propriety and perfection rules (c.s.p., s.p., c.o.p.). | pp. 87-95 (LG1-LG7) |
 | Coloration (duple) | A black note loses a third (hemiola), in groups of three. Black S + black M (minor colour) is a dotted pair (setting `minor_color`). | pp. 126-131 (CO1-CO7) |
 | Coloration (triple) | Black B = 4, L = 8, S = 2, M = 2/3: imperfect values in a perfect context. | pp. 127-129 (CO8) |
@@ -41,6 +42,20 @@ of the dot). It costs each reading by Apel's preferences and returns the cheapes
 another reading is within half a point it adds `AMBIGUOUS`. Where the passage does not add up
 to whole perfections it adds `TOTAL`. An open-ended passage, a fragment or a staff, need not
 close.
+
+### Rests inside a triple section
+
+When the voice is in a triple field — the sign `O`, a bare figure `3`, `C3`, `C|3`, or
+`3/2` — Lodovico reads rests as follows, and does not raise a review flag for the default:
+
+* A **breve rest** is perfect: three semibreves (6 minims).
+* A **long rest** stays imperfect: two perfect breves (12 minims). A long rest drawn across
+  three spaces is perfect modus and is still sent for review, unless that rest is overridden.
+
+Each rest may carry its own `perfect` true or false. That override wins over the section
+default, so a breve rest can be read as two semibreves, or a long rest as three perfect
+breves, when the print or the editor asks for it. In duple time (`C`, `C|`) a breve rest
+stays two semibreves.
 
 ## Flagged for review, never guessed
 

@@ -66,6 +66,22 @@ const tests: Record<string, () => void> = {
     const g = placeAt("clef.G", 100, yOf(2), layout(), [], {});
     assert.equal(g.pos, 2);
   },
+  g_clef_near_g_line() {
+    // Clicks near the G line, including the spaces just above and below it,
+    // must land on position 2. The G clef never stays on a space.
+    for (const raw of [1.1, 1.4, 1.6, 2.0, 2.4, 2.6, 2.9]) {
+      const p = placeAt("clef.G", 100, yOf(raw), layout(), [], {});
+      assert.equal(p.pos, 2, "clef.G at raw " + raw);
+      assert.ok(Math.abs(p.y - yOf(2)) < 1e-6);
+    }
+    const named = placeAt("clef.G2", 105, yOf(1.3), layout(), [], {});
+    assert.equal(named.pos, 2);
+    assert.ok(Math.abs(named.y - yOf(2)) < 1e-6);
+    const spaceAbove = placeAt("clef.G", 108, yOf(3), layout(), [], {});
+    assert.equal(spaceAbove.pos, 2);
+    const spaceBelow = placeAt("clef.G", 112, yOf(1), layout(), [], {});
+    assert.equal(spaceBelow.pos, 2);
+  },
   custos_and_accidental() {
     const c = placeAt("custos", 140, yOf(3) + 1, layout(), [], {});
     assert.equal(c.pos, 3);
