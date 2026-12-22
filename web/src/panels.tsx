@@ -89,7 +89,7 @@ function SymbolCorrection({ r }: { r: Region }) {
       <p class="reading" data-testid="symbol-reading">
         {rd == null ? "Reading…" : rd.staff == null ? "Not on a staff that was found." :
           isNote ? <>Reads <b>{rd.pname ? spell(rd.pname, rd.oct, rd.accid_ges, noteLanguage) : (rd.pitch || "?")}</b> · staff {rd.staff}, position {rd.pos}{rd.how === "user" ? " (set by you)" : ""}{rd.unsure ? " · unsure" : ""}</>
-          : isAcc ? <>Staff {rd.staff}, position {rd.pos}{rd.how === "user" ? " (set by you)" : ""} · {rd.role === "signature" ? "key signature" : rd.heeded === false ? "unheeded" : "heeded"}{r.heeded != null ? " (set by you)" : ""}</>
+          : isAcc ? <>Staff {rd.staff}, position {rd.pos}{rd.how === "user" ? " (set by you)" : ""} · {rd.role === "signature" ? "key signature" : rd.role === "unlikely" ? "not a key signature" : rd.heeded === false ? "unheeded" : "heeded"}{r.heeded != null ? " (set by you)" : ""}</>
           : <>Staff {rd.staff}{rd.pitch ? ` · ${rd.pitch}` : ""}</>}
       </p>
       <div class="row">
@@ -123,7 +123,19 @@ function SymbolCorrection({ r }: { r: Region }) {
       {rd?.staff != null && <button type="button" data-testid="check-staff" title="A checked staff is a reading you accept. It is kept, and it can teach the staff reader if adaptation is on."
         onClick={() => checkStaff(r.page_id, rd.staff as number, true)}>Mark staff {rd.staff} checked</button>}
       <small class="prov" data-testid="provenance">{prov}{r.intent === "emendation" ? " — the source is wrong (not used for training)" : r.intent === "reading" ? " — Lodovico misread this" : ""}</small>
+      <ReadingFlags regionId={r.id} />
     </div>
+  );
+}
+
+/** Flags for the selected symbol, so a misread key-signature flat is visible. */
+function ReadingFlags({ regionId }: { regionId: string }) {
+  const flags = useStore((s) => (s.reading?.flags || []).filter((f) => f.region === regionId));
+  if (!flags.length) return null;
+  return (
+    <ul class="reading-flags" data-testid="reading-flags">
+      {flags.map((f) => <li key={f.code + f.message}>{f.message}</li>)}
+    </ul>
   );
 }
 
@@ -258,10 +270,10 @@ export function RegionsPanel() {
       </div>
       {sel ? <RegionEditor r={sel} /> : <p class="hint">Choose the Draw tool (R) and drag on the page to mark a region. A accepts the symbol in the list and moves to the next; X rejects it and moves on. S goes to the next symbol. H hides the boxes. To add a symbol the reader missed, choose Add symbol (E), pick its type in the palette and click it on the page.</p>}
       <UnderlayEditor />
-      <ul data-testid="region-list" ref={listRef}>
+      <ul class="region-scroll" data-testid="region-list" ref={listRef}>
         {[...readingOrder(regions, layout).filter((r) => r.id === regionId || showSymbol(r, reviewShow, reviewClass)),
           ...regions.filter((r) => r.kind !== "symbol")].map((r) => (
-          <li class={`${r.id === regionId ? "on" : ""}${r.status === "suggested" ? " suggested" : ""}`} onClick={() => setState({ regionId: r.id })} data-region={r.id}>
+          <li class={`${r.id === regionId ? "on" : ""}${r.status === "suggested" ? " suggested" : ""}`} onClick={() => setState({ regionId: r.id, followSymbol: true })} data-region={r.id}>
             <i style={{ background: KIND_COLOURS[r.kind] }} />
             {r.label || (r.kind === "symbol" ? r.cls : r.kind)} <small>{r.id}{r.rotate ? ` · ${r.rotate}°` : ""}{r.status === "suggested" ? ` · ${Math.round((r.confidence ?? 0) * 100)}%?` : ""}</small>
           </li>

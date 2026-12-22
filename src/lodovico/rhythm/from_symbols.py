@@ -8,7 +8,8 @@ REST = {"rest.maxima": ("Mx", None), "rest.longa.perfecta": ("L", 3), "rest.long
         "rest.semiminima": ("Sm", None), "rest.fusa": ("F", None)}
 from .signs import near_sign, parse_class
 # no duration of their own (pitch, layout or editorial matters)
-SILENT = {"clef.C", "clef.F", "clef.G", "accid.flat", "accid.sharp", "accid.natural", "custos", "barLine",
+SILENT = {"clef.C", "clef.F", "clef.G", "accid.flat", "accid.sharp", "accid.natural",
+          "accid.dblsharp", "accid.dblflat", "custos", "barLine",
           "barLine.double", "repeat.sign", "fermata", "signum.congruentiae", "stem", "ledger"}
 
 
