@@ -30,6 +30,12 @@ def head_y(gray: np.ndarray | None, cls: str, box, space: float, line_ys=None) -
     x, y, w, h = (float(v) for v in box)
     cy = y + h / 2
     if cls == "accid.flat":
+        # The bowl sits on the flat's own line or space. A fixed fraction of the
+        # box is only a fallback: a box shifted up the stem reads the flat too high.
+        if gray is not None:
+            found = flat_bowl_y(gray, box, space, line_ys)
+            if found is not None:
+                return found, "the bowl of the flat"
         return y + 0.72 * h, "the bowl of the flat"
     if cls not in STEMMED or gray is None or h < 1.6 * space:
         return cy, "the middle of the box"
@@ -141,6 +147,75 @@ def head_y(gray: np.ndarray | None, cls: str, box, space: float, line_ys=None) -
     if wts.sum() <= 0:
         return cy, "the middle of the box"
     return Y0 + float((rows * wts).sum() / wts.sum()) + 0.5, "the note head (densest part of the ink)"
+
+
+def flat_bowl_y(gray: np.ndarray, box, space: float, line_ys=None) -> float | None:
+    """The height of a flat's bowl, from the ink.
+
+    A flat is a stem with a round or square bowl. The bowl is the wide part.
+    Its middle is the staff step the flat names. Staff lines are left out so a
+    line crossing the bowl does not pull the reading. The search reaches a
+    little past the box, because a detector box can sit high on the stem and
+    still cover the bowl. Returns None when the bowl cannot be seen.
+    """
+    if gray is None or not (space and space > 1):
+        return None
+    x, y, w, h = (float(v) for v in box)
+    pad_x, pad_y = 0.25 * space, 0.55 * space
+    X0 = int(max(0, x - pad_x))
+    X1 = int(min(gray.shape[1], x + w + pad_x))
+    Y0 = int(max(0, y - pad_y))
+    Y1 = int(min(gray.shape[0], y + h + pad_y))
+    if X1 - X0 < 3 or Y1 - Y0 < 4:
+        return None
+    big = gray[max(0, Y0 - int(space)):min(gray.shape[0], Y1 + int(space)),
+               max(0, X0 - int(space)):min(gray.shape[1], X1 + int(space))]
+    if big.size == 0:
+        return None
+    ink = gray[Y0:Y1, X0:X1] <= _otsu(big)
+    rows = np.arange(Y0, Y1)
+    on_line = np.zeros(len(rows), bool)
+    if line_ys is not None:
+        thick = max(1, int(round(0.12 * space)))
+        for ly in line_ys:
+            on_line |= np.abs(rows - float(ly)) <= thick
+    width = np.zeros(len(rows))
+    for i in range(len(rows)):
+        if on_line[i]:
+            continue
+        xs = np.where(ink[i])[0]
+        if len(xs):
+            width[i] = xs[-1] - xs[0] + 1
+    # Bridge the rows a staff line hid, so a bowl crossed by a line stays one shape.
+    for i in np.where(on_line)[0]:
+        above = width[i - 1] if i else 0.0
+        below = width[i + 1] if i + 1 < len(width) else 0.0
+        width[i] = max(above, below)
+    if width.max() < 0.28 * space:
+        return None
+    wide = width >= max(0.32 * space, 0.55 * float(width.max()))
+    idx = np.where(wide)[0]
+    if len(idx) < 2:
+        return None
+    # A square bowl is wide only on its top and bottom bars. Join wide rows
+    # that belong to the same bowl, then take the tallest group.
+    runs: list[tuple[int, int]] = []
+    start = prev = int(idx[0])
+    gap = max(2, int(round(0.45 * space)))
+    for i in list(map(int, idx[1:])) + [None]:
+        if i is None or i > prev + gap:
+            runs.append((start, prev))
+            if i is not None:
+                start = i
+        if i is not None:
+            prev = i
+    tall = [r for r in runs if r[1] - r[0] + 1 >= max(3, int(round(0.35 * space)))] or runs
+    a, b = max(tall, key=lambda r: (r[1] - r[0], r[1]))
+    weights = width[a:b + 1]
+    centres = np.arange(a, b + 1)
+    if weights.sum() <= 0:
+        return None
+    return float(Y0 + (centres * weights).sum() / weights.sum())
 
 
 def staff_position(y: float, line_ys: list[float]) -> tuple[int, float]:

@@ -47,6 +47,7 @@ export const ACTIONS: Action[] = [
   { id: "symbol.pitchDown", label: "Selected note / accidental / custos: one staff step down", keys: ["K"] },
   { id: "symbol.pitchOctaveUp", label: "Selected note / accidental / custos: one octave up", keys: ["Shift+I"] },
   { id: "symbol.pitchOctaveDown", label: "Selected note / accidental / custos: one octave down", keys: ["Shift+K"] },
+  { id: "symbol.enharmonic", label: "Cycle the spelling of the selected or just-played note", keys: ["J"] },
   { id: "region.nudgeLeft", label: "Nudge the selected box left", keys: ["ArrowLeft"] },
   { id: "region.nudgeRight", label: "Nudge the selected box right", keys: ["ArrowRight"] },
   { id: "region.nudgeUp", label: "Nudge the selected box up", keys: ["ArrowUp"] },

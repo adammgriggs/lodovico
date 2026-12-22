@@ -81,6 +81,8 @@ _S: list[tuple[str, str, str]] = [
     ("accid.flat", "Flat", "accid[@accid='f']"),
     ("accid.sharp", "Sharp", "accid[@accid='s']"),
     ("accid.natural", "Natural", "accid[@accid='n']"),
+    ("accid.dblsharp", "Double sharp", "accid[@accid='ss']"),
+    ("accid.dblflat", "Double flat", "accid[@accid='ff']"),
     ("dot", "Dot (division or addition)", "dot"),
     ("custos", "Custos (direct)", "custos"),
     ("barLine", "Bar line / division stroke", "barLine"),

@@ -48,13 +48,15 @@ export type OverlayLayer = {
   draw: (ctx: OverlayContext) => any;
 };
 
-function NoteGlyph({ cls, pos, sp }: { cls: string; pos: number; sp: number }) {
+function NoteGlyph({ cls, pos, sp, stemUp }: { cls: string; pos: number; sp: number; stemUp?: boolean }) {
   const base = cls.endsWith(".colored") ? cls.slice(0, -8) : cls;
   const stemmed = base === "note.minima" || base === "note.semiminima" || base === "note.fusa" || base === "note.semifusa";
   const diamond = base === "note.semibrevis" || stemmed;
   const hw = sp * (base === "note.maxima" ? 0.95 : base === "note.longa" ? 0.75 : 0.55);
   const hh = sp * (diamond ? 0.4 : 0.42);
-  const up = pos <= 4;
+  // Follow the stem that was found. When the direction is unknown, notes on the
+  // middle line and below usually have the stem up.
+  const up = stemUp ?? pos <= 4;
   const nFlags = base === "note.fusa" ? 1 : base === "note.semifusa" ? 2 : 0;
   const xStem = up ? hw * 0.82 : -hw * 0.82;
   const yTip = up ? -sp * 2.3 : sp * 2.3;
@@ -117,6 +119,24 @@ function SignGlyph({ cls, sp }: { cls: string; sp: number }) {
       <g>
         <line class="shadow-ink" x1={-sp * 0.12} y1={-sp * 0.95} x2={-sp * 0.12} y2={sp * 0.55} />
         <path class="shadow-ink" d={`M ${-sp * 0.12} ${sp * 0.05} c ${sp * 0.55} ${-sp * 0.05}, ${sp * 0.55} ${sp * 0.55}, 0 ${sp * 0.45}`} />
+      </g>
+    );
+  }
+  if (cls === "accid.dblflat") {
+    return (
+      <g>
+        <line class="shadow-ink" x1={-sp * 0.28} y1={-sp * 0.95} x2={-sp * 0.28} y2={sp * 0.55} />
+        <path class="shadow-ink" d={`M ${-sp * 0.28} ${sp * 0.05} c ${sp * 0.4} ${-sp * 0.05}, ${sp * 0.4} ${sp * 0.55}, 0 ${sp * 0.45}`} />
+        <line class="shadow-ink" x1={sp * 0.02} y1={-sp * 0.95} x2={sp * 0.02} y2={sp * 0.55} />
+        <path class="shadow-ink" d={`M ${sp * 0.02} ${sp * 0.05} c ${sp * 0.4} ${-sp * 0.05}, ${sp * 0.4} ${sp * 0.55}, 0 ${sp * 0.45}`} />
+      </g>
+    );
+  }
+  if (cls === "accid.dblsharp") {
+    return (
+      <g>
+        <line class="shadow-ink" x1={-sp * 0.28} y1={-sp * 0.28} x2={sp * 0.28} y2={sp * 0.28} />
+        <line class="shadow-ink" x1={-sp * 0.28} y1={sp * 0.28} x2={sp * 0.28} y2={-sp * 0.28} />
       </g>
     );
   }
@@ -190,7 +210,7 @@ function SignGlyph({ cls, sp }: { cls: string; sp: number }) {
   return <circle class="shadow-head" cx="0" cy="0" r={sp * 0.28} />;
 }
 
-export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy }: { cls: string; pos: number; sp: number; sx: number; sy: number; free: boolean; ix: number; iy: number }) {
+export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp }: { cls: string; pos: number; sp: number; sx: number; sy: number; free: boolean; ix: number; iy: number; stemUp?: boolean }) {
   const ledgers = free ? [] : ledgerPositions(pos);
   const half = sp * 1.25;
   const ixText = Number.isFinite(ix) ? String(Math.round(ix * 100) / 100) : "";
@@ -201,7 +221,7 @@ export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy }: { cls: string
       {ledgers.map((p) => (
         <line key={p} class="shadow-ledger" data-testid="shadow-ledger" x1={-half} x2={half} y1={((pos - p) * sp) / 2} y2={((pos - p) * sp) / 2} />
       ))}
-      {cls.startsWith("rest.") ? <RestGlyph cls={cls} sp={sp} /> : cls.startsWith("note.") ? <NoteGlyph cls={cls} pos={pos} sp={sp} /> : <SignGlyph cls={cls} sp={sp} />}
+      {cls.startsWith("rest.") ? <RestGlyph cls={cls} sp={sp} /> : cls.startsWith("note.") ? <NoteGlyph cls={cls} pos={pos} sp={sp} stemUp={stemUp} /> : <SignGlyph cls={cls} sp={sp} />}
     </g>
   );
 }
@@ -323,6 +343,18 @@ export const hoverShadowLayer: OverlayLayer = {
   },
 };
 
+/** True when the box reaches farther above the note head than below it. */
+function stemGoesUp(r: Region, ctx: OverlayContext): boolean | undefined {
+  const rd = ctx.reading?.page === r.page_id ? ctx.reading.symbols[r.id] : undefined;
+  const head = typeof rd?.y === "number" ? rd.y : null;
+  if (head == null || !(r.h > 0)) return undefined;
+  const above = head - r.y;
+  const below = r.y + r.h - head;
+  if (above > below + 2) return true;
+  if (below > above + 2) return false;
+  return undefined;
+}
+
 /** Where a recognised symbol sits on the staff, in page pixels. */
 function symbolSpot(r: Region, ctx: OverlayContext): { x: number; y: number; pos: number; sp: number; free: boolean } {
   const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
@@ -358,7 +390,7 @@ export const scoreOverlayLayer: OverlayLayer = {
           const suggested = r.status === "suggested";
           return (
             <g key={r.id} class={`score-mark${suggested ? " suggested" : " confirmed"}`} data-region={r.id} data-status={r.status || "confirmed"}>
-              <ShadowMark cls={r.cls || "other"} pos={spot.pos} sp={sp} sx={sx} sy={sy} free={spot.free} ix={spot.x} iy={spot.y} />
+              <ShadowMark cls={r.cls || "other"} pos={spot.pos} sp={sp} sx={sx} sy={sy} free={spot.free} ix={spot.x} iy={spot.y} stemUp={stemGoesUp(r, ctx)} />
             </g>
           );
         })}

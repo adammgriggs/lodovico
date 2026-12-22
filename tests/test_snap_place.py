@@ -20,6 +20,7 @@ CASES = [
     "accidental_on_note_head",
     "ligature_unchanged",
     "note_names_and_review_order",
+    "midi_spelling_and_menu",
     "bad_input",
 ]
 

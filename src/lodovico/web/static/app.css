@@ -3,6 +3,7 @@
 html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d1d1f; background: #f3f3f3; }
 #dock { position: absolute; inset: 0; }
 .pane { height: 100%; overflow: auto; box-sizing: border-box; background: #fff; }
+.pane:has(.regions) { overflow: hidden; }
 button { font: inherit; padding: 3px 9px; border: 1px solid #bbb; background: #fafafa; border-radius: 4px; cursor: pointer; }
 button:hover:not(:disabled) { background: #eef3ff; border-color: #7a9cff; }
 button:disabled { opacity: .45; cursor: default; }
@@ -105,7 +106,10 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .thumbcard small, .thumbcard .tag { display: block; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .thumbcard .tag { color: #666; }
 
-/* regions */
+/* regions: the tools and the selected symbol stay put; only the long list scrolls */
+.regions { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
+.regions .region-scroll { flex: 1; min-height: 0; overflow: auto; }
+.reading-flags { margin: 4px 0 0; padding-left: 18px; color: #8a5a00; font-size: 12px; }
 .regions ul { list-style: none; margin: 0; padding: 0; }
 .regions li { padding: 4px 8px; cursor: pointer; border-bottom: 1px solid #f3f3f3; }
 .regions li.on { background: #e5edff; }
@@ -185,6 +189,7 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .ctx-sub { position: relative; }
 .ctx-sub > .ctx-list { display: none; position: absolute; left: 100%; top: -4px; min-width: 180px; max-height: 70vh; overflow: auto;
   background: #fff; border: 1px solid #c8c8c8; border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.22); padding: 4px 0; }
+.ctx-sub.flip > .ctx-list { left: auto; right: 100%; }
 .ctx-sub.open > .ctx-list, .ctx-sub:hover > .ctx-list { display: block; }
 .ctx-caret { color: #666; font-size: 11px; }
 .ctx-more { font-weight: 500; }

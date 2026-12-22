@@ -3,6 +3,7 @@
 import type { Region } from "./api";
 import { noteHead } from "./noteplace";
 import { boxAround, hasPosition, isTimeSign, TIME_SIGNS } from "./palette";
+import { alterName, chooseSpelling, midiOf, nextSpelling, type Spelling } from "./midi";
 import { addSymbol, correctSymbol, deleteRegion, pageRegions, stepPitch, toggleDot } from "./project";
 import { nearestLine, placeAt, staffAt, yForPos, type StaffHit } from "./snap";
 import { getState, setState, showError, toast } from "./store";
@@ -14,7 +15,8 @@ const POS_MAX = 20;
 const CLEF_PITCH: Record<string, { letter: string; oct: number }> = {
   C: { letter: "c", oct: 4 }, F: { letter: "f", oct: 3 }, G: { letter: "g", oct: 4 },
 };
-const ACC_CLASS: Record<string, string> = { s: "accid.sharp", f: "accid.flat", n: "accid.natural" };
+const ACC_CLASS: Record<string, string> = { s: "accid.sharp", f: "accid.flat", n: "accid.natural", ss: "accid.dblsharp", ff: "accid.dblflat" };
+const ACC_ALTER: Record<string, number> = { "accid.sharp": 1, "accid.flat": -1, "accid.natural": 0, "accid.dblsharp": 2, "accid.dblflat": -2 };
 
 export const DURATIONS: { id: string; label: string }[] = [
   { id: "semifusa", label: "semifusa" },
@@ -266,8 +268,8 @@ function nextEvent(current: Region): Region | null {
 
 function advance(current: Region) {
   const next = nextEvent(current);
-  if (next) setState({ regionId: next.id, noteAfter: current.id });
-  else setState({ regionId: null, noteAfter: current.id });
+  if (next) setState({ regionId: next.id, noteAfter: current.id, followSymbol: true });
+  else setState({ regionId: null, noteAfter: current.id, followSymbol: true });
 }
 
 function remember(p: Pitch | null) {
@@ -556,3 +558,140 @@ export function stepSelected(dir: number): boolean {
 export function octaveSelected(dir: number): boolean {
   return stepSelected(dir * 7);
 }
+
+function signatureOnStaff(staff: number | null, x: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  const reading = getState().reading?.symbols || {};
+  for (const r of regions()) {
+    const rd = reading[r.id];
+    if (!rd || rd.role !== "signature" || !rd.pitch) continue;
+    if (staff != null && rd.staff !== staff + 1) continue;
+    const letter = rd.pitch[0]?.toLowerCase();
+    if (!letter) continue;
+    out[letter] = ACC_ALTER[r.cls || ""] ?? 0;
+  }
+  return out;
+}
+
+function spellingOf(r: Region): Spelling | null {
+  const rd = getState().reading?.symbols[r.id];
+  if (rd?.pname && typeof rd.oct === "number") {
+    const acc = rd.accid_ges || "";
+    const alter = acc === "s" ? 1 : acc === "f" ? -1 : acc === "ss" || acc === "x" ? 2 : acc === "ff" ? -2 : 0;
+    return { letter: rd.pname, oct: rd.oct, alter };
+  }
+  return null;
+}
+
+async function writeEditorialAccidental(note: Region, needed: number, signature: number, pos: number, st: StaffHit | null) {
+  const space = st?.space ?? 20;
+  const y = st ? yForPos(st, pos) : centre(note).y;
+  const existing = leadingAccidental(note, space, y);
+  const delta = needed - signature;
+  const want = delta === 0 ? "" : delta === 1 ? "s" : delta === -1 ? "f" : delta >= 2 ? "ss" : "ff";
+  // A printed accidental that would change this correction is left in place but not heeded.
+  if (existing && existing.intent !== "emendation") {
+    if (want === "" && (ACC_ALTER[existing.cls || ""] ?? 0) === needed) return;
+    if (existing.heeded !== false) correctSymbol(existing, { heeded: false }, "MIDI pitch");
+  } else if (existing && existing.intent === "emendation") {
+    if (!want) {
+      await deleteRegion(existing, "remove editorial accidental");
+      return;
+    }
+    const cls = ACC_CLASS[want];
+    if (existing.cls !== cls || existing.pos !== pos) correctSymbol(existing, { cls, pos, intent: "emendation" }, "MIDI pitch");
+    return;
+  }
+  if (!want) return;
+  const pageId = getState().pageId;
+  if (!pageId) return;
+  const box = clampBox(boxAround(ACC_CLASS[want], note.x - 0.55 * space, y, space));
+  await addSymbol(pageId, box, ACC_CLASS[want], pos, "user-click", false, false, "emendation");
+}
+
+async function placeSpelling(note: Region, spelling: Spelling) {
+  const staff = onStaff(note);
+  const clef = activeClef(staff, centre(note).x);
+  if (!clef) {
+    toast("Add a clef on this staff first, so a played key has a pitch.", "", "info");
+    return;
+  }
+  const pos = posForPitch({ letter: spelling.letter, oct: spelling.oct }, clef);
+  if (pos == null || pos < POS_MIN || pos > POS_MAX) {
+    toast("That pitch is too far above or below the staff.", "", "info");
+    return;
+  }
+  const st = staffNear(centre(note).x, centre(note).y);
+  const patch: { pos: number; box?: [number, number, number, number] } = { pos };
+  if (st) patch.box = clampBox([note.x, Math.round(yForPos(st, pos) - note.h / 2), note.w, note.h]);
+  correctSymbol(note, patch, "MIDI pitch");
+  const signature = signatureOnStaff(staff, centre(note).x)[spelling.letter] ?? 0;
+  await writeEditorialAccidental(note, spelling.alter, signature, pos, st);
+  remember({ letter: spelling.letter, oct: spelling.oct });
+}
+
+/** A MIDI key sets the selected note, or enters the next note while note input is on. */
+export function enterMidi(midi: number) {
+  enqueue(() => enterMidiNow(midi));
+}
+
+async function enterMidiNow(midi: number) {
+  const sel = selected();
+  const note = sel && (sel.cls || "").startsWith("note.") ? sel : null;
+  if (note) {
+    const staff = onStaff(note);
+    const prev = previousNote(staff, centre(note).x, note.id);
+    const spelling = chooseSpelling(midi, signatureOnStaff(staff, centre(note).x), prev ? spellingOf(prev) : null);
+    if (!spelling) return;
+    await placeSpelling(note, spelling);
+    if (getState().noteInput) advance(note);
+    else setState({ regionId: note.id, followSymbol: true });
+    return;
+  }
+  if (!getState().noteInput) {
+    toast("Select a note, or turn on note input, before playing a MIDI key.", "", "info");
+    return;
+  }
+  const spot = anchorSpot();
+  if (!spot) {
+    toast("Find the staves first, then enter the note.", "", "info");
+    return;
+  }
+  const prev = previousNote(spot.st.index, spot.x, null);
+  const spelling = chooseSpelling(midi, signatureOnStaff(spot.st.index, spot.x), prev ? spellingOf(prev) : getState().noteRef ? { letter: getState().noteRef!.letter, oct: getState().noteRef!.oct, alter: 0 } : null);
+  if (!spelling) return;
+  const clef = activeClef(spot.st.index, spot.x);
+  if (!clef) {
+    toast("Add a clef on this staff first, so a played key has a pitch.", "", "info");
+    return;
+  }
+  const pos = posForPitch({ letter: spelling.letter, oct: spelling.oct }, clef);
+  if (pos == null) return;
+  const dur = getState().noteDur;
+  const coloured = getState().noteColored && !["semiminima", "fusa", "semifusa"].includes(dur);
+  await insertAt(coloured ? `note.${dur}.colored` : `note.${dur}`, pos, null);
+  const madeId = getState().noteAfter;
+  const made = madeId ? regions().find((r) => r.id === madeId) : null;
+  if (made) {
+    const signature = signatureOnStaff(spot.st.index, spot.x)[spelling.letter] ?? 0;
+    await writeEditorialAccidental(made, spelling.alter, signature, pos, spot.st);
+  }
+  remember({ letter: spelling.letter, oct: spelling.oct });
+  setState({ followSymbol: true });
+}
+
+/** J: the next spelling of the same sounding pitch. */
+export function cycleEnharmonic(): boolean {
+  const sel = selected();
+  const after = getState().noteAfter ? regions().find((r) => r.id === getState().noteAfter) : null;
+  const note = sel && (sel.cls || "").startsWith("note.") ? sel : after && (after.cls || "").startsWith("note.") ? after : null;
+  if (!note) return false;
+  const cur = spellingOf(note);
+  if (!cur) return false;
+  const next = nextSpelling(cur);
+  if (!next) return false;
+  enqueue(() => placeSpelling(note, next).then(() => setState({ regionId: note.id, followSymbol: true })));
+  return true;
+}
+
+export { midiOf };

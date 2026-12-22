@@ -160,6 +160,22 @@ def test_semibreve_on_a_minims_head_is_one_note():
     assert len(detector.drop_duplicate_notes(other)) == 2
 
 
+def test_downward_stem_on_the_middle_line_is_still_a_note():
+    """A note on the middle line usually has its stem up, but a downward stem is
+    still that note. The head, not the stem direction, gives the staff position."""
+    g = _page()
+    head = int(LINES[2])  # middle line, position 4
+    box = _note(g, 50, head, filled=False, flag=False, stem_up=False)
+    from lodovico.pitch.staffpos import head_y, staff_position
+    y, _how = head_y(g, "note.minima", box, SP, LINES)
+    pos, off = staff_position(y, LINES)
+    assert pos == 4 and off < 0.35
+    checked = check_note(g, box, LINES, SP, "note.minima")
+    assert checked["cls"] == "note.minima"
+    # The head sits at the top of the box when the stem goes down.
+    assert checked["measures"]["head"] == "top"
+
+
 def test_two_stemmed_boxes_on_one_note_keep_the_stronger():
     a = {"cls": "note.minima", "score": 0.5, "box": [10, 10, 20, 70], "staff": 0}
     b = {"cls": "note.fusa", "score": 0.3, "box": [11, 12, 20, 68], "staff": 0}
