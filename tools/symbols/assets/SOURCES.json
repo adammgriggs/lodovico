@@ -1,0 +1,18 @@
+{
+  "Bravura.otf": {
+    "what": "Bravura music font (SMuFL), used only to draw synthetic training staves",
+    "url": "https://raw.githubusercontent.com/steinbergmedia/bravura/master/redist/otf/Bravura.otf",
+    "repo_commit": "37b194378b710cc40e406ab6c4b07608bb9548ae",
+    "sha256": "cdf0f893ee1fdb64b7f6713d71ee0dcfc349c0ac01429a8e451b01a9e79f5f3b",
+    "licence": "SIL Open Font License 1.1 (Bravura-OFL.txt); Reserved Font Name 'Bravura'",
+    "fetched": "2026-12-01"
+  },
+  "CormorantGaramond.ttf": {
+    "what": "Cormorant Garamond, a Garamond-style text face, used only for synthetic lyrics",
+    "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/cormorantgaramond/CormorantGaramond%5Bwght%5D.ttf",
+    "sha256": "b20b7d9626dd956b2c5e558692ad328b1f19e3275e2782db4fa07670d83f35e0",
+    "licence": "SIL Open Font License 1.1 (CormorantGaramond-OFL.txt)",
+    "fetched": "2026-12-01"
+  },
+  "note": "The fonts are redistributed unchanged, with their licences, as the OFL allows. They are not part of the Lodovico app; only the training tools use them."
+}

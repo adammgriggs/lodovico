@@ -1,0 +1,606 @@
+"""An adapted copy of the staff reader, kept per source in the project folder.
+
+The packaged model is never modified. Adaptation is off unless the project asks
+for it. When it is on, a correction of a misreading (not an editorial change to
+a wrong source) starts a short fine-tune on that staff plus a few earlier
+examples and a handful of the original synthetic staves, so the copy does not
+forget everything else. Staves the person has checked or corrected are not
+read again afterwards.
+
+A damaged adapted file is ignored and the original model is used, with a plain
+message. Reset deletes the copy.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import threading
+from pathlib import Path
+
+import numpy as np
+
+from .. import errors as E
+from .ctc import BASE_NAME, MODEL_DIR, prepare_strip
+from .strips import staff_geometry
+
+ADAPTED_ONNX = "staff-ctc-adapted.onnx"
+ADAPTED_PT = "staff-ctc-adapted.pt"
+ADAPTED_JSON = "staff-ctc-adapted.json"
+REPLAY_NPZ = "staff-ctc-replay.npz"
+REPLAY_JSON = "staff-ctc-replay.json"
+_LOCK = threading.Lock()
+MAX_EXAMPLES = 8
+# Checked staves and reading corrections from earlier pieces stay in the replay
+# after those pages leave the working set, but a long source must not crowd out
+# the piece in hand.
+EARLIER_EXAMPLES = 24
+MAX_STEPS = 30
+
+
+def _source_id(project, source_id: str | None) -> str:
+    holdings = project.data.holdings
+    if source_id:
+        if not any(h.id == source_id for h in holdings):
+            raise E.UsageError(f"There is no source '{str(source_id)[:40]}' in this project.")
+        return source_id
+    if not holdings:
+        raise E.UsageError("This project has no source yet.")
+    return holdings[0].id
+
+
+def models_dir(project, source_id: str | None = None) -> Path:
+    """Folder for one source's adapted reader. The id is a fixed shape, so it cannot escape the folder."""
+    sid = _source_id(project, source_id)
+    if "/" in sid or "\\" in sid or sid.startswith("."):
+        raise E.UsageError("That source id is not valid.")
+    d = project.path / "models" / sid
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise E.storage_error_from_oserror(e, "keep the adapted reader") from None
+    return d
+
+
+def _reader_file(project, source_id: str) -> Path:
+    """The adapted reader file that belongs to this source."""
+    return project.path / "models" / source_id / ADAPTED_ONNX
+
+
+def _check_adapted(path: Path) -> tuple[bool, str]:
+    if not path.is_file():
+        return False, ""
+    card_path = path.with_suffix(".json")
+    damaged = ("The adapted staff reader for this source is damaged, so Lodovico is using "
+               "the original. You can reset it.")
+    try:
+        card = json.loads(card_path.read_text(encoding="utf-8"))
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if not isinstance(card, dict) or card.get("sha256") != digest or card.get("base") != "staff-ctc-1":
+            return False, damaged
+        return True, ""
+    except (OSError, ValueError, TypeError):
+        return False, damaged
+
+
+def reader_status(project, source_id: str | None = None) -> dict:
+    """What this project is using, without loading the network.
+
+    ``adapted`` is about one source (the first, unless another is named). Each
+    source is also listed, so a print and a manuscript can be told apart.
+    """
+    d = project.data
+    sid = _source_id(project, source_id) if d.holdings else ""
+    ok, fallback = (False, "")
+    if sid:
+        ok, fallback = _check_adapted(_reader_file(project, sid))
+    per = []
+    for h in d.holdings:
+        good, note = _check_adapted(_reader_file(project, h.id))
+        per.append({"id": h.id, "name": h.name, "kind": h.kind, "adapted": good, "fallback": note})
+    return {"recogniser": d.recogniser, "learn": bool(d.learn_recogniser), "adapted": ok,
+            "fallback": fallback, "source": sid, "sources": per}
+
+
+def resolved_model(project, source_id: str | None = None) -> tuple[Path | None, str]:
+    """The adapted file for this source, or None for the packaged model. A bad copy is not returned."""
+    if not project.data.holdings:
+        return None, ""
+    sid = _source_id(project, source_id)
+    path = _reader_file(project, sid)
+    ok, fallback = _check_adapted(path)
+    if ok:
+        return path, ""
+    return None, fallback
+
+
+def reset_adapted(project, source_id: str | None = None) -> dict:
+    """Delete one source's copy, or every source's copy. The packaged model is not touched."""
+    removed = []
+    if source_id:
+        ids = [_source_id(project, source_id)]
+        bases = [project.path / "models" / ids[0]]
+    else:
+        ids = [h.id for h in project.data.holdings]
+        bases = [project.path / "models" / i for i in ids]
+    for base in bases:
+        for name in (ADAPTED_ONNX, ADAPTED_PT, ADAPTED_JSON):
+            f = base / name
+            try:
+                if f.is_file():
+                    f.unlink()
+                    removed.append(name)
+            except OSError as e:
+                raise E.storage_error_from_oserror(e, "reset the adapted reader") from None
+    if removed:
+        message = "The adapted staff reader was removed. The original reader is being used again."
+    else:
+        message = "This was already using the original staff reader."
+    return {"reset": True, "removed": removed, "message": message, "source": source_id or (ids[0] if ids else "")}
+
+
+def set_reader(project, *, recogniser: str | None = None, learn: bool | None = None) -> dict:
+    if recogniser is not None and recogniser not in ("detector", "staff-ctc"):
+        raise E.UsageError("The reader must be 'detector' (symbol boxes) or 'staff-ctc' (the whole staff).")
+    if learn is not None and not isinstance(learn, bool):
+        raise E.UsageError("Adapt must be on or off.")
+    with project.transaction() as d:
+        if recogniser is not None:
+            d.recogniser = recogniser
+        if learn is not None:
+            d.learn_recogniser = learn
+    return reader_status(project)
+
+
+def set_staff_checked(project, page_id: str, staff_1based: int, checked: bool) -> dict:
+    """Mark staff ``staff_1based`` (1 is the first staff on the page) as checked, or clear it."""
+    from ..model import StaffCheck
+    from ..ops import edit_time
+    if isinstance(staff_1based, bool) or not isinstance(staff_1based, int) or not 1 <= staff_1based <= 400:
+        raise E.UsageError("The staff number must be a whole number from 1 up (1 is the first staff on the page).")
+    if not isinstance(checked, bool):
+        raise E.UsageError("Checked must be yes or no.")
+    index = staff_1based - 1
+    with project.transaction() as d:
+        if d.page(page_id) is None:
+            raise E.UsageError(f"There is no page '{str(page_id)[:40]}' in this project.")
+        if checked and page_id not in d.working:
+            raise E.UsageError(
+                "This page is not in the working set, so it was not used to teach the reader.",
+                "Add the page to the working set first. A staff you already marked stays marked.")
+        d.staff_checks = [c for c in d.staff_checks if not (c.page_id == page_id and c.staff == index)]
+        if checked:
+            d.staff_checks.append(StaffCheck(page_id=page_id, staff=index, checked=edit_time()))
+    return {"page": page_id, "staff": staff_1based, "checked": checked}
+
+
+def _zones(staves) -> list[dict]:
+    out = []
+    for i, st in enumerate(staves or []):
+        try:
+            x0, x1, space, _mx, my = staff_geometry(st)
+        except (KeyError, IndexError, TypeError, ValueError):
+            continue
+        if not (space > 1 and np.isfinite(space)):
+            continue
+        out.append({"index": i, "x0": float(x0), "x1": float(x1), "space": float(space),
+                     "ym": float(np.median(my))})
+    return out
+
+
+def _staff_of_box(box, zones) -> int | None:
+    try:
+        x, y, w, h = (float(v) for v in box)
+    except (TypeError, ValueError):
+        return None
+    cx, cy = x + w / 2, y + h / 2
+    best, bd = None, None
+    for z in zones:
+        s = z["space"]
+        if not z["x0"] - 3 * s <= cx <= z["x1"] + 3 * s:
+            continue
+        d = abs(cy - z["ym"])
+        if d <= 8 * s and (bd is None or d < bd):
+            best, bd = z["index"], d
+    return best
+
+
+def _protected(region) -> bool:
+    if region.intent in ("reading", "emendation"):
+        return True
+    if region.edited:
+        return True
+    origin = region.origin or ""
+    return origin == "user" or origin.startswith("user-")
+
+
+def _is_example(regions, checked: bool) -> bool:
+    """A checked staff is a positive example. So is a staff with a reading correction.
+
+    An emendation alone is not: the source being wrong is not a misreading.
+    A staff nobody has checked or corrected is not an example either.
+    """
+    if checked:
+        return True
+    for r in regions:
+        if r.intent == "reading":
+            return True
+        if r.intent != "emendation" and r.edited and (r.was or (r.origin or "").startswith("user") or r.origin == "user"):
+            return True
+    return False
+
+
+def _label(region, zone, gray) -> str | None:
+    """The agnostic token to learn. An emendation keeps the sign the page shows (``was``)."""
+    from ..pitch.staffpos import head_y, staff_position
+    from .agnostic import token_for
+    from .strips import _line
+    cls = region.cls
+    pos = region.pos
+    if region.intent == "emendation":
+        if region.was:
+            cls = region.was
+        pos = None  # the position the person set is the editorial one, not the ink
+    if pos is None and gray is not None:
+        try:
+            x, y, w, h = region.x, region.y, region.w, region.h
+            # zone is a layout staff, not our small dict: the caller passes the layout staff
+            staff = zone
+            cx = x + w / 2.0
+            lys = [float(np.interp(cx, *_line(staff, i))) for i in range(5)]
+            _x0, _x1, space, _mx, _my = staff_geometry(staff)
+            yy, _how = head_y(gray, cls, (x, y, w, h), space, lys)
+            pos, _dist = staff_position(yy, lys)
+        except (KeyError, IndexError, TypeError, ValueError, E.LodovicoError):
+            pos = None
+    return token_for(cls, pos if pos is not None else None)
+
+
+def protected_indexes(project, page_id: str, staves: list) -> set[int]:
+    """Staves that must not be rewritten: checked, or already corrected."""
+    zones = _zones(staves)
+    checked = {c.staff for c in project.data.staff_checks if c.page_id == page_id and c.checked}
+    by: dict[int, list] = {z["index"]: [] for z in zones}
+    for r in project.data.regions:
+        if r.page_id != page_id or r.kind != "symbol":
+            continue
+        si = _staff_of_box((r.x, r.y, r.w, r.h), zones)
+        if si is not None:
+            by.setdefault(si, []).append(r)
+    out = set()
+    for si, regs in by.items():
+        if si in checked or any(_protected(r) for r in regs):
+            out.add(si)
+    return out
+
+
+def _replay_pages(project) -> set[str]:
+    """Pages that may teach the reader.
+
+    The working set, plus earlier pages that already have a checked staff or a
+    reading correction. An emendation alone does not qualify. Pages that are
+    only images are not opened.
+    """
+    ids = set(project.data.working)
+    for c in project.data.staff_checks:
+        if c.checked:
+            ids.add(c.page_id)
+    for r in project.data.regions:
+        if r.kind != "symbol":
+            continue
+        if r.intent == "reading":
+            ids.add(r.page_id)
+        elif r.intent != "emendation" and r.edited and (
+                r.was or (r.origin or "").startswith("user") or r.origin == "user"):
+            ids.add(r.page_id)
+    return ids
+
+
+def collect_examples(project, *, source_id: str | None = None, limit: int = MAX_EXAMPLES) -> list[dict]:
+    """Strips and agnostic tokens one source is allowed to learn from.
+
+    Only that source's pages are opened. The piece in hand (its pages in the
+    working set) comes first, up to ``limit`` staves. Checked staves and reading
+    corrections from earlier pieces of the same source are added after that, up
+    to ``EARLIER_EXAMPLES``. Another source's pages are never included, and an
+    emendation is never an example.
+    """
+    from ..collation import pages_of_holding
+    from ..detect import read_layout
+    from ..fsio import sha256_file
+    from PIL import Image
+    if project.data.holdings:
+        source_id = _source_id(project, source_id)
+        owned = pages_of_holding(project.data, source_id)
+    else:
+        owned = {p.id for p in project.data.pages}
+    replay = _replay_pages(project) & owned
+    found = []
+    for pg in project.data.pages:
+        if pg.id not in replay:
+            continue
+        rec = read_layout(project, pg.id)
+        staves = ((rec or {}).get("layout") or {}).get("staves") or []
+        if not staves:
+            continue
+        zones = _zones(staves)
+        checked = {c.staff for c in project.data.staff_checks if c.page_id == pg.id and c.checked}
+        by: dict[int, list] = {}
+        for r in project.data.regions:
+            if r.page_id != pg.id or r.kind != "symbol" or not r.cls:
+                continue
+            si = _staff_of_box((r.x, r.y, r.w, r.h), zones)
+            if si is None:
+                continue
+            by.setdefault(si, []).append(r)
+        try:
+            src = project.file(pg.image)
+            if sha256_file(src) != pg.image_sha256:
+                continue
+            with Image.open(src) as im:
+                if pg.width * pg.height > project.limits.max_pixels:
+                    continue
+                gray = np.asarray(im.convert("L"))
+        except (OSError, ValueError, E.LodovicoError):
+            continue
+        from .strips import extract
+        for si, regs in by.items():
+            if not _is_example(regs, si in checked):
+                continue
+            try:
+                strip = extract(gray, staves[si]).image
+            except (ValueError, TypeError, IndexError):
+                continue
+            tokens = []
+            order = sorted(regs, key=lambda r: r.x + r.w / 2)
+            for r in order:
+                if r.intent == "emendation" and not r.was and r.pos is not None:
+                    continue  # an editorial position with no record of the printed sign
+                tok = _label(r, staves[si], gray)
+                if tok:
+                    tokens.append(tok)
+            if not tokens or strip.size == 0:
+                continue
+            if strip.shape[1] > 1536:
+                strip = strip[:, :1536]
+            edited = max((r.edited for r in regs if r.edited), default="")
+            found.append({"page": pg.id, "edited": edited, "h": int(strip.shape[0]), "w": int(strip.shape[1]),
+                          "pixels": strip.astype(np.uint8).tobytes(), "tokens": tokens[:80]})
+    working = set(project.data.working) & owned
+    current = [e for e in found if e["page"] in working]
+    earlier = [e for e in found if e["page"] not in working]
+    current.sort(key=lambda e: e["edited"], reverse=True)
+    earlier.sort(key=lambda e: e["edited"], reverse=True)
+    return current[:limit] + earlier[:EARLIER_EXAMPLES]
+
+
+def _write_adapted(project, source_id: str, onnx_bytes: bytes, pt_bytes: bytes, steps: int, examples: int) -> None:
+    from ..fsio import atomic_write_bytes
+    d = models_dir(project, source_id)
+    digest = hashlib.sha256(onnx_bytes).hexdigest()
+    card = {"name": "staff-ctc-adapted", "version": "staff-ctc-adapted", "base": "staff-ctc-1",
+            "sha256": digest, "steps": int(steps), "examples": int(examples),
+            "note": "A copy for this project only. The packaged staff-ctc-1 model is unchanged. "
+                    "Trained from reading corrections and staves marked checked, never from editorial emendations."}
+    atomic_write_bytes(d / ADAPTED_PT, pt_bytes, "save the adapted reader")
+    atomic_write_bytes(d / ADAPTED_ONNX, onnx_bytes, "save the adapted reader")
+    atomic_write_bytes(d / ADAPTED_JSON, json.dumps(card, indent=1).encode(), "save the adapted reader")
+
+
+def tune_worker(*, emit, examples: list, init_pt: bytes, steps: int, seed: int,
+                replay_npz: bytes, replay_tokens: list) -> dict:
+    """Fine-tune in the helper process. Returns new ONNX and PyTorch bytes. Does not touch disk."""
+    import random
+    torch = __import__("torch")
+    from .agnostic import class_index
+    from .crnn_torch import export_onnx, load_bytes, save_bytes
+    emit("step", 0)
+    net = load_bytes(init_pt)
+    net.train()
+    opt = torch.optim.AdamW(net.parameters(), lr=2e-4, weight_decay=1e-4)
+    loss_fn = torch.nn.CTCLoss(blank=0, zero_infinity=True)
+    rng = random.Random(int(seed) & 0xFFFFFFFF)
+    user = []
+    for ex in examples or []:
+        try:
+            img = np.frombuffer(ex["pixels"], dtype=np.uint8).reshape(int(ex["h"]), int(ex["w"]))
+            ids = [class_index(t) for t in ex["tokens"]]
+            if img.size and ids and all(i is not None for i in ids):
+                user.append((img.copy(), ids))
+        except (ValueError, KeyError, TypeError):
+            continue
+    synth = []
+    if replay_npz and replay_tokens:
+        try:
+            import io
+            z = np.load(io.BytesIO(replay_npz))
+            images = z["images"]
+            for i, toks in enumerate(replay_tokens):
+                if i >= len(images):
+                    break
+                ids = [class_index(t) for t in str(toks).split() if t]
+                if ids and all(v is not None for v in ids):
+                    synth.append((images[i], ids))
+        except (ValueError, KeyError, OSError):
+            synth = []
+    if not user and not synth:
+        raise E.UsageError("There is nothing to adapt from yet.",
+                           "Mark a staff as checked, or correct a misreading (not a source error).")
+    steps = max(1, min(int(steps), MAX_STEPS))
+    last = None
+    for step in range(steps):
+        emit("step", step + 1)
+        batch = []
+        for _ in range(4):
+            pool = user if (user and (not synth or rng.random() < 0.7)) else synth or user
+            batch.append(pool[rng.randrange(len(pool))])
+        xs, targets, tlen = [], [], []
+        width = max(im.shape[1] for im, _ids in batch)
+        width += (4 - width % 4) % 4
+        for im, ids in batch:
+            x = prepare_strip(im)
+            if x.shape[-1] < width:
+                x = np.pad(x, ((0, 0), (0, 0), (0, 0), (0, width - x.shape[-1])))
+            elif x.shape[-1] > width:
+                x = x[:, :, :, :width]
+            xs.append(torch.from_numpy(np.ascontiguousarray(x)))
+            targets.append(torch.tensor(ids, dtype=torch.long))
+            tlen.append(len(ids))
+        inp = torch.cat(xs, 0)
+        logits = net(inp)  # (time, batch, classes)
+        time_steps = logits.shape[0]
+        if max(tlen) >= time_steps:
+            continue
+        logp = logits.log_softmax(2)
+        loss = loss_fn(logp, torch.cat(targets),
+                       torch.full((len(batch),), time_steps, dtype=torch.long),
+                       torch.tensor(tlen, dtype=torch.long))
+        if not torch.isfinite(loss):
+            raise E.UsageError("The adaptation did not settle, so the reader was left as it was.")
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
+        opt.step()
+        last = float(loss.detach())
+    net.eval()
+    try:
+        onnx_bytes = export_onnx(net)
+        pt_bytes = save_bytes(net)
+    except E.LodovicoError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise E.UsageError("The adapted reader could not be written, so the original is unchanged.",
+                           detail=repr(e)[:200]) from None
+    # a probe: the new file must produce finite numbers before we keep it
+    from .numpy_onnx import NumpySession, OnnxError
+    try:
+        sess = NumpySession(onnx_bytes)
+        probe = np.zeros((1, 1, 64, 32), np.float32)
+        out = np.asarray(sess.run(None, {"strip": probe})[0])
+        if not np.isfinite(out).all():
+            raise OnnxError("not finite")
+    except (OnnxError, Exception) as e:  # noqa: BLE001
+        raise E.UsageError("The adapted reader did not pass a check, so it was not kept.",
+                           "The original reader is unchanged.", detail=str(e)[:200]) from None
+    return {"onnx": onnx_bytes, "pt": pt_bytes, "steps": steps, "loss": last, "examples": len(user)}
+
+
+def _initial_weights(project, source_id: str) -> bytes:
+    """This source's weights, or the packaged ones. Another source's reader is never used."""
+    adapted = project.path / "models" / source_id / ADAPTED_PT
+    base = MODEL_DIR / "staff-ctc-1.pt"
+    if adapted.is_file():
+        try:
+            return adapted.read_bytes()
+        except OSError:
+            pass
+    if not base.is_file():
+        raise E.UsageError("The staff reader's training weights are not installed.",
+                           "Reinstall Lodovico. The symbol-box reader is unaffected.")
+    try:
+        return base.read_bytes()
+    except OSError as e:
+        raise E.UsageError("The staff reader's training weights could not be read.",
+                           detail=repr(e)[:200]) from None
+
+
+def _replay() -> tuple[bytes, list]:
+    npz = MODEL_DIR / REPLAY_NPZ
+    js = MODEL_DIR / REPLAY_JSON
+    if not npz.is_file() or not js.is_file():
+        return b"", []
+    try:
+        tokens = json.loads(js.read_text(encoding="utf-8")).get("tokens") or []
+        if not isinstance(tokens, list):
+            return b"", []
+        return npz.read_bytes(), [str(t) for t in tokens[:32]]
+    except (OSError, ValueError, TypeError):
+        return b"", []
+
+
+def adapt(project, *, source_id: str | None = None, steps: int = 6, cancel=None, on_message=None) -> dict:
+    """Fine-tune one source's copy, then re-read its open staves.
+
+    Runs the training in a helper process with a time limit. Safe to call when
+    there is nothing to learn from: that is a plain message, not a new file.
+    """
+    from ..worker import run_isolated
+    if not _LOCK.acquire(timeout=0.01):
+        # another adaptation is in this process; wait our turn, but stay cancellable
+        while not _LOCK.acquire(timeout=0.5):
+            if cancel is not None and cancel.is_set():
+                from ..worker import Cancelled
+                raise Cancelled("Cancelled.")
+    try:
+        return _adapt_locked(project, source_id=source_id, steps=steps, cancel=cancel,
+                             on_message=on_message, run_isolated=run_isolated)
+    finally:
+        _LOCK.release()
+
+
+def _adapt_locked(project, *, source_id, steps, cancel, on_message, run_isolated) -> dict:
+    if project.data.holdings:
+        source_id = _source_id(project, source_id)
+    examples = collect_examples(project, source_id=source_id)
+    if not examples:
+        return {"tuned": False, "message":
+                "Nothing to adapt from yet. Mark a staff as checked, or correct a misreading. "
+                "A change you mark as 'the source is wrong' is not used."}
+    base_before = hashlib.sha256((MODEL_DIR / BASE_NAME).read_bytes()).hexdigest()
+    replay_npz, replay_tokens = _replay()
+    init = _initial_weights(project, source_id) if source_id else _initial_weights(project, project.data.holdings[0].id)
+    # If the adapted weights are damaged, start again from the packaged ones.
+    try:
+        from .crnn_torch import load_bytes
+        load_bytes(init)
+    except E.UsageError:
+        init = (MODEL_DIR / "staff-ctc-1.pt").read_bytes()
+    budget = 180.0
+    try:
+        outcome = run_isolated(
+            "lodovico.symbols.learn:tune_worker",
+            {"examples": examples, "init_pt": init, "steps": int(steps), "seed": 1,
+             "replay_npz": replay_npz, "replay_tokens": replay_tokens},
+            total_timeout=budget, idle_timeout=90.0, memory_bytes=project.limits.worker_memory_bytes,
+            on_message=on_message, cancel=cancel).result
+    except E.LodovicoError:
+        raise
+    if not isinstance(outcome, dict) or not isinstance(outcome.get("onnx"), (bytes, bytearray)):
+        raise E.WorkerCrashed("The adaptation returned something unexpected.")
+    _write_adapted(project, source_id, bytes(outcome["onnx"]), bytes(outcome["pt"]),
+                   int(outcome.get("steps") or steps), len(examples))
+    base_after = hashlib.sha256((MODEL_DIR / BASE_NAME).read_bytes()).hexdigest()
+    if base_after != base_before:
+        raise E.LodovicoError("The original staff reader was changed, which should not happen.",
+                             "Reinstall Lodovico.")
+    reread = _reread_open(project, source_id=source_id, cancel=cancel)
+    loss = outcome.get("loss")
+    return {"tuned": True, "examples": len(examples), "steps": int(outcome.get("steps") or steps),
+            "loss": None if loss is None else round(float(loss), 4), "reread": reread,
+            "message": f"Adapted this source's staff reader on {len(examples)} staff"
+                       f"{'' if len(examples) == 1 else 's'}, then read the staves you have not checked."}
+
+
+def _reread_open(project, *, source_id=None, cancel=None) -> list[dict]:
+    """Run this source's staff reader again on its working-set staves that are still open."""
+    from ..collation import pages_of_holding
+    from ..detect import read_layout
+    from .run import detect_symbols
+    rows = []
+    owned = pages_of_holding(project.data, source_id) if source_id else {p.id for p in project.data.pages}
+    working = set(project.data.working) & owned
+    for pg in list(project.data.pages):
+        if pg.id not in working:
+            continue
+        if cancel is not None and cancel.is_set():
+            break
+        rec = read_layout(project, pg.id)
+        staves = ((rec or {}).get("layout") or {}).get("staves") or []
+        if not staves:
+            continue
+        try:
+            rows.append(detect_symbols(project, pg.id, recogniser="staff-ctc", cancel=cancel))
+        except E.LodovicoError as e:
+            rows.append({"page": pg.id, "error": e.message})
+    return rows
+

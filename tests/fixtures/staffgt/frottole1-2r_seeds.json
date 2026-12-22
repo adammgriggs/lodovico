@@ -1,0 +1,99 @@
+{
+ "image": "bsb/frottole1-2r.jpg",
+ "marked_by": "Lodovico developer (hand-read from 3x zoomed crops, 2026-12-01)",
+ "method": "Staff ends and line heights at both ends read by eye from zoomed crops; heights refined to the darkest nearby row at note-free columns with tools/mark_staff_gt.py; checked on a rendered overlay. Staff 1 runs behind the woodcut initial: its start is where the lines begin under the woodcut (re-read 2026-12-01; first marked where they leave it).",
+ "staff_space": 17,
+ "window": 5,
+ "seeds": [
+  {
+   "x0": 198,
+   "x1": 1420,
+   "left": [
+    189,
+    206,
+    224,
+    240,
+    257
+   ],
+   "right": [
+    186,
+    203,
+    221,
+    237,
+    254
+   ]
+  },
+  {
+   "x0": 198,
+   "x1": 1422,
+   "left": [
+    326,
+    343,
+    360,
+    377,
+    393
+   ],
+   "right": [
+    326,
+    343,
+    360,
+    377,
+    393
+   ]
+  },
+  {
+   "x0": 198,
+   "x1": 1422,
+   "left": [
+    467,
+    485,
+    502,
+    520,
+    537
+   ],
+   "right": [
+    467,
+    485,
+    502,
+    519,
+    535
+   ]
+  },
+  {
+   "x0": 192,
+   "x1": 1420,
+   "left": [
+    609,
+    627,
+    645,
+    662,
+    680
+   ],
+   "right": [
+    607,
+    623,
+    642,
+    657,
+    674
+   ]
+  },
+  {
+   "x0": 188,
+   "x1": 1420,
+   "left": [
+    750,
+    767,
+    785,
+    802,
+    820
+   ],
+   "right": [
+    747,
+    765,
+    782,
+    799,
+    816
+   ]
+  }
+ ]
+}

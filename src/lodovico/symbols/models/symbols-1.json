@@ -1,0 +1,466 @@
+{
+ "name": "symbols-1",
+ "version": "symbols-1 (step 2700)",
+ "sha256": "12a83e799cb77e47848a22d832304272c77ec9be3057175924452cdb4a761148",
+ "bytes": 1188459,
+ "parameters": 295942,
+ "format": "ONNX opset 17, CPU (onnxruntime)",
+ "input": {
+  "name": "strip",
+  "height": 112,
+  "width_multiple": 16
+ },
+ "input_note": "a straightened staff strip (100 px = 10 px per staff space, 3 spaces above and below), padded by 6 px top and bottom with white; grey 0..1, ink dark",
+ "outputs": {
+  "heatmap": "1 x classes x 28 x W/4 (sigmoid)",
+  "size": "log width, log height (strip px)",
+  "offset": "sub-cell centre offset"
+ },
+ "classes": [
+  "note.maxima",
+  "note.longa",
+  "note.brevis",
+  "note.semibrevis",
+  "note.minima",
+  "note.semiminima",
+  "note.fusa",
+  "note.maxima.colored",
+  "note.longa.colored",
+  "note.brevis.colored",
+  "note.semibrevis.colored",
+  "note.minima.colored",
+  "rest.maxima",
+  "rest.longa.perfecta",
+  "rest.longa.imperfecta",
+  "rest.brevis",
+  "rest.semibrevis",
+  "rest.minima",
+  "rest.semiminima",
+  "rest.fusa",
+  "clef.C",
+  "clef.F",
+  "clef.G",
+  "mensur.O",
+  "mensur.O.dot",
+  "mensur.C",
+  "mensur.C.dot",
+  "mensur.O.slash",
+  "mensur.C.slash",
+  "mensur.C.reversed",
+  "accid.flat",
+  "accid.sharp",
+  "accid.natural",
+  "dot",
+  "custos",
+  "barLine",
+  "barLine.double",
+  "repeat.sign",
+  "mensur.C.reversed.slash",
+  "proport.3",
+  "proport.3_2",
+  "proport.2"
+ ],
+ "threshold": 0.3,
+ "training": {
+  "data": "synthetic strips only (tools/symbols/synth.py and period.py: Bravura glyphs, OFL; Cormorant Garamond lyrics, OFL; our own period drawings of mensuration signs and accidentals, and our own degradations). No real page, no IMSLP page and no owner file was used for training.",
+  "synth_sha256": "062a37b1a9e5b0d1674eb99bb0027e0f9a16cdace935d578b82c4101f37de0e7",
+  "steps": 2700,
+  "batch": 8,
+  "strip_width": 512,
+  "optimizer": "AdamW, one-cycle lr 2e-3, then lr 2e-4 for the last 500 steps",
+  "seed": 0,
+  "hardware": "CPU (4 cores, 2 workers)",
+  "seconds": 843,
+  "final_loss": 0.36,
+  "chosen_by": "step 2700. Steps 1-2200 on the first drawing set; 500 more after the cut stroke was drawn staff-high as well as short. Chosen on held-out synthetic strips (cut C 22/25, sharps 39/45, minims 181/186). The octavus page was not used to pick the checkpoint."
+ },
+ "eval": {
+  "overall": {
+   "split": "eval",
+   "pages": 2,
+   "tagged": 74,
+   "detections": 69,
+   "detection_precision_iou50": 0.899,
+   "detection_recall_iou50": 0.838,
+   "detection_precision_iou30": 0.913,
+   "detection_recall_iou30": 0.851,
+   "class_accuracy_on_matched": 0.931,
+   "right_class_recall": 0.806,
+   "seconds_per_staff_mean": 0.008,
+   "model": "symbols-1 (step 2700)",
+   "model_sha256": "12a83e799cb77e47848a22d832304272c77ec9be3057175924452cdb4a761148",
+   "threshold": 0.3,
+   "rest_check": true,
+   "rests_matched_incl_unsure": {
+    "iou50": {
+     "matched": 3,
+     "right_model": 3,
+     "right_checked": 3,
+     "changed": 0
+    },
+    "iou30": {
+     "matched": 3,
+     "right_model": 3,
+     "right_checked": 3,
+     "changed": 0
+    }
+   },
+   "note_check": true
+  },
+  "per_page": {
+   "bsb/frottole1-28v.jpg": {
+    "tagged": 13,
+    "detections": 10,
+    "matched_iou50": 7,
+    "matched_iou30": 8
+   },
+   "onb/gabrieli_ss1597_c32.jpg": {
+    "tagged": 61,
+    "detections": 59,
+    "matched_iou50": 55,
+    "matched_iou30": 55
+   }
+  },
+  "per_class": {
+   "accid.flat": {
+    "tagged": 1,
+    "detected": 2,
+    "right": 0,
+    "precision": 0.0,
+    "recall": 0.0
+   },
+   "accid.sharp": {
+    "tagged": 1,
+    "detected": 1,
+    "right": 1,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "barLine": {
+    "tagged": 1,
+    "detected": 2,
+    "right": 0,
+    "precision": 0.0,
+    "recall": 0.0
+   },
+   "barLine.double": {
+    "tagged": 1,
+    "detected": 0,
+    "right": 0,
+    "precision": null,
+    "recall": 0.0
+   },
+   "clef.C": {
+    "tagged": 3,
+    "detected": 3,
+    "right": 3,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "custos": {
+    "tagged": 1,
+    "detected": 1,
+    "right": 1,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "dot": {
+    "tagged": 4,
+    "detected": 2,
+    "right": 2,
+    "precision": 1.0,
+    "recall": 0.5
+   },
+   "mensur.C.slash": {
+    "tagged": 1,
+    "detected": 0,
+    "right": 0,
+    "precision": null,
+    "recall": 0.0
+   },
+   "note.brevis": {
+    "tagged": 0,
+    "detected": 1,
+    "right": 0,
+    "precision": 0.0,
+    "recall": null
+   },
+   "note.fusa": {
+    "tagged": 2,
+    "detected": 2,
+    "right": 1,
+    "precision": 0.5,
+    "recall": 0.5
+   },
+   "note.longa": {
+    "tagged": 2,
+    "detected": 4,
+    "right": 2,
+    "precision": 0.5,
+    "recall": 1.0
+   },
+   "note.minima": {
+    "tagged": 34,
+    "detected": 33,
+    "right": 33,
+    "precision": 1.0,
+    "recall": 0.971
+   },
+   "note.minima.colored": {
+    "tagged": 0,
+    "detected": 1,
+    "right": 0,
+    "precision": 0.0,
+    "recall": null
+   },
+   "note.semibrevis": {
+    "tagged": 6,
+    "detected": 6,
+    "right": 6,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "note.semiminima": {
+    "tagged": 10,
+    "detected": 7,
+    "right": 5,
+    "precision": 0.714,
+    "recall": 0.5
+   }
+  },
+  "confusions": [
+   [
+    "note.semiminima",
+    "barLine",
+    1
+   ],
+   [
+    "note.semiminima",
+    "note.fusa",
+    1
+   ],
+   [
+    "note.fusa",
+    "note.semiminima",
+    1
+   ],
+   [
+    "note.semiminima",
+    "note.minima.colored",
+    1
+   ]
+  ]
+ },
+ "eval_all": {
+  "overall": {
+   "split": "all",
+   "pages": 4,
+   "tagged": 101,
+   "detections": 90,
+   "detection_precision_iou50": 0.9,
+   "detection_recall_iou50": 0.802,
+   "detection_precision_iou30": 0.922,
+   "detection_recall_iou30": 0.822,
+   "class_accuracy_on_matched": 0.867,
+   "right_class_recall": 0.707,
+   "seconds_per_staff_mean": 0.009,
+   "model": "symbols-1 (step 2700)",
+   "model_sha256": "12a83e799cb77e47848a22d832304272c77ec9be3057175924452cdb4a761148",
+   "threshold": 0.3,
+   "rest_check": true,
+   "rests_matched_incl_unsure": {
+    "iou50": {
+     "matched": 5,
+     "right_model": 5,
+     "right_checked": 5,
+     "changed": 0
+    },
+    "iou30": {
+     "matched": 5,
+     "right_model": 5,
+     "right_checked": 5,
+     "changed": 0
+    }
+   },
+   "note_check": true
+  },
+  "per_page": {
+   "bsb/frottole1-28v.jpg": {
+    "tagged": 13,
+    "detections": 10,
+    "matched_iou50": 7,
+    "matched_iou30": 8
+   },
+   "onb/gabrieli_ss1597_c32.jpg": {
+    "tagged": 61,
+    "detections": 59,
+    "matched_iou50": 55,
+    "matched_iou30": 55
+   },
+   "bsb/frottole1-13v.jpg": {
+    "tagged": 9,
+    "detections": 6,
+    "matched_iou50": 6,
+    "matched_iou30": 6
+   },
+   "bsb/frottole1-2r.jpg": {
+    "tagged": 18,
+    "detections": 15,
+    "matched_iou50": 13,
+    "matched_iou30": 14
+   }
+  },
+  "per_class": {
+   "accid.flat": {
+    "tagged": 1,
+    "detected": 2,
+    "right": 0,
+    "precision": 0.0,
+    "recall": 0.0
+   },
+   "accid.sharp": {
+    "tagged": 1,
+    "detected": 4,
+    "right": 1,
+    "precision": 0.25,
+    "recall": 1.0
+   },
+   "barLine": {
+    "tagged": 1,
+    "detected": 2,
+    "right": 0,
+    "precision": 0.0,
+    "recall": 0.0
+   },
+   "barLine.double": {
+    "tagged": 3,
+    "detected": 1,
+    "right": 1,
+    "precision": 1.0,
+    "recall": 0.333
+   },
+   "clef.C": {
+    "tagged": 4,
+    "detected": 4,
+    "right": 4,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "custos": {
+    "tagged": 1,
+    "detected": 1,
+    "right": 1,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "dot": {
+    "tagged": 6,
+    "detected": 2,
+    "right": 2,
+    "precision": 1.0,
+    "recall": 0.333
+   },
+   "mensur.C.slash": {
+    "tagged": 2,
+    "detected": 0,
+    "right": 0,
+    "precision": null,
+    "recall": 0.0
+   },
+   "note.brevis": {
+    "tagged": 3,
+    "detected": 1,
+    "right": 0,
+    "precision": 0.0,
+    "recall": 0.0
+   },
+   "note.fusa": {
+    "tagged": 2,
+    "detected": 2,
+    "right": 1,
+    "precision": 0.5,
+    "recall": 0.5
+   },
+   "note.longa": {
+    "tagged": 2,
+    "detected": 4,
+    "right": 2,
+    "precision": 0.5,
+    "recall": 1.0
+   },
+   "note.minima": {
+    "tagged": 44,
+    "detected": 40,
+    "right": 38,
+    "precision": 0.95,
+    "recall": 0.864
+   },
+   "note.minima.colored": {
+    "tagged": 0,
+    "detected": 1,
+    "right": 0,
+    "precision": 0.0,
+    "recall": null
+   },
+   "note.semibrevis": {
+    "tagged": 8,
+    "detected": 8,
+    "right": 8,
+    "precision": 1.0,
+    "recall": 1.0
+   },
+   "note.semiminima": {
+    "tagged": 12,
+    "detected": 12,
+    "right": 7,
+    "precision": 0.583,
+    "recall": 0.583
+   },
+   "repeat.sign": {
+    "tagged": 2,
+    "detected": 0,
+    "right": 0,
+    "precision": null,
+    "recall": 0.0
+   }
+  },
+  "confusions": [
+   [
+    "note.brevis",
+    "accid.sharp",
+    3
+   ],
+   [
+    "note.minima",
+    "note.semiminima",
+    2
+   ],
+   [
+    "note.semiminima",
+    "barLine",
+    1
+   ],
+   [
+    "note.semiminima",
+    "note.fusa",
+    1
+   ],
+   [
+    "note.fusa",
+    "note.semiminima",
+    1
+   ],
+   [
+    "note.semiminima",
+    "note.minima.colored",
+    1
+   ],
+   [
+    "mensur.C.slash",
+    "note.semiminima",
+    1
+   ]
+  ]
+ },
+ "licence_of_eval_pages": "BSB pages PDM-1.0; the Gabrieli ÖNB page: reuse with credit (ÖNB), commercial use unconfirmed"
+}

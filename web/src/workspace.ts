@@ -1,0 +1,153 @@
+// Pane layout: dockview (drag, resize, stack as tabs, split). Layouts are
+// remembered per screen setup (phone, tablet, laptop, desktop, several screens).
+import { createDockview, themeLight, type DockviewApi, type IContentRenderer } from "dockview-core";
+import { h, render, type ComponentType } from "preact";
+import { getSettings, updateSettings } from "./settings";
+import { toast } from "./store";
+
+const PANES: Record<string, { title: string; renderer?: "always" }> = {
+  pages: { title: "Pages" },
+  facsimile: { title: "Facsimile", renderer: "always" },
+  regions: { title: "Regions" },
+  jobs: { title: "Jobs" },
+  project: { title: "Project" },
+  shortcuts: { title: "Shortcuts" },
+};
+
+class PreactPane implements IContentRenderer {
+  readonly element = document.createElement("div");
+  constructor(private comp: ComponentType) {
+    this.element.className = "pane";
+  }
+  init() {
+    render(h(this.comp, {}), this.element);
+  }
+  dispose() {
+    render(null, this.element);
+  }
+}
+
+let dock: DockviewApi | null = null;
+let restoring = false;
+
+function setup(): string {
+  const w = window.innerWidth;
+  const multi = (window.screen as any).isExtended ? "multi-" : "";
+  return multi + (w < 700 ? "phone" : w < 1100 ? "tablet" : w < 1700 ? "laptop" : "desktop");
+}
+
+function defaultLayout(api: DockviewApi) {
+  api.clear();
+  const s = setup();
+  const narrow = s.endsWith("phone");
+  api.addPanel({ id: "facsimile", component: "facsimile", title: "Facsimile", renderer: "always" });
+  if (narrow) {
+    for (const id of ["pages", "regions", "project", "jobs", "shortcuts"])
+      api.addPanel({ id, component: id, title: PANES[id].title, position: { referencePanel: "facsimile", direction: "within" }, inactive: true });
+    return;
+  }
+  api.addPanel({ id: "pages", component: "pages", title: "Pages", position: { referencePanel: "facsimile", direction: "left" }, initialWidth: 360 });
+  api.addPanel({ id: "project", component: "project", title: "Project", position: { referencePanel: "pages", direction: "within" }, inactive: true });
+  api.addPanel({ id: "regions", component: "regions", title: "Regions", position: { referencePanel: "facsimile", direction: "right" }, initialWidth: 300 });
+  api.addPanel({ id: "jobs", component: "jobs", title: "Jobs", position: { referencePanel: "regions", direction: "below" }, initialHeight: 200 });
+  api.addPanel({ id: "shortcuts", component: "shortcuts", title: "Shortcuts", position: { referencePanel: "jobs", direction: "within" }, inactive: true });
+}
+
+function ensureAllPanes(api: DockviewApi) {
+  for (const id of Object.keys(PANES)) {
+    if (!api.getPanel(id)) api.addPanel({ id, component: id, title: PANES[id].title, renderer: PANES[id].renderer });
+  }
+}
+
+function tryLoad(api: DockviewApi, layout: unknown): boolean {
+  if (!layout || typeof layout !== "object") return false;
+  restoring = true;
+  try {
+    api.fromJSON(layout as any);
+    ensureAllPanes(api);
+    return true;
+  } catch (e) {
+    console.warn("layout restore failed", e);
+    return false;
+  } finally {
+    restoring = false;
+  }
+}
+
+export function createWorkspace(el: HTMLElement, comps: Record<string, ComponentType>) {
+  dock = createDockview(el, {
+    theme: themeLight,
+    createComponent: (o: { id: string; name: string }) => new PreactPane(comps[o.name] || (() => h("p", {}, "Unknown pane"))),
+  } as any);
+  const saved = (getSettings().workspaces?.auto || {})[setup()];
+  if (saved && !tryLoad(dock, saved)) {
+    toast("Your saved layout for this screen could not be restored, so the standard layout is shown.", "", "info");
+    defaultLayout(dock);
+  } else if (!saved) defaultLayout(dock);
+  let current = setup();
+  dock.onDidLayoutChange(() => {
+    if (restoring || !dock) return;
+    const json = dock.toJSON();
+    const key = setup();
+    updateSettings((s) => {
+      s.workspaces = s.workspaces || {};
+      s.workspaces.auto = { ...(s.workspaces.auto || {}), [key]: json };
+    });
+  });
+  // Switching screen setup (e.g. window moved to a small screen): use that setup's layout.
+  let t: number | undefined;
+  window.addEventListener("resize", () => {
+    clearTimeout(t);
+    t = window.setTimeout(() => {
+      const s = setup();
+      if (s === current || !dock) return;
+      current = s;
+      const layout = (getSettings().workspaces?.auto || {})[s];
+      if (!layout || !tryLoad(dock, layout)) {
+        restoring = true;
+        try {
+          defaultLayout(dock);
+        } finally {
+          restoring = false;
+        }
+      }
+    }, 400);
+  });
+  return dock;
+}
+
+export const Workspaces = {
+  setup,
+  reset() {
+    if (!dock) return;
+    defaultLayout(dock);
+  },
+  saveNamed(name: string) {
+    if (!dock) return;
+    const json = dock.toJSON();
+    updateSettings((s) => {
+      s.workspaces = s.workspaces || {};
+      s.workspaces.named = { ...(s.workspaces.named || {}), [name.slice(0, 80)]: json };
+    }, true);
+    toast(`Layout “${name}” saved.`, "", "info");
+  },
+  loadNamed(name: string) {
+    const l = getSettings().workspaces?.named?.[name];
+    if (dock && !tryLoad(dock, l)) {
+      toast("That layout could not be loaded; the standard layout is shown.");
+      defaultLayout(dock);
+    } else if (dock) {
+      // Remember it as this setup's layout too.
+      const json = dock.toJSON();
+      updateSettings((s) => {
+        s.workspaces = s.workspaces || {};
+        s.workspaces.auto = { ...(s.workspaces.auto || {}), [setup()]: json };
+      });
+    }
+  },
+  deleteNamed(name: string) {
+    updateSettings((s) => {
+      if (s.workspaces?.named) delete s.workspaces.named[name];
+    }, true);
+  },
+};

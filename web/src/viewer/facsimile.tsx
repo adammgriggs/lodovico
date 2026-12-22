@@ -1,0 +1,969 @@
+// The facsimile pane coordinator: deep-zoom page image with pluggable overlay
+// layers. Viewport maths live in viewport.ts, pointer editing in interaction.ts,
+// and drawing in overlays.tsx.
+import OpenSeadragon from "openseadragon";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { api, type Layout, type Page, type Region, type SymbolReading } from "../api";
+import { onAction } from "../keymap";
+import { spell } from "../notenames";
+import { nextSymbol, readingOrder, showSymbol } from "../review";
+import { acceptRegion, addSymbol, changeRegion, correctSymbol, createRegion, deleteRegion, detectLayout, detectSymbols, KIND_COLOURS, KINDS, loadLayout, loadReading, loadVocabulary, pageRegions, refresh, rejectRegion, stepPage, stepPitch, stepSymbolValue, toggleDot, toggleHeeded, turnPage, vocabulary } from "../project";
+import { cycleMensuration, durationLabel, enterLetter, enterMensuration, enterRest, leaveNoteInput, octaveSelected, setDuration, setNoteLayout, stepSelected, toggleAccidental, toggleColourKey, toggleDotKey, toggleNoteInput, cursorSpot } from "../noteinput";
+import { boxAround, hasPosition, isTimeSign, PALETTE } from "../palette";
+import { placeAt, staffAt, storesPlace } from "../snap";
+import { getState, setState, showError, toast, useStore } from "../store";
+import { redo, undo } from "../undo";
+import { applyResize, clampBox, cycleStack, HANDLES, machineRead, MIN_SIZE, norm, nudgeBox, NUDGE, NUDGE_FAR, stackAtPoint, largestFirst, type Box, type Carry, type Drag } from "./interaction";
+import { boxesLayer, overlayLayers, ShadowMark } from "./overlays";
+import { clampZoom, clientPoint, FOLLOW_SECONDS, jumpFromInset, osdOptions, panByWheel, pointInElement, recenterHorizontal, staffVerticalTarget, wheelPixels, zoomAtPixel, type Xf } from "./viewport";
+
+function pageLabel(project: { holdings?: { id: string; name: string }[]; books?: { id: string; name: string; holding_id: string }[]; pieces?: { name: string; pages: string[] }[]; working?: string[] } | null, page: Page | null): string {
+  if (!page) return "";
+  const book = project?.books?.find((b) => b.id === page.book_id);
+  const source = project?.holdings?.find((s) => s.id === book?.holding_id);
+  const working = project?.working || [];
+  const at = working.indexOf(page.id);
+  const pieces = (project?.pieces || []).filter((pc) => pc.pages.includes(page.id)).map((pc) => pc.name);
+  const place = [source?.name, book?.name, page.label].filter(Boolean).join(" · ");
+  const set = at >= 0 ? `working set ${at + 1} of ${working.length}` : "not in the working set";
+  return `${place} · ${page.width}×${page.height} · ${set}${pieces.length ? ` · ${pieces.join(", ")}` : ""}`;
+}
+
+/** A second click this close to the last one, in screen pixels, picks the next box underneath. */
+const CYCLE_PX = 8;
+
+/** Palette click / shortcut: change the selected symbol's type, or choose what the Add tool puts down. */
+function pickPalette(cls: string) {
+  const s = getState();
+  const r = s.project?.regions.find((x) => x.id === s.regionId);
+  if (isTimeSign(cls)) setState({ noteMens: cls });
+  if (r && r.kind === "symbol" && s.tool !== "add") {
+    if (r.cls !== cls) correctSymbol(r, { cls }, "change symbol type");
+    return;
+  }
+  setState({ paletteCls: cls, tool: "add" });
+}
+
+export function Palette() {
+  const paletteCls = useStore((s) => s.paletteCls);
+  const tool = useStore((s) => s.tool);
+  const sel = useStore((s) => s.project?.regions.find((x) => x.id === s.regionId) || null);
+  const editing = sel && sel.kind === "symbol" && tool !== "add";
+  const groups = [...new Set(PALETTE.map((p) => p.group))];
+  return (
+    <div class="palette" role="toolbar" aria-label="Symbol palette" data-testid="palette">
+      <span class="ptitle">{editing ? "Change to:" : tool === "add" ? "Add:" : "Palette:"}</span>
+      {groups.map((g) => (
+        <span class="pgroup" title={g}>
+          <small>{g}</small>
+          {PALETTE.filter((p) => p.group === g).map((p) => {
+            const on = editing ? sel!.cls === p.cls : tool === "add" && paletteCls === p.cls;
+            return <button class={on ? "on" : ""} title={p.label} data-testid={`palette-${p.cls}`} onClick={() => pickPalette(p.cls)}>{p.short}</button>;
+          })}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export { staffAt };
+
+
+export function FacsimilePanel() {
+  const host = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const viewerRef = useRef<any>(null);
+  const [xf, setXf] = useState<Xf | null>(null);
+  const [status, setStatus] = useState<{ text: string; job?: string; error?: boolean } | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const [carry, setCarry] = useState<Carry | null>(null);
+  const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
+  const dragRef = useRef<Drag | null>(null);
+  dragRef.current = drag;
+  const carryRef = useRef<Carry | null>(null);
+  carryRef.current = carry;
+  const hoverRaw = useRef<{ x: number; y: number } | null>(null);
+  const project = useStore((s) => s.project);
+  const pageId = useStore((s) => s.pageId);
+  const regionId = useStore((s) => s.regionId);
+  const tool = useStore((s) => s.tool);
+  const jobs = useStore((s) => s.jobs);
+  const newKind = useStore((s) => s.newKind);
+  const undoLabel = useStore((s) => s.undoLabel);
+  const redoLabel = useStore((s) => s.redoLabel);
+  const page = project?.pages.find((p) => p.id === pageId) || null;
+  const regions = useMemo(() => pageRegions(pageId), [project, pageId]);
+  const openKey = useRef<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const newCls = useStore((s) => s.newCls);
+  const showStaves = useStore((s) => s.showStaves);
+  const showOverlay = useStore((s) => s.showOverlay);
+  const reviewShow = useStore((s) => s.reviewShow);
+  const reviewClass = useStore((s) => s.reviewClass);
+  const noteLanguage = useStore((s) => s.noteLanguage);
+  const layoutVersion = useStore((s) => s.layoutVersion);
+  const [layout, setLayout] = useState<Layout | null>(null);
+  const layoutRef = useRef<Layout | null>(null);
+  layoutRef.current = layout;
+  const regionsRef = useRef(regions);
+  regionsRef.current = regions;
+  const altRef = useRef(false);
+  const [alt, setAlt] = useState(false);
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.key !== "Alt" || e.repeat) return;
+      altRef.current = true;
+      setAlt(true);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key !== "Alt") return;
+      altRef.current = false;
+      setAlt(false);
+    };
+    const blur = () => {
+      altRef.current = false;
+      setAlt(false);
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+    };
+  }, []);
+  const paletteCls = useStore((s) => s.paletteCls);
+  const reading = useStore((s) => s.reading);
+  const noteInput = useStore((s) => s.noteInput);
+  const noteDur = useStore((s) => s.noteDur);
+  const noteMens = useStore((s) => s.noteMens);
+  const noteDot = useStore((s) => s.noteDot);
+  const noteAcc = useStore((s) => s.noteAcc);
+  setNoteLayout(layout);
+  // what the reader reads now (after every change on this page)
+  useEffect(() => {
+    if (getState().reading?.page !== pageId) setState({ reading: null });
+    loadReading(pageId);
+  }, [project, pageId]);
+  const [, setVocabReady] = useState(0);
+  useEffect(() => void loadVocabulary().then(() => setVocabReady(1)).catch(() => undefined), []);
+  useEffect(() => {
+    let alive = true;
+    setLayout(null);
+    if (page && page.hasLayout) {
+      loadLayout(page).then((l) => alive && setLayout(l)).catch(() => undefined);
+    }
+    return () => void (alive = false);
+  }, [page?.id, page?.image_sha256, page?.hasLayout, layoutVersion]);
+
+  // Create the viewer once.
+  useEffect(() => {
+    const v = OpenSeadragon(osdOptions(host.current!) as any);
+    viewerRef.current = v;
+    let raf = 0;
+    const update = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const item = v.world.getItemAt(0);
+        if (!item) return setXf(null);
+        const a = item.imageToViewerElementCoordinates(new OpenSeadragon.Point(0, 0));
+        const b = item.imageToViewerElementCoordinates(new OpenSeadragon.Point(1000, 0));
+        setXf({ ox: a.x, oy: a.y, s: (b.x - a.x) / 1000 });
+      });
+    };
+    ["animation", "update-viewport", "zoom", "pan", "resize", "open", "rotate", "flip"].forEach((ev) => v.addHandler(ev as any, update));
+    let failed = 0;
+    v.addHandler("tile-load-failed" as any, () => {
+      failed++;
+      if (failed === 3) setStatus({ text: "Some parts of the page image could not be loaded. Try reopening the page.", error: true });
+    });
+    v.addHandler("open" as any, () => {
+      failed = 0;
+    });
+    // The overlay assumes an unrotated, unflipped view: switch off the viewer's own R (rotate) and F (flip) keys.
+    v.addHandler("canvas-key" as any, (e: any) => {
+      const code = e.originalEvent?.keyCode;
+      if (code === 82 || code === 70) e.preventDefaultAction = true;
+    });
+    v.addHandler("canvas-click" as any, (e: any) => {
+      const oe = e.originalEvent as MouseEvent | undefined;
+      if (oe && pointInElement(v.navigator?.element, oe.clientX, oe.clientY)) return;
+      if (e.quick && getState().tool === "select") setState({ regionId: null });
+    });
+    // The inset never drags the page. A plain click recentres the main view on that spot.
+    const stopInsetNav = (e: any) => { e.preventDefaultAction = true; };
+    v.addHandler("navigator-click" as any, stopInsetNav);
+    v.addHandler("navigator-drag" as any, stopInsetNav);
+    const wrap = wrapRef.current;
+    let insetDown: { x: number; y: number } | null = null;
+    const onInsetPointer = (e: Event) => {
+      const p = clientPoint(e);
+      if (!p || !pointInElement(viewerRef.current?.navigator?.element, p.x, p.y)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if ((e.type === "pointerdown" || e.type === "mousedown") && wrap && document.activeElement !== wrap && !wrap.contains(document.activeElement)) {
+        wrap.focus({ preventScroll: true });
+      }
+      if (e.type === "pointerdown" || e.type === "mousedown") insetDown = { x: p.x, y: p.y };
+      if ((e.type === "click" || e.type === "pointerup") && insetDown) {
+        const moved = Math.hypot(p.x - insetDown.x, p.y - insetDown.y);
+        insetDown = null;
+        if (moved < 6) jumpFromInset(viewerRef.current, p.x, p.y);
+      }
+    };
+    const insetEvents = ["pointerdown", "mousedown", "touchstart", "click", "dblclick", "contextmenu", "auxclick"];
+    const onViewerWheel = (e: WheelEvent) => {
+      // Non-passive, and on the wrap, so this also sees the draw-mode capture rect.
+      e.preventDefault();
+      e.stopPropagation();
+      // Wheel over the overview inset stays on the inset. It must not pan or zoom the page.
+      if (pointInElement(viewerRef.current?.navigator?.element, e.clientX, e.clientY)) return;
+      const view = viewerRef.current;
+      if (!view?.element) return;
+      try {
+        const rect = (view.element as HTMLElement).getBoundingClientRect();
+        const px = e.clientX - rect.left, py = e.clientY - rect.top;
+        if (e.ctrlKey || e.metaKey) {
+          const d = wheelPixels(e);
+          zoomAtPixel(view, px, py, Math.abs(d.y) >= Math.abs(d.x) ? d.y : d.x);
+        } else {
+          let { x, y } = wheelPixels(e);
+          if (e.shiftKey) {
+            if (Math.abs(y) >= Math.abs(x)) x = y;
+            y = 0;
+          }
+          panByWheel(view, x, y);
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    const onViewerKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const view = viewerRef.current;
+      if (!view?.viewport) return;
+      const k = e.key;
+      // "+" is Shift+= on many keyboards. Other shifted keys are left alone.
+      if (e.shiftKey && k !== "+" && k !== "=") return;
+      try {
+        if (k === "+" || k === "=" || k === "Add") {
+          e.preventDefault();
+          e.stopPropagation();
+          view.viewport.zoomTo(clampZoom(view.viewport, view.viewport.getZoom(false) * 1.5));
+          view.viewport.applyConstraints();
+        } else if (k === "-" || k === "_" || k === "Subtract") {
+          e.preventDefault();
+          e.stopPropagation();
+          view.viewport.zoomTo(clampZoom(view.viewport, view.viewport.getZoom(false) / 1.5));
+          view.viewport.applyConstraints();
+        } else if (k === "0") {
+          e.preventDefault();
+          e.stopPropagation();
+          view.viewport.goHome();
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    wrap?.addEventListener("wheel", onViewerWheel, { passive: false, capture: true });
+    wrap?.addEventListener("keydown", onViewerKey, true);
+    for (const type of insetEvents) wrap?.addEventListener(type, onInsetPointer, true);
+    return () => {
+      wrap?.removeEventListener("wheel", onViewerWheel, true);
+      wrap?.removeEventListener("keydown", onViewerKey, true);
+      for (const type of insetEvents) wrap?.removeEventListener(type, onInsetPointer, true);
+      cancelAnimationFrame(raf);
+      v.destroy();
+      viewerRef.current = null;
+    };
+  }, []);
+
+  // Open the current page's tiles (asking the service to prepare them if needed).
+  useEffect(() => {
+    const v = viewerRef.current;
+    if (!v) return;
+    if (!project || !page) {
+      openKey.current = null;
+      v.close();
+      setStatus({ text: project ? "This project has no pages yet. Import some from the Project pane." : "Open or create a project to begin." });
+      return;
+    }
+    const key = `${project.handle}/${page.tileKey}`;
+    if (openKey.current === key) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const info = await api<any>("GET", `/api/p/${project.handle}/pages/${page.id}/tiles`);
+        if (cancelled) return;
+        if (info.status !== "ready") {
+          openKey.current = null;
+          v.close();
+          setStatus({ text: "Preparing this page for zooming…", job: info.job?.id });
+          return;
+        }
+        openKey.current = key;
+        setStatus(null);
+        const h = project.handle;
+        v.open({
+          width: info.width,
+          height: info.height,
+          tileSize: info.tileSize,
+          tileOverlap: info.overlap,
+          minLevel: 0,
+          maxLevel: info.maxLevel,
+          getTileUrl: (l: number, x: number, y: number) => `/api/p/${h}/tiles/${info.key}/${l}/${x}_${y}.jpg`,
+        } as any);
+      } catch (e) {
+        if (!cancelled) setStatus({ text: (e as any).message || "The page could not be shown.", error: true });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [project?.handle, page?.id, page?.tileKey, retry, status?.job ? jobs[status.job]?.status : null]);
+
+  const job = status?.job ? jobs[status.job] : undefined;
+  useEffect(() => {
+    if (job?.status === "failed") setStatus({ text: job.error?.message || "The page could not be prepared.", error: true });
+    if (job?.status === "done") openKey.current = null;
+  }, [job?.status]);
+
+  // Keyboard actions for this pane.
+  useEffect(() => {
+    const sel = () => getState().project?.regions.find((r) => r.id === getState().regionId);
+    const offs = [
+      onAction("tool.select", () => setState({ tool: "select" })),
+      onAction("tool.draw", () => setState({ tool: "draw" })),
+      onAction("region.delete", () => {
+        const r = sel();
+        if (!r) return;
+        // Delete on a machine-read symbol is a Reject (negative training signal), like X.
+        // True delete is only for boxes the person drew and for layout regions.
+        if (machineRead(r)) rejectRegion(r);
+        else deleteRegion(r);
+      }),
+      onAction("region.rotateLeft", () => {
+        const r = sel();
+        if (r) changeRegion(r, { rotate: norm(r.rotate - 90) }, "turn region");
+      }),
+      onAction("region.rotateRight", () => {
+        const r = sel();
+        if (r) changeRegion(r, { rotate: norm(r.rotate + 90) }, "turn region");
+      }),
+      onAction("region.next", () => {
+        const rs = pageRegions(getState().pageId);
+        if (!rs.length) return;
+        const i = rs.findIndex((r) => r.id === getState().regionId);
+        setState({ regionId: rs[(i + 1) % rs.length].id });
+      }),
+      onAction("region.deselect", () => {
+        if (carryRef.current) { setCarry(null); return; }
+        if (dragRef.current) setDrag(null);
+        else if (getState().tool === "add") setState({ tool: "select" });
+        else setState({ regionId: null });
+      }),
+      onAction("edit.undo", () => void undo().catch(showError)),
+      onAction("edit.redo", () => void redo().catch(showError)),
+      onAction("view.zoomIn", () => viewerRef.current?.viewport.zoomBy(1.5)),
+      onAction("view.zoomOut", () => viewerRef.current?.viewport.zoomBy(1 / 1.5)),
+      onAction("view.fit", () => viewerRef.current?.viewport.goHome()),
+      onAction("page.prev", () => stepPage(-1)),
+      onAction("page.next", () => stepPage(1)),
+      ...KINDS.map((k) => onAction(`kind.${k}`, () => setState({ newKind: k }))),
+      onAction("suggestion.accept", () => {
+        const pageId = getState().pageId;
+        const cur = sel();
+        // A region that is not a symbol (a music area, a custos box from the
+        // staff finder) is accepted on its own, as before.
+        if (cur && cur.kind !== "symbol") {
+          if (cur.status === "suggested") acceptRegion(cur);
+          return;
+        }
+        // Symbols are walked in reading order. A accepts a suggestion, then moves on.
+        const rs = readingOrder(pageRegions(pageId), layoutRef.current);
+        const r = cur && cur.kind === "symbol" ? cur : rs[0];
+        if (!r) return;
+        const next = nextSymbol(pageRegions(pageId), layoutRef.current, r.id);
+        const go = () => setState({ regionId: next ? next.id : null, followSymbol: true });
+        if (r.status === "suggested") acceptRegion(r).then(go, showError);
+        else go();
+      }),
+      onAction("suggestion.reject", () => {
+        const cur = sel();
+        if (cur && cur.kind !== "symbol") {
+          if (cur.status === "suggested") rejectRegion(cur);
+          return;
+        }
+        // X rejects a symbol and records the rejection, then moves on.
+        const pageId = getState().pageId;
+        const rs = readingOrder(pageRegions(pageId), layoutRef.current);
+        const r = cur && cur.kind === "symbol" ? cur : rs[0];
+        if (!r) return;
+        const next = nextSymbol(pageRegions(pageId), layoutRef.current, r.id);
+        rejectRegion(r).then(() => setState({ regionId: next ? next.id : null, followSymbol: true }));
+      }),
+      onAction("suggestion.next", () => {
+        const pageId = getState().pageId;
+        const rs = readingOrder(pageRegions(pageId), layoutRef.current);
+        if (!rs.length) return;
+        const i = rs.findIndex((r) => r.id === getState().regionId);
+        const next = i < 0 ? rs[0] : rs[(i + 1) % rs.length];
+        setState({ regionId: next.id, followSymbol: true });
+      }),
+      onAction("layout.detect", () => {
+        const pid = getState().pageId;
+        if (pid) detectLayout([pid]);
+      }),
+      onAction("view.staves", () => setState((s) => ({ showStaves: !s.showStaves }))),
+      onAction("view.overlay", () => setState((s) => ({ showOverlay: !s.showOverlay }))),
+      onAction("tool.add", () => setState({ tool: "add" })),
+      onAction("symbol.pitchUp", () => {
+        const r = sel();
+        return r ? stepPitch(r, 1) : false;
+      }),
+      onAction("symbol.pitchDown", () => {
+        const r = sel();
+        return r ? stepPitch(r, -1) : false;
+      }),
+      onAction("symbol.pitchOctaveUp", () => {
+        const r = sel();
+        return r ? stepPitch(r, 7) : false;
+      }),
+      onAction("symbol.pitchOctaveDown", () => {
+        const r = sel();
+        return r ? stepPitch(r, -7) : false;
+      }),
+      ...([
+        ["region.nudgeLeft", -NUDGE, 0],
+        ["region.nudgeRight", NUDGE, 0],
+        ["region.nudgeUp", 0, -NUDGE],
+        ["region.nudgeDown", 0, NUDGE],
+        ["region.nudgeLeftFar", -NUDGE_FAR, 0],
+        ["region.nudgeRightFar", NUDGE_FAR, 0],
+        ["region.nudgeUpFar", 0, -NUDGE_FAR],
+        ["region.nudgeDownFar", 0, NUDGE_FAR],
+      ] as [string, number, number][]).map(([id, dx, dy]) => onAction(id, () => {
+        if (getState().noteInput) return false;
+        const r = sel();
+        const pg = getState().project?.pages.find((p) => p.id === getState().pageId);
+        if (!r || !pg) return false;
+        const box = nudgeBox({ x: r.x, y: r.y, w: r.w, h: r.h }, dx, dy, pg);
+        changeRegion(r, { box: [box.x, box.y, box.w, box.h] }, "nudge region");
+      })),
+      onAction("symbol.measured", () => {
+        const r = sel();
+        const cls = r?.cls || "";
+        // M clears a pitch, or a clef line the person set. A rest's place is only graphical.
+        if (r && r.kind === "symbol" && r.pos != null && (hasPosition(cls) || cls.startsWith("clef."))) correctSymbol(r, { pos: null }, "measured pitch");
+      }),
+      onAction("symbol.longer", () => {
+        const r = sel();
+        if (r) stepSymbolValue(r, -1);
+      }),
+      onAction("symbol.shorter", () => {
+        const r = sel();
+        if (r) stepSymbolValue(r, 1);
+      }),
+      onAction("symbol.dot", () => {
+        const r = sel();
+        if (!r || r.kind !== "symbol" || !(r.cls || "").startsWith("note.")) return;
+        const st = staffAt(layoutRef.current, r.x + r.w / 2, r.y + r.h / 2);
+        toggleDot(r, st?.space ?? Math.max(6, Math.min(r.w, r.h)), getState().reading?.symbols[r.id]?.y);
+      }),
+      onAction("accidental.heeded", () => {
+        const r = sel();
+        if (r) toggleHeeded(r);
+      }),
+      ...PALETTE.map((p) => onAction(`palette.${p.cls}`, () => pickPalette(p.cls))),
+      onAction("note.input", () => {
+        if (dragRef.current) setDrag(null);
+        toggleNoteInput();
+      }),
+      onAction("note.exit", () => {
+        if (dragRef.current) setDrag(null);
+        return leaveNoteInput();
+      }),
+      onAction("note.pitch.a", () => enterLetter("a")),
+      onAction("note.pitch.b", () => enterLetter("b")),
+      onAction("note.pitch.c", () => enterLetter("c")),
+      onAction("note.pitch.d", () => enterLetter("d")),
+      onAction("note.pitch.e", () => enterLetter("e")),
+      onAction("note.pitch.f", () => enterLetter("f")),
+      onAction("note.pitch.g", () => enterLetter("g")),
+      onAction("note.dur.semifusa", () => setDuration("semifusa")),
+      onAction("note.dur.fusa", () => setDuration("fusa")),
+      onAction("note.dur.semiminima", () => setDuration("semiminima")),
+      onAction("note.dur.minima", () => setDuration("minima")),
+      onAction("note.dur.semibrevis", () => setDuration("semibrevis")),
+      onAction("note.dur.brevis", () => setDuration("brevis")),
+      onAction("note.dur.longa", () => setDuration("longa")),
+      onAction("note.dur.maxima", () => setDuration("maxima")),
+      onAction("note.rest", () => enterRest()),
+      onAction("note.dot", () => toggleDotKey()),
+      onAction("note.colour", () => toggleColourKey()),
+      onAction("note.flat", () => toggleAccidental("f")),
+      onAction("note.sharp", () => toggleAccidental("s")),
+      onAction("note.natural", () => toggleAccidental("n")),
+      onAction("note.mensur", () => enterMensuration()),
+      onAction("note.mensurNext", () => cycleMensuration()),
+      onAction("note.stepUp", () => stepSelected(1)),
+      onAction("note.stepDown", () => stepSelected(-1)),
+      onAction("note.octaveUp", () => octaveSelected(1)),
+      onAction("note.octaveDown", () => octaveSelected(-1)),
+    ];
+    return () => offs.forEach((f) => f());
+  }, []);
+
+  const lastStaff = useRef<number | null>(null);
+  // Horizontal: keep the 60% centring band. Vertical: follow the staff, not pitch leaps.
+  useEffect(() => {
+    if (!getState().followSymbol) return;
+    setState({ followSymbol: false });
+    const v = viewerRef.current;
+    const r = getState().project?.regions.find((x) => x.id === regionId);
+    if (!v || !r || !page || dragRef.current || carryRef.current) return;
+    try {
+      const vp = v.viewport;
+      if (!vp || !v.world?.getItemAt(0)) return;
+      const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+      const p = vp.imageToViewportCoordinates(cx, cy);
+      const bounds = vp.getBounds(false);
+      const center = vp.getCenter(false);
+      const xTarget = recenterHorizontal(bounds, center, p);
+      const st = staffAt(layoutRef.current, cx, cy);
+      let yTarget: number | null = null;
+      if (st && lastStaff.current !== st.index) {
+        const top = vp.imageToViewportCoordinates(cx, st.snapY - st.space * 4);
+        const bot = vp.imageToViewportCoordinates(cx, st.snapY);
+        yTarget = staffVerticalTarget(bounds, center, top.y, bot.y);
+        lastStaff.current = st.index;
+      }
+      if (xTarget == null && yTarget == null) return;
+      const sx = vp.centerSpringX;
+      const sy = vp.centerSpringY;
+      const ax = sx?.animationTime;
+      const ay = sy?.animationTime;
+      if (sx) sx.animationTime = FOLLOW_SECONDS;
+      if (sy) sy.animationTime = FOLLOW_SECONDS;
+      vp.panTo(new OpenSeadragon.Point(xTarget ?? center.x, yTarget ?? center.y), false);
+      if (sx && ax != null) sx.animationTime = ax;
+      if (sy && ay != null) sy.animationTime = ay;
+    } catch {
+      /* the page image is not open yet */
+    }
+  }, [regionId, page?.id]);
+
+  // ------------------------------------------------------------ pointer work
+  const svgRef = useRef<SVGSVGElement>(null);
+  const toImage = (e: PointerEvent | WheelEvent) => {
+    const r = svgRef.current!.getBoundingClientRect();
+    const t = xf!;
+    return { x: (e.clientX - r.left - t.ox) / t.s, y: (e.clientY - r.top - t.oy) / t.s };
+  };
+
+  const overNavigator = (x: number, y: number) => pointInElement(viewerRef.current?.navigator?.element, x, y);
+  const pickRef = useRef<{ x: number; y: number } | null>(null);
+  const placeCarry = () => {
+    const c = carryRef.current;
+    setCarry(null);
+    if (!c || !page) return;
+    const b = c.box;
+    if (c.handle === "body" && c.setPos && c.region.kind === "symbol") {
+      correctSymbol(c.region, { box: [b.x, b.y, b.w, b.h], pos: c.placePos ?? null }, "move region");
+    } else {
+      changeRegion(c.region, { box: [b.x, b.y, b.w, b.h] }, c.handle === "body" ? "move region" : "resize region");
+    }
+  };
+  const startDraw = (e: PointerEvent) => {
+    if (!xf || !page) return;
+    if (e.button === 2) {
+      if (carryRef.current) { setCarry(null); e.preventDefault(); }
+      return;
+    }
+    if (e.button !== 0) return;
+    if (overNavigator(e.clientX, e.clientY)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (carryRef.current) {
+      placeCarry();
+      e.preventDefault();
+      return;
+    }
+    const p = toImage(e);
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    setDrag({ mode: getState().tool === "add" ? "add" : "draw", x0: p.x, y0: p.y, box: { x: p.x, y: p.y, w: 0, h: 0 }, alt: e.altKey || altRef.current });
+    e.preventDefault();
+  };
+  const startEdit = (e: PointerEvent, region: Region, handle: string) => {
+    if (!xf) return;
+    if (e.button === 2) {
+      if (carryRef.current) { setCarry(null); e.preventDefault(); e.stopPropagation(); }
+      return;
+    }
+    if (e.button !== 0) return;
+    if (carryRef.current) {
+      placeCarry();
+      e.stopPropagation();
+      e.preventDefault();
+      return;
+    }
+    if (overNavigator(e.clientX, e.clientY)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    e.stopPropagation();
+    e.preventDefault();
+    let target = region;
+    if (handle === "body") {
+      const p = toImage(e);
+      const s = getState();
+      const hits = stackAtPoint(regionsRef.current, p.x, p.y, (r) => r.id === s.regionId || showSymbol(r, s.reviewShow, s.reviewClass));
+      const prev = pickRef.current;
+      const same = !!prev && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) <= CYCLE_PX;
+      const chosen = cycleStack(hits, s.regionId, same);
+      if (chosen) target = chosen;
+      pickRef.current = { x: e.clientX, y: e.clientY };
+    }
+    setState({ regionId: target.id });
+    svgRef.current!.setPointerCapture(e.pointerId);
+    const p = toImage(e);
+    if (handle === "rotate") setDrag({ mode: "rotate", region: target, rotate: target.rotate });
+    else setDrag({ mode: handle === "body" ? "move" : "resize", region: target, handle, px: p.x, py: p.y, box: { x: target.x, y: target.y, w: target.w, h: target.h }, moved: false });
+  };
+  const followCarry = (e: PointerEvent) => {
+    const c = carryRef.current;
+    if (!c || !xf || !page) return;
+    const p = toImage(e);
+    const dx = p.x - c.grabX, dy = p.y - c.grabY;
+    if (c.handle === "body") {
+      const cls = c.region.kind === "symbol" ? (c.region.cls || "") : "";
+      let x = c.origin.x + dx, y = c.origin.y + dy;
+      let setPos = false;
+      let placePos: number | null = null;
+      if (storesPlace(cls)) {
+        const cx = c.origin.x + c.origin.w / 2 + dx;
+        const cy = c.origin.y + c.origin.h / 2 + dy;
+        const free = e.altKey || altRef.current;
+        if (free) {
+          x = cx - c.origin.w / 2;
+          y = cy - c.origin.h / 2;
+          setPos = true;
+        } else {
+          const place = placeAt(cls, cx, cy, layoutRef.current, regionsRef.current, { excludeId: c.region.id });
+          if (place.snapped && place.st) {
+            x = place.x - c.origin.w / 2;
+            y = place.y - c.origin.h / 2;
+            setPos = true;
+            placePos = place.pos;
+          } else {
+            x = cx - c.origin.w / 2;
+            y = cy - c.origin.h / 2;
+          }
+        }
+      }
+      setCarry({ ...c, box: clampBox({ x, y, w: c.origin.w, h: c.origin.h }, page), setPos, placePos });
+    } else {
+      setCarry({ ...c, box: applyResize(c.origin, c.handle, dx, dy, page) });
+    }
+  };
+  const onMove = (e: PointerEvent) => {
+    if (carryRef.current) {
+      followCarry(e);
+      return;
+    }
+    const d = dragRef.current;
+    if (!d || !xf || !page) return;
+    const p = toImage(e);
+    if (d.mode === "draw" || d.mode === "add") {
+      const x = Math.max(0, Math.min(d.x0, p.x)), y = Math.max(0, Math.min(d.y0, p.y));
+      const x1 = Math.min(page.width, Math.max(d.x0, p.x)), y1 = Math.min(page.height, Math.max(d.y0, p.y));
+      setDrag({ ...d, box: { x, y, w: x1 - x, h: y1 - y } });
+    } else if (d.mode === "rotate") {
+      const cx = d.region.x + d.region.w / 2, cy = d.region.y + d.region.h / 2;
+      let deg = (Math.atan2(p.y - cy, p.x - cx) * 180) / Math.PI;
+      deg = e.altKey ? Math.round(deg) : Math.round(deg / 90) * 90;
+      setDrag({ ...d, rotate: norm(deg) });
+    } else {
+      const dx = p.x - d.px, dy = p.y - d.py;
+      const r = d.region;
+      let { x, y, w, h } = { x: r.x, y: r.y, w: r.w, h: r.h };
+      let setPos = false;
+      let placePos: number | null = null;
+      if (d.mode === "move") {
+        const cls = r.kind === "symbol" ? (r.cls || "") : "";
+        if (storesPlace(cls)) {
+          const cx = r.x + r.w / 2 + dx;
+          const cy = r.y + r.h / 2 + dy;
+          const free = e.altKey || altRef.current;
+          if (free) {
+            x = cx - r.w / 2;
+            y = cy - r.h / 2;
+            setPos = true;
+            placePos = null;
+          } else {
+            const place = placeAt(cls, cx, cy, layoutRef.current, regionsRef.current, { excludeId: r.id });
+            if (place.snapped && place.st) {
+              x = place.x - r.w / 2;
+              y = place.y - r.h / 2;
+              setPos = true;
+              placePos = place.pos;
+            } else {
+              x = cx - r.w / 2;
+              y = cy - r.h / 2;
+            }
+          }
+        } else {
+          x += dx;
+          y += dy;
+        }
+      } else {
+        const hd = d.handle;
+        if (hd.includes("w")) {
+          const nx = Math.min(x + w - MIN_SIZE, Math.max(0, x + dx));
+          w += x - nx;
+          x = nx;
+        }
+        if (hd.includes("e")) w = Math.max(MIN_SIZE, Math.min(page.width - x, w + dx));
+        if (hd.includes("n")) {
+          const ny = Math.min(y + h - MIN_SIZE, Math.max(0, y + dy));
+          h += y - ny;
+          y = ny;
+        }
+        if (hd.includes("s")) h = Math.max(MIN_SIZE, Math.min(page.height - y, h + dy));
+      }
+      setDrag({ ...d, box: clampBox({ x, y, w, h }, page), moved: d.moved || Math.abs(dx) * xf.s > 2 || Math.abs(dy) * xf.s > 2, setPos, placePos });
+    }
+  };
+  const onUp = () => {
+    const d = dragRef.current;
+    setDrag(null);
+    if (!d || !page || !xf) return;
+    if (d.mode === "add") {
+      // a missed symbol: a dragged box is the symbol's own box. A click snaps onto the
+      // staff (Alt places it exactly where the pointer is) and records that staff step.
+      const cls = getState().paletteCls;
+      const b = d.box;
+      if (b.w * xf.s >= 4 && b.h * xf.s >= 4) {
+        const c = clampBox(b, page);
+        addSymbol(page.id, [c.x, c.y, c.w, c.h], cls, null, "user");
+      } else {
+        const place = placeAt(cls, d.x0, d.y0, layoutRef.current, regionsRef.current, { alt: d.alt || altRef.current });
+        if (!place.st && storesPlace(cls)) {
+          toast("Click on or near a staff that was found (Find staves first), or drag a box around the symbol.", "", "info");
+          return;
+        }
+        const space = place.st?.space ?? 20;
+        const [x, y, w, h] = boxAround(cls, place.x, place.y, space);
+        const c = clampBox({ x, y, w, h }, page);
+        addSymbol(page.id, [c.x, c.y, c.w, c.h], cls, place.pos, "user-click");
+      }
+    } else if (d.mode === "draw") {
+      const b = d.box;
+      if (b.w * xf.s >= 4 && b.h * xf.s >= 4) {
+        const c = clampBox(b, page);
+        createRegion(page.id, [c.x, c.y, c.w, c.h], getState().newKind, 0, "", getState().newCls);
+      }
+    } else if (d.mode === "rotate") {
+      if (d.rotate !== d.region.rotate) changeRegion(d.region, { rotate: d.rotate }, "turn region");
+    } else if (d.moved) {
+      const b = d.box;
+      if (d.mode === "move" && d.setPos && d.region.kind === "symbol") {
+        const sameBox = b.x === d.region.x && b.y === d.region.y && b.w === d.region.w && b.h === d.region.h;
+        const samePos = (d.placePos ?? null) === (d.region.pos ?? null);
+        if (!sameBox || !samePos) correctSymbol(d.region, { box: [b.x, b.y, b.w, b.h], pos: d.placePos ?? null }, "move region");
+      } else {
+        changeRegion(d.region, { box: [b.x, b.y, b.w, b.h] }, d.mode === "move" ? "move region" : "resize region");
+      }
+    } else if (d.mode === "move" || d.mode === "resize") {
+      // Click without a drag: pick the box up. It follows the mouse until the next click.
+      setCarry({
+        region: d.region,
+        handle: d.handle,
+        grabX: d.px,
+        grabY: d.py,
+        origin: { x: d.region.x, y: d.region.y, w: d.region.w, h: d.region.h },
+        box: { x: d.region.x, y: d.region.y, w: d.region.w, h: d.region.h },
+      });
+    }
+  };
+  const onPointer = (e: PointerEvent) => {
+    onMove(e);
+    if (!xf) return;
+    if (e.altKey !== altRef.current) {
+      altRef.current = e.altKey;
+      setAlt(e.altKey);
+    }
+    const cls = getState().paletteCls;
+    if (getState().tool !== "add" || !storesPlace(cls)) {
+      setHover((h) => (h ? null : h));
+      return;
+    }
+    try {
+      // Always snap from the raw pointer. Feeding a snapped point back in made the
+      // hover shadow drift the opposite way when the mouse moved slowly.
+      const p = toImage(e);
+      if (Number.isFinite(p.x) && Number.isFinite(p.y)) {
+        hoverRaw.current = p;
+        setHover(p);
+      }
+    } catch {
+      hoverRaw.current = null;
+      setHover(null);
+    }
+  };
+
+  // ------------------------------------------------------------- rendering
+  const shapes = xf && page
+    ? regions.map((r) => {
+        let box: Box = { x: r.x, y: r.y, w: r.w, h: r.h };
+        let rot = r.rotate;
+        if (drag && "region" in drag && drag.region.id === r.id) {
+          if (drag.mode === "rotate") rot = drag.rotate;
+          else box = drag.box;
+        }
+        return { r, box, rot };
+      })
+    : [];
+
+  const S = (b: Box) => ({ x: xf!.ox + b.x * xf!.s, y: xf!.oy + b.y * xf!.s, w: b.w * xf!.s, h: b.h * xf!.s });
+  const placedLabels: { x: number; y: number; w: number; h: number }[] = [];
+
+  return (
+    <div class="facsimile">
+      <div class="toolbar" role="toolbar" aria-label="Facsimile tools">
+        <button class={tool === "select" ? "on" : ""} onClick={() => setState({ tool: "select" })} title="Select and move (V)" data-testid="tool-select">Select</button>
+        <button class={tool === "draw" ? "on" : ""} onClick={() => setState({ tool: "draw" })} title="Draw a region (R)" data-testid="tool-draw">Draw</button>
+        <button class={tool === "add" ? "on" : ""} onClick={() => setState({ tool: "add" })} title="Add a missed symbol: choose its type in the palette, then click it or drag a box around it (E)" data-testid="tool-add">Add symbol</button>
+        <button class={noteInput ? "on" : ""} onClick={() => toggleNoteInput()} title="Note input (N). Escape leaves it. A to G are pitches." data-testid="tool-note">Note input</button>
+        <label class="kindpick">
+          New:
+          <select value={newKind} onChange={(e) => setState({ newKind: (e.target as HTMLSelectElement).value })} data-testid="new-kind">
+            {KINDS.map((k) => (
+              <option value={k}>{k}</option>
+            ))}
+          </select>
+        </label>
+        {newKind === "symbol" && (
+          <select value={newCls} onChange={(e) => setState({ newCls: (e.target as HTMLSelectElement).value })} data-testid="new-cls" title="Symbol class for new symbol regions">
+            {Object.entries(vocabulary()?.symbol_classes || { other: { label: "Other / unsure", mei: "" } }).map(([k, v]) => (
+              <option value={k}>{v.label}</option>
+            ))}
+          </select>
+        )}
+        <span class="sep" />
+        <button disabled={!page} onClick={() => page && detectLayout([page.id])} title="Find staves and suggest regions on this page (Shift+D)" data-testid="detect">Find staves</button>
+        <button disabled={!page} onClick={() => page && detectSymbols([page.id])} title="Suggest notation symbols along the staves found (a first, rough model: check each one)" data-testid="detect-symbols">Find symbols</button>
+        <label class="toggle" title="Show the staff lines that were found (L)">
+          <input type="checkbox" checked={showStaves} onChange={() => setState((s) => ({ showStaves: !s.showStaves }))} data-testid="show-staves" />Lines
+        </label>
+        <button class={showOverlay ? "on" : ""} data-testid="toggle-overlay" title="Show or hide every box and label (H). Note input does not use H."
+          onClick={() => setState((s) => ({ showOverlay: !s.showOverlay }))}>{showOverlay ? "Hide boxes" : "Show boxes"}</button>
+        <span class="sep" />
+        <button onClick={() => viewerRef.current?.viewport.zoomBy(1 / 1.5)} title="Zoom out (-)">−</button>
+        <button onClick={() => viewerRef.current?.viewport.zoomBy(1.5)} title="Zoom in (+)">+</button>
+        <button onClick={() => viewerRef.current?.viewport.goHome()} title="Fit page (0)">Fit</button>
+        <span class="sep" />
+        <button disabled={!undoLabel} onClick={() => undo().catch(showError)} title={undoLabel ? `Undo ${undoLabel}` : "Nothing to undo"} data-testid="undo">Undo</button>
+        <button disabled={!redoLabel} onClick={() => redo().catch(showError)} title={redoLabel ? `Redo ${redoLabel}` : "Nothing to redo"} data-testid="redo">Redo</button>
+        <span class="grow" />
+        <button type="button" data-testid="working-prev" title="Previous page in the working set" onClick={() => stepPage(-1)} disabled={!(project?.working || []).length}>Previous</button>
+        <button type="button" data-testid="working-next" title="Next page in the working set" onClick={() => stepPage(1)} disabled={!(project?.working || []).length}>Next</button>
+        <span class="pagelabel" data-testid="page-label">{pageLabel(project, page)}</span>
+      </div>
+      <Palette />
+      {page && layout && layout.width === page.width && layout.warnings && layout.warnings.length > 0 && (
+        <div class="layout-warnings" data-testid="layout-warnings" role="status">
+          {layout.warnings.map((w) => <span>{w}</span>)}
+          {layout.orientation?.suggest === 180 && (
+            <button data-testid="turn-page" onClick={() => turnPage(page.id, 180)}
+              title="Writes a turned working copy of this page; the original file is not changed. Regions are turned with the page.">Turn this page by 180°</button>
+          )}
+        </div>
+      )}
+      <div
+        class="viewer-wrap"
+        ref={wrapRef}
+        tabIndex={0}
+        data-testid="viewer"
+        onPointerDown={() => {
+          const w = wrapRef.current;
+          if (w && !w.contains(document.activeElement)) w.focus({ preventScroll: true });
+        }}
+      >
+        <div ref={host} class="osd" data-testid="osd" />
+        {noteInput && (
+          <div class="note-input" data-testid="note-input" data-mode={regionId ? "repitch" : "insert"} role="status">
+            <strong>Note input</strong>
+            <span data-testid="note-input-dur">{durationLabel(noteDur)}{noteDot ? " dotted" : ""}{noteAcc === "s" ? " sharp" : noteAcc === "f" ? " flat" : noteAcc === "n" ? " natural" : ""}</span>
+            <span data-testid="note-input-mens">{PALETTE.find((p) => p.cls === noteMens)?.label || "Cut C"}</span>
+            <span>{regionId ? "Changing the selected note" : "Inserting after the cursor"}</span>
+            <span class="help" data-testid="note-input-help">A–G pitch, nearest the previous note. 3 semifusa, 4 fusa, 5 semiminim, 6 minim, 7 semibreve, 8 breve, 9 longa, ` maxima. 0 rest. . dot. − flat, = sharp, ' natural; press the same one again to remove it. T enters the time sign (Shift+T picks the next one). ↑↓ one staff step, Ctrl+↑↓ an octave. N or Esc leaves. H hides the boxes. Tab selects the next region.</span>
+          </div>
+        )}
+        <svg
+          ref={svgRef}
+          class={`overlay tool-${tool}`}
+          data-testid="overlay"
+          data-image-scale={xf ? String(xf.s) : ""}
+          data-image-oy={xf ? String(xf.oy) : ""}
+          onPointerMove={onPointer as any}
+          onPointerUp={onUp}
+          onPointerLeave={() => { if (!carryRef.current) setHover(null); }}
+          onPointerCancel={() => { setDrag(null); setCarry(null); }}
+          onContextMenu={(e: any) => { if (carryRef.current) { e.preventDefault(); setCarry(null); } }}
+        >
+          {(tool === "draw" || tool === "add") && xf && page && (
+            <rect class="capture" x="0" y="0" width="100%" height="100%" onPointerDown={startDraw as any} data-testid="draw-surface" />
+          )}
+          {xf && page && overlayLayers().map((layer) => (
+            <g key={layer.id}>{layer.id === "boxes" ? boxesLayer.draw({
+              xf, page, regions, regionId, tool, layout, reading, reviewShow, reviewClass,
+              showStaves, showOverlay, drag, carry, hover, paletteCls, alt, noteInput,
+              noteCursor: null, newKind, onStartEdit: startEdit,
+            }) : layer.draw({
+              xf, page, regions, regionId, tool, layout, reading, reviewShow, reviewClass,
+              showStaves, showOverlay, drag, carry, hover, paletteCls, alt, noteInput,
+              noteCursor: null, newKind, onStartEdit: startEdit,
+            })}</g>
+          ))}
+          {noteInput && !regionId && xf && (() => {
+            const c = cursorSpot();
+            if (!c || !Number.isFinite(c.x)) return null;
+            const x = xf.ox + c.x * xf.s;
+            const y1 = xf.oy + c.top * xf.s;
+            const y2 = xf.oy + c.bottom * xf.s;
+            if (![x, y1, y2].every(Number.isFinite)) return null;
+            const top = Math.min(y1, y2);
+            return <rect class="note-cursor" data-testid="note-cursor" x={x - 1.5} y={top} width={3} height={Math.max(2, Math.abs(y2 - y1))} />;
+          })()}
+          {showOverlay && tool === "add" && !drag && !carry && (hoverRaw.current || hover) && xf && storesPlace(paletteCls) && (() => {
+            const raw = hoverRaw.current || hover!;
+            const place = placeAt(paletteCls, raw.x, raw.y, layout, regions, { alt });
+            if (!place.st || (!place.free && place.anchor == null)) return null;
+            const sp = place.st.space * xf.s;
+            const sx = xf.ox + place.x * xf.s, sy = xf.oy + place.y * xf.s;
+            if (!(sp > 0.5) || !Number.isFinite(sx) || !Number.isFinite(sy)) return null;
+            return <ShadowMark cls={paletteCls} pos={place.anchor ?? place.st.pos} sp={sp} sx={sx} sy={sy} free={place.free} ix={place.x} iy={place.y} />;
+          })()}
+          {showOverlay && (drag?.mode === "draw" || drag?.mode === "add") && xf && (() => {
+            const s = S(drag.box);
+            return <rect class="draft" x={s.x} y={s.y} width={s.w} height={s.h} style={{ stroke: KIND_COLOURS[drag.mode === "add" ? "symbol" : newKind] }} />;
+          })()}
+        </svg>
+        {status && (
+          <div class={`status${status.error ? " error" : ""}`} data-testid="facsimile-status">
+            <p>{status.text}</p>
+            {job && job.total > 0 && job.status === "running" && <progress max={job.total} value={job.done} />}
+            {status.error && page && (
+              <button onClick={() => { openKey.current = null; setStatus(null); setRetry((n) => n + 1); refresh(); }}>Try again</button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

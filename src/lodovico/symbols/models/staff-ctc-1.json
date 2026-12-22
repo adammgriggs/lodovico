@@ -1,0 +1,31 @@
+{
+ "name": "staff-ctc-1",
+ "version": "staff-ctc-1",
+ "sha256": "d9b26b7d33e3b2c3c0682fbde297e730d7906b35f92aad57f12f7d3dbfe27504",
+ "file": "staff-ctc-1.onnx",
+ "opset": 17,
+ "input": {
+  "name": "strip",
+  "shape": [
+   1,
+   1,
+   64,
+   "width"
+  ],
+  "ink": "1 is ink, 0 is paper",
+  "width_multiple": 4,
+  "blank": 0,
+  "classes": 487
+ },
+ "output": "logits, time by class, class 0 is the CTC blank",
+ "parameters": 142903,
+ "steps": 1880,
+ "epochs": 40,
+ "pool": 320,
+ "seed": 0,
+ "width": 192,
+ "clean_token_accuracy": 0.0606,
+ "trained_on": "synthetic strips from tools/symbols/synth.py only",
+ "not_trained_on": "MODE, JRP, SEILS, IMSLP, and any real page",
+ "note": "Agnostic tokens (glyph shape and staff position). Pitch and duration are not in the network."
+}
