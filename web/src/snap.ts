@@ -220,13 +220,22 @@ export function placeAt(
   if (!st) return { x: fx, y: fy, pos: null, anchor: null, st: null, snapped: false, free: alt };
   if (alt) return { x: fx, y: fy, pos: null, anchor: null, st, snapped: false, free: true };
   let pos = st.pos;
+  const raw = typeof st.raw === "number" ? st.raw : st.pos;
   // Round to a line from the real height, not from an already-rounded step.
   // Rounding twice sent a G clef that was just above the G line up to the next line.
-  if (cls.startsWith("clef.")) pos = nearestLine(typeof st.raw === "number" ? st.raw : st.pos);
+  if (cls.startsWith("clef.")) pos = nearestLine(raw);
+  // A G clef (clef.G or clef.G2) clicked near the G line sits on that line
+  // (position 2), never in the space above or below it.
+  if (cls === "clef.G" || cls === "clef.G2" || cls.startsWith("clef.G")) {
+    if (Math.abs(raw - 2) <= 1.25) pos = 2;
+  }
   // A mensuration sign or a proportion figure is centred on the middle line.
   if (cls.startsWith("mensur.") || cls.startsWith("proport.")) pos = 4;
   pos = clampPos(pos);
   if (cls.startsWith("clef.")) pos = nearestLine(clampPos(pos));
+  if ((cls === "clef.G" || cls === "clef.G2" || cls.startsWith("clef.G")) && Math.abs(raw - 2) <= 1.25) {
+    pos = 2;
+  }
   const ySnap = yForPos(st, pos);
   let xSnap = fx;
   try {

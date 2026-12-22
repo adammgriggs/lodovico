@@ -62,3 +62,7 @@ A one-page index of where things live. Lodovico is a work in progress
 | `tests/` | Default pytest suite (stress, live and browser tests are extra) |
 | `tests/fixtures/` | Public sample pages and ground truth |
 | `tools/` | Evaluation and training helpers, not needed to run the app |
+| `tools/symbols/synth.py` | Draw synthetic staff strips, including the hard cases for the line reader |
+| `tools/symbols/train_ctc.py` | Train `staff-ctc-1` with a step cap and early stopping |
+| `tools/symbols/real_strips.py` | Cut labelled strips from stored prints; output stays outside git |
+| `tools/symbols/benchmark_recognisers.py` | Compare the line reader and the symbol-box reader |

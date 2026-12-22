@@ -11,6 +11,7 @@ CASES = [
     "rest_low",
     "clef_line",
     "g_on_its_line",
+    "g_clef_near_g_line",
     "custos_and_accidental",
     "grid",
     "magnet",

@@ -1,11 +1,13 @@
-"""Compare the symbol-box detector and the whole-staff reader on the tagged pages.
+"""Compare the symbol-box detector and the whole-staff reader.
 
     python tools/symbols/benchmark_recognisers.py
+    python tools/symbols/benchmark_recognisers.py --ctc-model PATH --real-dir DIR
 
 Uses the pages and tags already in tests/fixtures/symbols (the same pages as
-tools/symbols/eval_symbols.py). It does not train and it does not download
-anything. A detection matches a tagged symbol at IoU 0.5. Unsure tags count
-for detection only.
+tools/symbols/eval_symbols.py). With ``--real-dir``, it also scores held-out
+real staff strips (token error rate). It does not train and it does not
+download anything. A detection matches a tagged symbol at IoU 0.5. Unsure
+tags count for detection only.
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from lodovico import layout  # noqa: E402
 from lodovico.symbols import detector  # noqa: E402
 from lodovico.symbols.classes import CLASSES  # noqa: E402
+from lodovico.symbols.agnostic import token_for  # noqa: E402
 from lodovico.symbols.ctc import load as load_ctc  # noqa: E402
 from lodovico.symbols.ctc import read_strip  # noqa: E402
 from lodovico.symbols.strips import extract  # noqa: E402
@@ -58,11 +61,53 @@ def _mid_y(staff) -> float:
     return float(np.mean([p[1] for p in lines[2]]))
 
 
+def _token_error(want, got) -> tuple[int, int]:
+    n, m = len(want), len(got)
+    dp = list(range(m + 1))
+    for i, a in enumerate(want, 1):
+        prev, dp[0] = dp[0], i
+        for j, b in enumerate(got, 1):
+            cur = dp[j]
+            dp[j] = prev if a == b else 1 + min(prev, dp[j], dp[j - 1])
+            prev = cur
+    return dp[m], max(n, m, 1)
+
+
+def _real_scores(ctc_sess, real_dir: Path) -> dict:
+    """Token accuracy and error rate on the held-out real strips."""
+    index = json.loads((real_dir / "INDEX.json").read_text(encoding="utf-8"))
+    err = den = right = total = n = 0
+    for rec in index.get("items") or []:
+        if rec.get("split") != "val":
+            continue
+        path = real_dir / rec["file"]
+        if not path.is_file():
+            continue
+        img = np.asarray(Image.open(path).convert("L"))
+        want = list(rec.get("tokens") or [])
+        pred = read_strip(ctc_sess, img, floor=0.05)
+        got = [token_for(d["cls"], d.get("pos")) for d in pred]
+        got = [t for t in got if t]
+        e, d = _token_error(want, got)
+        err += e
+        den += d
+        total += max(len(want), len(got), 1)
+        right += sum(a == b for a, b in zip(want, got))
+        n += 1
+    return {"staves": n, "token_accuracy": round(right / total, 4) if total else None,
+            "token_error_rate": round(err / den, 4) if den else None}
+
+
 def main() -> None:
+    import argparse
+    ap = argparse.ArgumentParser(description="Compare the two symbol readers")
+    ap.add_argument("--ctc-model", type=Path, default=None)
+    ap.add_argument("--real-dir", type=Path, default=None)
+    args = ap.parse_args()
     data = json.loads((FIX / "symbols" / "symbols.json").read_text(encoding="utf-8"))
     split = json.loads((FIX / "symbols" / "SPLIT.json").read_text(encoding="utf-8"))
     det_sess, _ = detector.load()
-    ctc_sess, card = load_ctc()
+    ctc_sess, card = load_ctc(args.ctc_model)
     rows = []
     for page in split["eval"] + split["train"]:
         v = data["pages"][page]
@@ -103,6 +148,9 @@ def main() -> None:
     summary = {"staff_ctc": card.get("version"), "clean_token_accuracy": card.get("clean_token_accuracy"),
                "pages": rows, "detector_all": tot("detector"), "staff_ctc_all": tot("staff_ctc"),
                "detector_eval": tot("detector", "eval"), "staff_ctc_eval": tot("staff_ctc", "eval")}
+    if args.real_dir:
+        summary["real_val"] = _real_scores(ctc_sess, args.real_dir)
+        print("held-out real staves:", json.dumps(summary["real_val"]), flush=True)
     dest = ROOT / "stress-reports" / "benchmark-recognisers.json"
     dest.parent.mkdir(exist_ok=True)
     dest.write_text(json.dumps(summary, indent=1), encoding="utf-8")

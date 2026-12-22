@@ -8,6 +8,10 @@ to ``semantic.py`` and the rest of the reader.
 The model file is checked against its SHA-256 before it is loaded. A missing
 or damaged file is a plain message. The original packaged model is never
 written to.
+
+After the network names each sign, a short check looks at how wide the span
+is. A breve is a wide rectangle; a sharp is a narrow lattice. That check
+stops the two from being swapped, which happened on the Sinfonie 1610 trial.
 """
 from __future__ import annotations
 
@@ -174,7 +178,44 @@ def read_strip(sess, strip: np.ndarray, *, floor: float = 0.15) -> list[dict]:
             arr = arr[:, 0, :]
         else:
             arr = arr[0]
-    return symbols_from_spans(greedy_decode(arr, floor=floor), strip.shape[1], stride=WIDTH_STRIDE)
+    spans = greedy_decode(arr, floor=floor)
+    spans = _separate_breve_and_sharp(spans, strip)
+    return symbols_from_spans(spans, strip.shape[1], stride=WIDTH_STRIDE)
+
+
+def _separate_breve_and_sharp(spans: list[dict], strip: np.ndarray) -> list[dict]:
+    """Keep a breve from being read as a sharp, and the other way round.
+
+    A printed sharp is a narrow lattice. A breve is a wider rectangle sitting
+    on a staff step. After the network names a span, this looks at how wide
+    that span is on the strip. A wide "sharp" becomes a breve; a narrow
+    "breve" becomes a sharp. Staff position is kept.
+    """
+    from .agnostic import parse_token, token_for
+    if not spans or not isinstance(strip, np.ndarray) or strip.ndim != 2:
+        return spans
+    width = max(1, int(strip.shape[1]))
+    out = []
+    for sp in spans:
+        parsed = parse_token(str(sp.get("token", "")))
+        if parsed is None:
+            out.append(sp)
+            continue
+        cls, pos = parsed
+        t0, t1 = int(sp.get("t0", 0)), int(sp.get("t1", 0))
+        # WIDTH_STRIDE is 4: each time step covers about 4 strip pixels.
+        span_w = max(1, (t1 - t0 + 1) * WIDTH_STRIDE)
+        new_cls = cls
+        if cls == "accid.sharp" and span_w >= 16:
+            new_cls = "note.brevis"
+        elif cls == "note.brevis" and span_w <= 9:
+            new_cls = "accid.sharp"
+        if new_cls != cls:
+            tok = token_for(new_cls, pos if pos is not None else 4)
+            if tok:
+                sp = {**sp, "token": tok}
+        out.append(sp)
+    return out
 
 
 def recognise_page(gray: np.ndarray, staves, sess, *, floor: float = 0.15, emit=None, deadline=None,
