@@ -14,6 +14,13 @@ export type Drag =
   | { mode: "move" | "resize"; region: Region; handle: string; px: number; py: number; box: Box; moved: boolean; setPos?: boolean; placePos?: number | null }
   | { mode: "rotate"; region: Region; rotate: number };
 
+/** A syllable whose link has been picked up. The next click on a note reassigns it. */
+export type UnderlayLink = {
+  syllableId: string;
+  x: number;
+  y: number;
+};
+
 /** A box that has been picked up and is following the mouse until the next click. */
 export type Carry = {
   region: Region;

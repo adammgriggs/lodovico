@@ -51,7 +51,8 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 lodovico = ["schema/*.rng", "schema/*.txt", "web/static/*", "web/static/**/*", "symbols/models/*.onnx",
-           "symbols/models/*.json", "symbols/models/*.pt", "symbols/models/*.npz"]
+           "symbols/models/*.json", "symbols/models/*.pt", "symbols/models/*.npz",
+           "underlay/dicts/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

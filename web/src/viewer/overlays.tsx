@@ -1,16 +1,16 @@
 // Overlay layers drawn on top of the page image.
 //
 // Each layer is a plug-in: the coordinator asks every registered layer to
-// draw itself. Week 1 ships the boxes layer and the Add-Symbol hover shadow.
-// Week 4 can add a persistent semi-transparent score overlay and an underlay
-// layer by registering them here, without rewriting the viewer.
-import type { Layout, Region, SymbolReading } from "../api";
+// draw itself. The boxes layer and the Add-Symbol hover shadow sit beside
+// two later layers: a persistent semi-transparent score overlay, and the
+// lyric underlay with dashed links from each syllable to its note.
+import type { Layout, Region, SymbolReading, UnderlaySyllable } from "../api";
 import { KIND_COLOURS } from "../project";
 import { spell } from "../notenames";
 import { showSymbol } from "../review";
-import { ledgerPositions } from "../snap";
+import { ledgerPositions, staffAt, yForPos } from "../snap";
 import { getState } from "../store";
-import { HANDLES, largestFirst, type Box, type Carry, type Drag } from "./interaction";
+import { HANDLES, largestFirst, type Box, type Carry, type Drag, type UnderlayLink } from "./interaction";
 import type { Xf } from "./viewport";
 
 export type OverlayContext = {
@@ -25,6 +25,11 @@ export type OverlayContext = {
   reviewClass: string;
   showStaves: boolean;
   showOverlay: boolean;
+  showScoreOverlay: boolean;
+  showUnderlay: boolean;
+  underlay: UnderlaySyllable[];
+  syllableId: string | null;
+  underlayLink: UnderlayLink | null;
   drag: Drag | null;
   carry: Carry | null;
   hover: { x: number; y: number } | null;
@@ -34,6 +39,8 @@ export type OverlayContext = {
   noteCursor: { x: number; top: number; bottom: number } | null;
   newKind: string;
   onStartEdit: (e: PointerEvent, region: Region, handle: string) => void;
+  onPickSyllable?: (e: PointerEvent, syl: UnderlaySyllable) => void;
+  onPickNote?: (e: PointerEvent, region: Region) => void;
 };
 
 export type OverlayLayer = {
@@ -316,9 +323,98 @@ export const hoverShadowLayer: OverlayLayer = {
   },
 };
 
-/** Empty slots for Week 4. Register a real layer with the same shape when that work begins. */
-export const scoreOverlayLayer: OverlayLayer = { id: "score-overlay", draw: () => null };
-export const underlayLayer: OverlayLayer = { id: "underlay", draw: () => null };
+/** Where a recognised symbol sits on the staff, in page pixels. */
+function symbolSpot(r: Region, ctx: OverlayContext): { x: number; y: number; pos: number; sp: number; free: boolean } {
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  const rd = ctx.reading?.page === r.page_id ? ctx.reading.symbols[r.id] : undefined;
+  const st = staffAt(ctx.layout, cx, cy);
+  const pos = (r.pos ?? rd?.pos ?? st?.pos ?? 4);
+  if (st) {
+    return { x: cx, y: yForPos(st, pos), pos, sp: st.space, free: false };
+  }
+  return { x: cx, y: cy, pos, sp: Math.max(6, Math.min(r.w, r.h)), free: true };
+}
+
+/**
+ * Persistent score overlay: every recognised or confirmed symbol is drawn as
+ * its notation glyph at the snapped staff position, right on the facsimile.
+ * Confirmed symbols are darker ink; suggestions are softer and dashed.
+ * This layer has its own toggle, separate from the bounding boxes.
+ */
+export const scoreOverlayLayer: OverlayLayer = {
+  id: "score-overlay",
+  draw(ctx) {
+    if (!ctx.showScoreOverlay) return null;
+    const { xf } = ctx;
+    const marks = ctx.regions.filter((r) => r.kind === "symbol" && r.cls);
+    if (!marks.length) return null;
+    return (
+      <g class="layer-score" data-layer="score-overlay" data-testid="score-overlay">
+        {marks.map((r) => {
+          const spot = symbolSpot(r, ctx);
+          const sp = spot.sp * xf.s;
+          const sx = xf.ox + spot.x * xf.s, sy = xf.oy + spot.y * xf.s;
+          if (!(sp > 0.5) || !Number.isFinite(sx) || !Number.isFinite(sy)) return null;
+          const suggested = r.status === "suggested";
+          return (
+            <g key={r.id} class={`score-mark${suggested ? " suggested" : " confirmed"}`} data-region={r.id} data-status={r.status || "confirmed"}>
+              <ShadowMark cls={r.cls || "other"} pos={spot.pos} sp={sp} sx={sx} sy={sy} free={spot.free} ix={spot.x} iy={spot.y} />
+            </g>
+          );
+        })}
+      </g>
+    );
+  },
+};
+
+/**
+ * Lyric underlay: each syllable is drawn under its staff and joined to its
+ * note by a dashed shadow line. Clicking a syllable (or the link) picks the
+ * connection up; the next click on a note reassigns it.
+ */
+export const underlayLayer: OverlayLayer = {
+  id: "underlay",
+  draw(ctx) {
+    if (!ctx.showUnderlay) return null;
+    const { xf } = ctx;
+    const syllables = (ctx.underlay || []).filter((s) => !ctx.page || true);
+    if (!syllables.length && !ctx.underlayLink) return null;
+    const notes = new Map(ctx.regions.filter((r) => r.kind === "symbol").map((r) => [r.id, r]));
+    return (
+      <g class="layer-underlay" data-layer="underlay" data-testid="underlay-layer">
+        {syllables.map((syl) => {
+          const note = syl.note_id ? notes.get(syl.note_id) : undefined;
+          const sx = xf.ox + (syl.x + syl.w / 2) * xf.s;
+          const sy = xf.oy + (syl.y + syl.h / 2) * xf.s;
+          const nx = note ? xf.ox + (note.x + note.w / 2) * xf.s : sx;
+          const ny = note ? xf.oy + (note.y + note.h / 2) * xf.s : sy;
+          const selected = syl.id === ctx.syllableId || ctx.underlayLink?.syllableId === syl.id;
+          const suggested = syl.status === "suggested";
+          const label = `${syl.text || ""}${syl.hyphen_after ? "-" : ""}`;
+          return (
+            <g key={syl.id} class={`underlay-syl${selected ? " selected" : ""}${suggested ? " suggested" : ""}`} data-syllable={syl.id}>
+              {note && <line class="underlay-link" data-testid="underlay-link" x1={sx} y1={sy} x2={nx} y2={ny} />}
+              <circle class="underlay-anchor" cx={sx} cy={sy} r={5}
+                onPointerDown={ctx.onPickSyllable ? ((e: PointerEvent) => ctx.onPickSyllable!(e, syl)) as any : undefined} />
+              <text class="underlay-text" x={sx} y={sy + 14} text-anchor="middle"
+                onPointerDown={ctx.onPickSyllable ? ((e: PointerEvent) => ctx.onPickSyllable!(e, syl)) as any : undefined}>
+                {label}
+              </text>
+            </g>
+          );
+        })}
+        {ctx.underlayLink && ctx.hover && (() => {
+          const syl = syllables.find((s) => s.id === ctx.underlayLink!.syllableId);
+          if (!syl) return null;
+          const sx = xf.ox + (syl.x + syl.w / 2) * xf.s;
+          const sy = xf.oy + (syl.y + syl.h / 2) * xf.s;
+          const hx = xf.ox + ctx.hover.x * xf.s, hy = xf.oy + ctx.hover.y * xf.s;
+          return <line class="underlay-link pending" x1={sx} y1={sy} x2={hx} y2={hy} />;
+        })()}
+      </g>
+    );
+  },
+};
 
 const registry: OverlayLayer[] = [underlayLayer, boxesLayer, hoverShadowLayer, scoreOverlayLayer];
 

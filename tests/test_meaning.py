@@ -101,6 +101,19 @@ def test_notes_reserve_lyric_and_figured_bass_slots():
     assert note["figured_bass"] == []
 
 
+def test_lyric_slot_keeps_printed_breaks():
+    meaning = from_voice({
+        "staves": [{"n": 1, "events": [_note("c", 4) | {"lyrics": [
+            {"text": "Iu", "extends_word": True, "hyphen_after": True, "word_end": False},
+        ]}], "signature": {}}],
+        "mensuration": {"sign": "C"},
+    })
+    note = next(e for e in meaning.voices[0].events if e["kind"] == "note")
+    assert note["lyrics"][0].text == "Iu"
+    assert note["lyrics"][0].extends_word is True
+    assert note["lyrics"][0].hyphen_after is True
+
+
 def test_metadata_defaults_language_to_latin():
     meta = PieceMetadata()
     assert meta.language == "Latin"

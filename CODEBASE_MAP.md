@@ -21,7 +21,7 @@ A one-page index of where things live. Lodovico is a work in progress
 | `__init__.py` | Version and project-format number |
 | `cli.py` | Command line (`lodovico serve`, `detect`, `export-mscz`, …) |
 | `project.py` | Create, open, save and repair a project folder |
-| `model.py` | Checked project data: pages, regions, piece metadata, reserved lyric and figured-bass slots |
+| `model.py` | Checked project data: pages, regions, piece metadata, underlay syllables, figured-bass slots |
 | `mei.py` | Read and write the project's MEI file |
 | `archive.py` | Pack and unpack a `.lodovico` project file |
 | `importer.py`, `iiif.py`, `library.py` | Bring page images in |
@@ -37,7 +37,12 @@ A one-page index of where things live. Lodovico is a work in progress
 | `rhythm/` | Mensural durations, ligatures, triple-metre rules |
 | `voice.py` | Join rhythm and pitch into one voice reading |
 | `meaning/` | Shared musical meaning for every exporter |
-| `meaning/score.py` | Dots, accidentals, clef/key changes, ligatures, metadata, reserved slots |
+| `meaning/score.py` | Dots, accidentals, clef/key changes, ligatures, metadata, lyric syllables |
+| `underlay/` | Read printed lyric underlay, match a language list, align syllables to notes |
+| `underlay/ocr.py` | Tesseract wrapper, with a plain fallback when Tesseract is missing |
+| `underlay/lexicon.py` | Swappable language dictionaries and historical spelling |
+| `underlay/align.py` | Attach each syllable to the nearest minim-or-longer note |
+| `underlay/learn.py` | Spelling and alignment corrections on the mutable profile |
 | `editions/write_mscz.py` | Thin MuseScore 3.6.2 writer on top of `meaning/` |
 | `editions/lilypond.py` | LilyPond export (Week 5 will sit on the same meaning layer) |
 | `service.py` | Local web API for the screens |
@@ -52,8 +57,8 @@ A one-page index of where things live. Lodovico is a work in progress
 | `viewer/facsimile.tsx` | Coordinator: tools, keyboard, page image |
 | `viewer/viewport.ts` | Zoom, pan, mini inset, staff-anchored follow |
 | `viewer/interaction.ts` | Drag, Xfig-style carry, nudge, machine-read test |
-| `viewer/overlays.tsx` | Boxes, hover shadow, plug-in slots for later score layers |
-| `keymap.ts`, `palette.ts` | Shortcuts and the symbol palette |
+| `viewer/overlays.tsx` | Boxes, hover shadow, score overlay, underlay syllables and links |
+| `keymap.ts`, `palette.ts` | Shortcuts and the left-hand symbol palette with notation glyphs |
 | `noteinput.ts` | Keyboard note entry |
 | `lodovicofile.tsx` | Save and open a `.lodovico` file |
 | `snap.ts` | Staff snap and free placement with Alt |

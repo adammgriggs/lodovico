@@ -21,7 +21,7 @@ def test_create_layout(project):
     for name in (MANIFEST, MEI_FILE, "sources", "derived", "backups", "autosave", "recovered"):
         assert (p / name).exists()
     data = json.loads((p / MANIFEST).read_text())
-    assert data["schema_version"] == PROJECT_SCHEMA_VERSION == 9 and data["generation"] == 1
+    assert data["schema_version"] == PROJECT_SCHEMA_VERSION == 10 and data["generation"] == 1
     assert len(data["holdings"]) == 1 and data["holdings"][0]["kind"] == "print"
     assert "All rights reserved" in data["rights"]
     assert mei.schema_errors((p / MEI_FILE).read_bytes()) == []

@@ -19,13 +19,14 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 
 /* facsimile */
 .facsimile { display: flex; flex-direction: column; height: 100%; }
+.facsimile-body { display: flex; flex: 1; min-height: 0; }
 .toolbar { display: flex; gap: 4px; align-items: center; padding: 4px 6px; border-bottom: 1px solid #ddd; background: #fafafa; flex-wrap: wrap; }
 .toolbar .sep { width: 1px; height: 20px; background: #ddd; margin: 0 4px; }
 .toolbar .grow { flex: 1; }
 .toolbar .kindpick { display: inline-flex; gap: 4px; align-items: center; margin: 0; }
 .toolbar .kindpick select { display: inline-block; width: auto; margin: 0; }
 .pagelabel { color: #555; font-size: 12px; }
-.viewer-wrap { position: relative; flex: 1; min-height: 0; background: #2b2b2b; touch-action: none; }
+.viewer-wrap { position: relative; flex: 1; min-height: 0; min-width: 0; background: #2b2b2b; touch-action: none; }
 .viewer-wrap:focus { outline: none; }
 .layout-warnings { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 6px 10px; background: #fff4d6; border-bottom: 1px solid #e0c060; color: #4a3b00; font-size: 13px; }
 .layout-warnings button { margin-left: auto; }
@@ -132,12 +133,31 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .toast.offline { border-left-color: #c90; }
 
 /* ---- symbol palette and corrections (GAB-10) ---- */
-.palette { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 3px 6px; border-bottom: 1px solid #ddd; background: #fafafa; font-size: 12px; }
-.palette .ptitle { font-weight: 600; margin-right: 2px; }
-.palette .pgroup { display: inline-flex; align-items: center; gap: 2px; padding-right: 6px; border-right: 1px solid #e3e3e3; }
-.palette .pgroup small { color: #777; margin-right: 3px; }
-.palette button { min-width: 26px; padding: 1px 4px; font-size: 13px; }
+.palette { display: flex; flex-direction: column; gap: 6px; align-items: stretch; width: 156px; flex: none; overflow: auto; padding: 6px; border-right: 1px solid #ddd; background: #fafafa; font-size: 12px; }
+.palette .ptitle { font-weight: 600; }
+.palette .pgroup { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding-bottom: 6px; border-bottom: 1px solid #e3e3e3; }
+.palette .pgroup small { color: #777; width: 100%; }
+.palette button { min-width: 36px; padding: 2px 3px; font-size: 11px; display: inline-flex; flex-direction: column; align-items: center; gap: 1px; }
+.palette button .pglyph { display: block; }
+.palette button .tag { font-weight: 600; letter-spacing: .02em; }
 .palette button.on { background: #bcbd22; color: #fff; border-color: #8c8d10; }
+.palette button.on .shadow-head { fill: #fff; stroke: #fff; }
+.palette button.on .shadow-ink { stroke: #fff; }
+.overlay .layer-score { pointer-events: none; }
+.overlay .score-mark.confirmed .shadow-head { fill: #1a1a1a; fill-opacity: .42; stroke: #111; stroke-opacity: .55; }
+.overlay .score-mark.confirmed .shadow-ink { stroke: #111; stroke-opacity: .55; }
+.overlay .score-mark.confirmed .shadow-ledger { stroke: #333; stroke-opacity: .4; }
+.overlay .score-mark.suggested .shadow-head { fill: #6b4ea0; fill-opacity: .22; stroke: #6b4ea0; stroke-opacity: .45; stroke-dasharray: 3 2; }
+.overlay .score-mark.suggested .shadow-ink { stroke: #6b4ea0; stroke-opacity: .4; stroke-dasharray: 3 2; }
+.overlay .score-mark.suggested .shadow-ledger { stroke: #6b4ea0; stroke-opacity: .28; stroke-dasharray: 2 2; }
+.overlay .layer-underlay { pointer-events: none; }
+.overlay .underlay-text, .overlay .underlay-anchor { pointer-events: all; cursor: pointer; }
+.overlay .underlay-text { font-size: 13px; fill: #1d3d2a; paint-order: stroke; stroke: rgba(255,255,255,.75); stroke-width: 3px; }
+.overlay .underlay-syl.suggested .underlay-text { fill: #6b4ea0; font-style: italic; }
+.overlay .underlay-syl.selected .underlay-text { fill: #9a3d00; font-weight: 700; }
+.overlay .underlay-anchor { fill: #1d3d2a; fill-opacity: .35; stroke: #1d3d2a; }
+.overlay .underlay-link { stroke: #3d6b4f; stroke-opacity: .55; stroke-width: 1.2; stroke-dasharray: 4 3; pointer-events: none; }
+.overlay .underlay-link.pending { stroke: #c45c00; stroke-opacity: .8; }
 .region.corrected .body { stroke-width: 2.5px; }
 .correction { border-top: 1px solid #eee; margin-top: 4px; padding-top: 4px; }
 .correction .reading { margin: 2px 0 4px; }

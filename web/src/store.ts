@@ -30,6 +30,9 @@ export type State = {
   noteRef: { letter: string; oct: number } | null;
   noteMens: string;            // mensuration sign entered by T
   showOverlay: boolean;        // boxes and labels on the page (H)
+  showScoreOverlay: boolean;   // semi-transparent notation glyphs on the facsimile
+  showUnderlay: boolean;       // lyric syllables and their dashed links to notes
+  syllableId: string | null;   // the underlay syllable now selected
   followSymbol: boolean;       // pan the page to the symbol chosen from the keyboard
   reviewShow: "all" | "unreviewed" | "suggested" | "class";
   reviewClass: string;
@@ -62,6 +65,9 @@ let state: State = {
   noteRef: null,
   noteMens: "mensur.C.slash",
   showOverlay: true,
+  showScoreOverlay: true,
+  showUnderlay: true,
+  syllableId: null,
   followSymbol: false,
   reviewShow: "all",
   reviewClass: "",

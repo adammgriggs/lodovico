@@ -307,7 +307,7 @@ export async function savePiece(fields: Record<string, string | number | null>) 
       delete summary.piece.title;
       summary.piece = { composer: saved.composer || "", parts: saved.parts ?? null, part: saved.part || "",
         imprint: saved.imprint || "", year: saved.year || "", place: saved.place || "", library: saved.library || "",
-        shelfmark: saved.shelfmark || "", notes: saved.notes || "" };
+        shelfmark: saved.shelfmark || "", notes: saved.notes || "", language: saved.language || "Latin" };
       return { project: { ...s.project, summary: { ...summary, title: saved.title } } };
     });
     toast("Piece details saved.", "", "info");

@@ -7,6 +7,8 @@ export type Settings = {
   workspaces?: { auto?: Record<string, unknown>; named?: Record<string, unknown> };
   lastProject?: string;
   noteLanguage?: string;
+  showScoreOverlay?: boolean;
+  showUnderlay?: boolean;
 };
 
 let settings: Settings = {};

@@ -13,6 +13,7 @@ __version__ = "0.1.0.dev0"
 #: one, stays with that source. The file is rewritten on the next save.
 #: 9 stores which recognition profile the project, and each source, uses.
 #: Older projects open on the read-only base profile.
-PROJECT_SCHEMA_VERSION = 9
+#: 10 stores lyric underlay syllables and their links to notes.
+PROJECT_SCHEMA_VERSION = 10
 #: Oldest project format this version can open (and upgrade on the next save).
 PROJECT_SCHEMA_MIN = 1
