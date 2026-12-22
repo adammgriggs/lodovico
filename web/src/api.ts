@@ -1,4 +1,9 @@
 // Talking to the local Lodovico service. Every failure becomes a plain message.
+//
+// The screens never open project files themselves. They ask this local
+// service, which is the only process that reads and writes the project.
+// Helpers at the bottom of this file wrap the Week 3 metrics and profile
+// endpoints used by the tucked-away learning-progress drawer.
 
 export class ApiError extends Error {
   hint: string;
@@ -90,6 +95,7 @@ export type ProjectState = {
   books?: Book[]; holdings?: Holding[]; pieces?: ScorePiece[]; working?: string[];
   reader?: ReaderState; staff_checks?: { page_id: string; staff: number; checked: string }[];
   underlay?: UnderlaySyllable[];
+  profile_id?: string;           // the recognition profile this project is using
 };
 export type Staff = { lines: [number, number][][]; x0: number; x1: number; spacing: number; confidence: number };
 export type Layout = { version: string; width: number; height: number; skew_deg: number; staff_space: number | null; staves: Staff[]; systems: number[][]; warnings: string[]; orientation?: { suggest?: number | null } };
@@ -165,4 +171,59 @@ export function uploadWithProgress<T = any>(path: string, file: File | Blob, onP
     xhr.send(file);
   });
   return { promise, abort: () => xhr.abort() };
+}
+
+// ---------------------------------------------------------- learning metrics
+// Week 3 stores recognition counts per profile. The progress drawer reads
+// them through these three helpers and never talks to the endpoints itself.
+
+export type MetricsCounts = {
+  accepted: number; corrected: number; rejected: number; missed: number;
+  emendations: number; suggested_open: number;
+};
+export type MetricsRates = {
+  accepted: number; corrected: number; rejected: number; missed: number; accuracy: number;
+};
+export type ClassAccuracy = { cls: string; seen: number; right: number; accuracy: number };
+export type ConfusedPair = { from: string; to: string; count: number };
+export type MetricsSnapshot = {
+  at: string; reason?: string; profile_id?: string; project_id?: string;
+  counts?: MetricsCounts; rates?: MetricsRates;
+  per_class?: ClassAccuracy[]; confused?: ConfusedPair[]; checked_staves?: number;
+};
+export type MetricsCurrent = {
+  counts?: MetricsCounts; rates?: MetricsRates;
+  per_class?: ClassAccuracy[]; confused?: ConfusedPair[]; checked_staves?: number;
+};
+export type ProfileRecord = {
+  id: string; name: string; description?: string; read_only?: boolean;
+  training_log?: unknown[]; parent_id?: string | null;
+};
+export type MetricsOverview = {
+  default_profile: string;
+  profiles: {
+    profile_id: string; name: string; read_only: boolean; snapshots: number;
+    current?: MetricsCurrent; benchmark?: unknown;
+  }[];
+};
+export type ProfileMetrics = {
+  profile_id: string; name: string; read_only: boolean;
+  benchmark?: unknown; training_log: unknown[];
+  current: MetricsCurrent; snapshots: MetricsSnapshot[]; updated_at: string;
+};
+
+/** GET /api/metrics — a short card for every profile. */
+export function fetchMetricsOverview(): Promise<MetricsOverview> {
+  return api<MetricsOverview>("GET", "/api/metrics");
+}
+
+/** GET /api/profiles — named recognition profiles, base first. */
+export async function fetchProfiles(): Promise<ProfileRecord[]> {
+  const data = await api<{ profiles: ProfileRecord[] }>("GET", "/api/profiles");
+  return Array.isArray(data?.profiles) ? data.profiles : [];
+}
+
+/** GET /api/profiles/{id}/metrics — snapshots and the training log for one profile. */
+export function fetchProfileMetrics(profileId: string): Promise<ProfileMetrics> {
+  return api<ProfileMetrics>("GET", `/api/profiles/${encodeURIComponent(profileId)}/metrics`);
 }

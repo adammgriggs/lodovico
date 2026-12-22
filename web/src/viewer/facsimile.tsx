@@ -1,6 +1,11 @@
 // The facsimile pane coordinator: deep-zoom page image with pluggable overlay
 // layers. Viewport maths live in viewport.ts, pointer editing in interaction.ts,
 // and drawing in overlays.tsx.
+//
+// Right-click is handled here as well. While a box is being carried, or a
+// lyric syllable is being reattached, a right-click only cancels that
+// gesture. Otherwise Lodovico opens its own menu (see contextmenu.tsx)
+// instead of the browser's.
 import OpenSeadragon from "openseadragon";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { api, type Layout, type Page, type Region, type SymbolReading, type UnderlaySyllable } from "../api";
@@ -10,13 +15,15 @@ import { nextSymbol, readingOrder, showSymbol } from "../review";
 import { acceptRegion, addSymbol, changeRegion, correctSymbol, createRegion, deleteRegion, detectLayout, detectSymbols, KIND_COLOURS, KINDS, loadLayout, loadReading, loadVocabulary, pageRegions, refresh, rejectRegion, stepPage, stepPitch, stepSymbolValue, toggleDot, toggleHeeded, turnPage, vocabulary } from "../project";
 import { cycleMensuration, durationLabel, enterLetter, enterMensuration, enterRest, leaveNoteInput, octaveSelected, setDuration, setNoteLayout, stepSelected, toggleAccidental, toggleColourKey, toggleDotKey, toggleNoteInput, cursorSpot } from "../noteinput";
 import { boxAround, hasPosition, isTimeSign, PALETTE } from "../palette";
-import { placeAt, staffAt, storesPlace } from "../snap";
+import { placeAt, staffAt, storesPlace, yForPos } from "../snap";
 import { getState, setState, showError, toast, useStore } from "../store";
 import { redo, undo } from "../undo";
 import { applyResize, clampBox, cycleStack, HANDLES, machineRead, MIN_SIZE, norm, nudgeBox, NUDGE, NUDGE_FAR, stackAtPoint, largestFirst, type Box, type Carry, type Drag, type UnderlayLink } from "./interaction";
 import { boxesLayer, overlayLayers, ShadowMark } from "./overlays";
 import { updateSettings } from "../settings";
 import { clampZoom, clientPoint, FOLLOW_SECONDS, jumpFromInset, osdOptions, panByWheel, pointInElement, recenterHorizontal, staffVerticalTarget, wheelPixels, zoomAtPixel, type Xf } from "./viewport";
+import { ContextMenu, emptyMenuEntries, symbolMenuEntries, type ContextMenuState } from "./contextmenu";
+import { ProgressButton } from "../progress";
 
 function pageLabel(project: { holdings?: { id: string; name: string }[]; books?: { id: string; name: string; holding_id: string }[]; pieces?: { name: string; pages: string[] }[]; working?: string[] } | null, page: Page | null): string {
   if (!page) return "";
@@ -94,6 +101,9 @@ export function FacsimilePanel() {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [carry, setCarry] = useState<Carry | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const menuRef = useRef<ContextMenuState | null>(null);
+  menuRef.current = menu;
   const dragRef = useRef<Drag | null>(null);
   dragRef.current = drag;
   const carryRef = useRef<Carry | null>(null);
@@ -381,6 +391,7 @@ export function FacsimilePanel() {
         setState({ regionId: rs[(i + 1) % rs.length].id });
       }),
       onAction("region.deselect", () => {
+        if (menuRef.current) { setMenu(null); return; }
         if (underlayLinkRef.current) { setUnderlayLink(null); return; }
         if (carryRef.current) { setCarry(null); return; }
         if (dragRef.current) setDrag(null);
@@ -590,10 +601,119 @@ export function FacsimilePanel() {
 
   // ------------------------------------------------------------ pointer work
   const svgRef = useRef<SVGSVGElement>(null);
-  const toImage = (e: PointerEvent | WheelEvent) => {
+  const xfRef = useRef<Xf | null>(null);
+  xfRef.current = xf;
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const toImage = (e: { clientX: number; clientY: number }) => {
     const r = svgRef.current!.getBoundingClientRect();
-    const t = xf!;
+    const t = xfRef.current!;
     return { x: (e.clientX - r.left - t.ox) / t.s, y: (e.clientY - r.top - t.oy) / t.s };
+  };
+
+  const closeMenu = () => setMenu(null);
+
+  const toggleScore = () => setState((s) => {
+    const next = !s.showScoreOverlay;
+    updateSettings((st) => { st.showScoreOverlay = next; });
+    return { showScoreOverlay: next };
+  });
+  const toggleBoxes = () => setState((s) => ({ showOverlay: !s.showOverlay }));
+  const toggleUnderlay = () => setState((s) => {
+    const next = !s.showUnderlay;
+    updateSettings((st) => { st.showUnderlay = next; });
+    return { showUnderlay: next };
+  });
+
+  /** Put a missed rest or a clef change on the staff under the click. */
+  const insertAtClick = (cls: string, x: number, y: number, posOverride: number | null, clefChange: boolean) => {
+    const pg = pageRef.current;
+    if (!pg) return;
+    const layoutNow = layoutRef.current;
+    const regionsNow = regionsRef.current;
+    if (posOverride != null && cls.startsWith("clef.")) {
+      const st = staffAt(layoutNow, x, y);
+      if (!st) {
+        toast("Click on or near a staff that was found (Find staves first).", "", "info");
+        return;
+      }
+      const place = placeAt(cls, x, y, layoutNow, regionsNow);
+      const yy = yForPos(st, posOverride);
+      const space = st.space;
+      const [bx, by, bw, bh] = boxAround(cls, place.snapped ? place.x : x, yy, space);
+      const c = clampBox({ x: bx, y: by, w: bw, h: bh }, pg);
+      void addSymbol(pg.id, [c.x, c.y, c.w, c.h], cls, posOverride, "user-click", true, clefChange);
+      return;
+    }
+    const place = placeAt(cls, x, y, layoutNow, regionsNow);
+    if (!place.st && storesPlace(cls)) {
+      toast("Click on or near a staff that was found (Find staves first), or drag a box around the symbol.", "", "info");
+      return;
+    }
+    const space = place.st?.space ?? 20;
+    const [bx, by, bw, bh] = boxAround(cls, place.x, place.y, space);
+    const c = clampBox({ x: bx, y: by, w: bw, h: bh }, pg);
+    void addSymbol(pg.id, [c.x, c.y, c.w, c.h], cls, place.pos, "user-click");
+  };
+
+  const openContextMenu = (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (overNavigator(e.clientX, e.clientY)) return;
+    // Carry and underlay-reconnect keep their old right-click meaning: cancel,
+    // and do not open the menu.
+    if (underlayLinkRef.current) { setUnderlayLink(null); return; }
+    if (carryRef.current) { setCarry(null); return; }
+    const t = xfRef.current;
+    const pg = pageRef.current;
+    if (!t || !pg || !svgRef.current) return;
+    let p: { x: number; y: number };
+    try {
+      p = toImage(e);
+    } catch {
+      return;
+    }
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+    const s = getState();
+    const hits = stackAtPoint(regionsRef.current, p.x, p.y, (r) => r.id === s.regionId || r.kind !== "symbol" || showSymbol(r, s.reviewShow, s.reviewClass));
+    const hit = hits[0] || null;
+    const overlays = {
+      showScore: s.showScoreOverlay,
+      showBoxes: s.showOverlay,
+      showUnderlay: s.showUnderlay,
+      onScore: toggleScore,
+      onBoxes: toggleBoxes,
+      onUnderlay: toggleUnderlay,
+    };
+    if (hit) {
+      setState({ regionId: hit.id });
+      setMenu({
+        x: e.clientX,
+        y: e.clientY,
+        entries: symbolMenuEntries(hit, {
+          ...overlays,
+          onAccept: () => { void acceptRegion(hit); },
+          onReject: () => { void rejectRegion(hit); },
+          onDelete: () => { void deleteRegion(hit); },
+          onChangeClass: (cls) => { if (hit.cls !== cls) void correctSymbol(hit, { cls }, "change symbol type"); },
+          onToggleClefChange: () => { void correctSymbol(hit, { clef_change: !hit.clef_change }, hit.clef_change ? "link this clef" : "mark clef change"); },
+          onIntentReading: () => { void correctSymbol(hit, { intent: "reading" }, "Lodovico misread this"); },
+          onIntentEmendation: () => { void correctSymbol(hit, { intent: "emendation" }, "the source is wrong"); },
+        }),
+      });
+      return;
+    }
+    const nearStaff = !!staffAt(layoutRef.current, p.x, p.y);
+    setMenu({
+      x: e.clientX,
+      y: e.clientY,
+      entries: emptyMenuEntries({
+        ...overlays,
+        canInsert: nearStaff,
+        onInsertRest: (cls) => insertAtClick(cls, p.x, p.y, null, false),
+        onInsertClef: (cls, pos) => insertAtClick(cls, p.x, p.y, pos, true),
+      }),
+    });
   };
 
   const overNavigator = (x: number, y: number) => pointInElement(viewerRef.current?.navigator?.element, x, y);
@@ -930,6 +1050,7 @@ export function FacsimilePanel() {
         <button disabled={!undoLabel} onClick={() => undo().catch(showError)} title={undoLabel ? `Undo ${undoLabel}` : "Nothing to undo"} data-testid="undo">Undo</button>
         <button disabled={!redoLabel} onClick={() => redo().catch(showError)} title={redoLabel ? `Redo ${redoLabel}` : "Nothing to redo"} data-testid="redo">Redo</button>
         <span class="grow" />
+        <ProgressButton />
         <button type="button" data-testid="working-prev" title="Previous page in the working set" onClick={() => stepPage(-1)} disabled={!(project?.working || []).length}>Previous</button>
         <button type="button" data-testid="working-next" title="Next page in the working set" onClick={() => stepPage(1)} disabled={!(project?.working || []).length}>Next</button>
         <span class="pagelabel" data-testid="page-label">{pageLabel(project, page)}</span>
@@ -954,6 +1075,7 @@ export function FacsimilePanel() {
           const w = wrapRef.current;
           if (w && !w.contains(document.activeElement)) w.focus({ preventScroll: true });
         }}
+        onContextMenu={openContextMenu as any}
       >
         <div ref={host} class="osd" data-testid="osd" />
         {noteInput && (
@@ -975,10 +1097,7 @@ export function FacsimilePanel() {
           onPointerUp={onUp}
           onPointerLeave={() => { if (!carryRef.current) setHover(null); }}
           onPointerCancel={() => { setDrag(null); setCarry(null); setUnderlayLink(null); }}
-          onContextMenu={(e: any) => {
-            if (underlayLinkRef.current) { e.preventDefault(); setUnderlayLink(null); return; }
-            if (carryRef.current) { e.preventDefault(); setCarry(null); }
-          }}
+          onContextMenu={openContextMenu as any}
         >
           {(tool === "draw" || tool === "add") && xf && page && (
             <rect class="capture" x="0" y="0" width="100%" height="100%" onPointerDown={startDraw as any} data-testid="draw-surface" />
@@ -1047,6 +1166,7 @@ export function FacsimilePanel() {
             return <rect class="draft" x={s.x} y={s.y} width={s.w} height={s.h} style={{ stroke: KIND_COLOURS[drag.mode === "add" ? "symbol" : newKind] }} />;
           })()}
         </svg>
+        {menu && <ContextMenu menu={menu} onClose={closeMenu} />}
         {status && (
           <div class={`status${status.error ? " error" : ""}`} data-testid="facsimile-status">
             <p>{status.text}</p>
