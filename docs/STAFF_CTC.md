@@ -145,9 +145,10 @@ is the same choice from the command line.
 Adaptation needs the training libraries (`pip install -e ".[train]"`). Without
 them, Lodovico tells you so and leaves the reader unchanged.
 
-The adapted copy lives in the project folder. Saving a `.lodovico` file does
-not pack that folder yet; copy `models/` yourself if you move the project by
-the packed file, or train again after opening it.
+The adapted copy lives in the active recognition profile (see
+`lodovico profiles`). The read-only `base` profile is never trained: branch a
+new profile first, or pass `--auto-branch`. Saving a `.lodovico` file does
+not pack profile weights yet.
 
 ## Files
 
@@ -156,7 +157,9 @@ the packed file, or train again after opening it.
 | `src/lodovico/symbols/ctc.py` | Run the line reader |
 | `src/lodovico/symbols/agnostic.py` | The token names (shape and staff position) |
 | `src/lodovico/symbols/semantic.py` | From those tokens to pitch and duration |
-| `src/lodovico/symbols/learn.py` | The per-project copy, reset, and the short adaptation |
+| `src/lodovico/symbols/learn.py` | Adaptation on the active profile, reset, and the short fine-tune |
+| `src/lodovico/symbols/profiles.py` | Named profiles, including the read-only base profile |
+| `src/lodovico/symbols/metrics.py` | Recognition counts and snapshots over time |
 | `src/lodovico/symbols/models/staff-ctc-1.onnx` | The original network |
 | `tools/symbols/train_ctc.py` | Train it again (synthetic curriculum, optional real strips, step and patience caps) |
 | `tools/symbols/real_strips.py` | Cut labelled strips from stored print scans; writes outside git |

@@ -1,5 +1,8 @@
 """The local service: the web screens, and the same operations as the command line.
 
+Recognition profiles and metrics are served here too: list, branch, rename,
+reset, choose a profile for a project or a source, and read the stored counts.
+
 Safety:
 * It only listens on this computer (127.0.0.1 / ::1 / localhost).
 * Every request needs the access token: either the X-Lodovico-Token header, or
@@ -59,6 +62,7 @@ BOOK_RE = re.compile(r"^bk-\d{4,9}$")
 PIECE_RE = re.compile(r"^pc-\d{4,9}$")
 HOLDING_RE = re.compile(r"^so-\d{4,9}$")
 TILEKEY_RE = re.compile(r"^p-\d{4,9}-[0-9a-f]{16}$")
+PROFILE_RE = re.compile(r"^(base|pr-\d{4,9})$")
 UPLOAD_RE = re.compile(r"^[0-9a-f]{16}$")
 
 
@@ -248,6 +252,27 @@ class StaffCheckRequest(BaseModel):
     checked: bool = True
 
 
+class ProfileCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=500)
+    parent_id: str | None = Field(default="base", max_length=20)
+    blank: bool = False
+
+
+class ProfileRename(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=500)
+
+
+class ProfileSelect(BaseModel):
+    profile_id: str = Field(min_length=1, max_length=20)
+    source_id: str | None = Field(default=None, max_length=20)
+
+
+class TuneRequest(BaseModel):
+    auto_branch: bool = False
+
+
 class TurnRequest(BaseModel):
     degrees: Literal[90, 180, 270]
 
@@ -284,12 +309,14 @@ class HoldingCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     kind: str = Field(default="print", max_length=20)
     siglum: str = Field(default="", max_length=200)
+    profile_id: str = Field(default="", max_length=20)
 
 
 class HoldingPatch(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     kind: str | None = Field(default=None, max_length=20)
     siglum: str | None = Field(default=None, max_length=200)
+    profile_id: str | None = Field(default=None, max_length=20)
 
 
 class BookRename(BaseModel):
@@ -594,6 +621,7 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
                              "rights": s.rights.model_dump() if s.rights else None} for s in d.sources],
                 "regions": [r.model_dump() for r in d.regions], "openings": [o.model_dump() for o in d.openings],
                 "reader": reader_status(proj),
+                "profile_id": getattr(d, "profile_id", "base"),
                 "staff_checks": [c.model_dump() for c in d.staff_checks]}
 
     def _queue_thumbs(h: str, proj: Project) -> None:
@@ -966,10 +994,11 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
     adapt_again: set[str] = set()
     adapt_lock = threading.Lock()
 
-    def _queue_adapt(h: str, source_id: str | None = None) -> None:
+    def _queue_adapt(h: str, source_id: str | None = None, *, auto_branch: bool = False) -> None:
         """Adapt one source. A correction on that source mid-run causes one more pass.
 
         Another source is a separate job, so a print and a manuscript never share a reader.
+        The read-only base profile is not trained; pass auto_branch to copy it first.
         """
         key = f"{h}:{source_id or ''}"
 
@@ -988,7 +1017,8 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
                 jobs.progress(job, 0, 1, f"Adapting the staff reader for {name}…")
                 try:
                     result = adapt(p, source_id=source_id, steps=6, cancel=job.cancel,
-                                   on_message=lambda _k, _v: jobs.progress(job, 0, 1, f"Adapting the staff reader for {name}…"))
+                                   on_message=lambda _k, _v: jobs.progress(job, 0, 1, f"Adapting the staff reader for {name}…"),
+                                   auto_branch=auto_branch)
                 except E.LodovicoError as e:
                     if job.cancel.is_set():
                         return result
@@ -1027,14 +1057,15 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
         return st
 
     @app.post("/api/p/{h}/recogniser/tune")
-    def tune_recogniser(h: str) -> dict:
+    def tune_recogniser(h: str, req: TuneRequest | None = None) -> dict:
         proj = _project(h)
         if proj.data.recogniser != "staff-ctc":
             raise E.UsageError("Turn on the whole-staff reader before adapting it.",
                                "Choose 'Whole staff' in the Regions pane, or: lodovico staff-ctc use PROJECT staff-ctc")
+        auto_branch = bool(req.auto_branch) if req is not None else False
         queued = None
         for s in proj.data.holdings:
-            _queue_adapt(h, s.id)
+            _queue_adapt(h, s.id, auto_branch=auto_branch)
             queued = jobs.find_active(f"adapt:{h}:{s.id}") or queued
         return queued.to_dict() if queued else {"status": "queued"}
 
@@ -1088,6 +1119,86 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
         _changed(h, proj)
         return {"updated": n}
 
+    # --------------------------------------------------------------- profiles
+    @app.get("/api/profiles")
+    def list_model_profiles() -> dict:
+        from .symbols.profiles import ensure_base, list_profiles
+        ensure_base()
+        return {"profiles": list_profiles()}
+
+    @app.get("/api/profiles/{profile_id}")
+    def get_model_profile(profile_id: str) -> dict:
+        from .symbols.profiles import get_profile
+        if not PROFILE_RE.match(profile_id):
+            raise E.UsageError("That profile id is not valid.")
+        return get_profile(profile_id)
+
+    @app.post("/api/profiles")
+    def create_model_profile(req: ProfileCreate) -> dict:
+        from .symbols.profiles import create_profile
+        return create_profile(name=req.name, description=req.description,
+                              parent_id=req.parent_id, blank=req.blank)
+
+    @app.patch("/api/profiles/{profile_id}")
+    def rename_model_profile(profile_id: str, req: ProfileRename) -> dict:
+        from .symbols.profiles import rename_profile
+        if not PROFILE_RE.match(profile_id):
+            raise E.UsageError("That profile id is not valid.")
+        return rename_profile(profile_id, req.name, req.description)
+
+    @app.post("/api/profiles/{profile_id}/reset")
+    def reset_model_profile(profile_id: str) -> dict:
+        from .symbols.profiles import reset_profile
+        if not PROFILE_RE.match(profile_id):
+            raise E.UsageError("That profile id is not valid.")
+        return reset_profile(profile_id)
+
+    @app.delete("/api/profiles/{profile_id}")
+    def delete_model_profile(profile_id: str) -> dict:
+        from .symbols.profiles import delete_profile
+        if not PROFILE_RE.match(profile_id):
+            raise E.UsageError("That profile id is not valid.")
+        return delete_profile(profile_id)
+
+    @app.get("/api/profiles/{profile_id}/metrics")
+    def get_profile_metrics(profile_id: str) -> dict:
+        from .symbols.metrics import profile_metrics
+        if not PROFILE_RE.match(profile_id):
+            raise E.UsageError("That profile id is not valid.")
+        return profile_metrics(profile_id)
+
+    @app.get("/api/metrics")
+    def get_metrics() -> dict:
+        from .symbols.metrics import overview
+        return overview()
+
+    @app.get("/api/p/{h}/metrics")
+    def get_project_metrics(h: str) -> dict:
+        from .symbols.metrics import project_metrics
+        return project_metrics(_project(h))
+
+    @app.post("/api/p/{h}/profile")
+    def select_project_profile(h: str, req: ProfileSelect) -> dict:
+        from .symbols.profiles import select_profile
+        proj = _project(h)
+        if not PROFILE_RE.match(req.profile_id):
+            raise E.UsageError("That profile id is not valid.")
+        if req.source_id and not HOLDING_RE.match(req.source_id):
+            raise E.UsageError("That source id is not valid.")
+        out = select_profile(proj, req.profile_id, source_id=req.source_id)
+        _changed(h, proj)
+        return out
+
+    @app.post("/api/p/{h}/holdings/{sid}/profile")
+    def select_holding_profile(h: str, sid: str, req: ProfileSelect) -> dict:
+        from .symbols.profiles import select_profile
+        proj = _project(h)
+        if not HOLDING_RE.match(sid) or not PROFILE_RE.match(req.profile_id):
+            raise E.UsageError("Say which source and which profile.")
+        out = select_profile(proj, req.profile_id, source_id=sid)
+        _changed(h, proj)
+        return out
+
     @app.get("/api/vocabulary")
     def vocabulary() -> dict:
         from .vocab import LICENCES, REGION_KINDS, SYMBOL_CLASSES
@@ -1139,7 +1250,7 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
     def create_holding(h: str, req: HoldingCreate) -> dict:
         from .collation import create_holding as add_holding
         proj = _project(h)
-        src = add_holding(proj, req.name, kind=req.kind, siglum=req.siglum)
+        src = add_holding(proj, req.name, kind=req.kind, siglum=req.siglum, profile_id=req.profile_id)
         _changed(h, proj)
         return src.model_dump()
 
@@ -1156,6 +1267,8 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
             fields["kind"] = req.kind
         if "siglum" in req.model_fields_set:
             fields["siglum"] = req.siglum
+        if "profile_id" in req.model_fields_set:
+            fields["profile_id"] = req.profile_id or ""
         src = update_holding(proj, sid, **fields)
         _changed(h, proj)
         return src.model_dump()
