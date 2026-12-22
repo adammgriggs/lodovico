@@ -63,6 +63,7 @@ PIECE_RE = re.compile(r"^pc-\d{4,9}$")
 HOLDING_RE = re.compile(r"^so-\d{4,9}$")
 TILEKEY_RE = re.compile(r"^p-\d{4,9}-[0-9a-f]{16}$")
 PROFILE_RE = re.compile(r"^(base|pr-\d{4,9})$")
+SYLLABLE_RE = re.compile(r"^sy-\d{4,9}$")
 UPLOAD_RE = re.compile(r"^[0-9a-f]{16}$")
 
 
@@ -213,6 +214,7 @@ class PieceUpdate(BaseModel):
     library: str | None = Field(default=None, max_length=300)
     shelfmark: str | None = Field(default=None, max_length=200)
     notes: str | None = Field(default=None, max_length=2000)
+    language: str | None = Field(default=None, max_length=80)
 
 
 class TrainingExport(BaseModel):
@@ -271,6 +273,21 @@ class ProfileSelect(BaseModel):
 
 class TuneRequest(BaseModel):
     auto_branch: bool = False
+
+
+class UnderlayRead(BaseModel):
+    language: str | None = Field(default=None, max_length=80)
+
+
+class UnderlayEdit(BaseModel):
+    text: str | None = Field(default=None, max_length=80)
+    hyphen_after: bool | None = None
+    extends_word: bool | None = None
+    split_at: int | None = Field(default=None, ge=1, le=79)
+
+
+class UnderlayReconnect(BaseModel):
+    note_id: str = Field(min_length=1, max_length=20)
 
 
 class TurnRequest(BaseModel):
@@ -622,7 +639,8 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
                 "regions": [r.model_dump() for r in d.regions], "openings": [o.model_dump() for o in d.openings],
                 "reader": reader_status(proj),
                 "profile_id": getattr(d, "profile_id", "base"),
-                "staff_checks": [c.model_dump() for c in d.staff_checks]}
+                "staff_checks": [c.model_dump() for c in d.staff_checks],
+                "underlay": [s.model_dump() for s in getattr(d, "underlay", [])]}
 
     def _queue_thumbs(h: str, proj: Project) -> None:
         """Small pictures of the pages, in the background, one page at a time."""
@@ -1203,6 +1221,57 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
     def vocabulary() -> dict:
         from .vocab import LICENCES, REGION_KINDS, SYMBOL_CLASSES
         return {"region_kinds": list(REGION_KINDS), "symbol_classes": SYMBOL_CLASSES, "licences": LICENCES}
+
+    # --------------------------------------------------------------- underlay
+    @app.get("/api/underlay/lexicons")
+    def underlay_lexicons() -> dict:
+        """Language dictionaries the underlay reader can load."""
+        from .underlay.lexicon import available_lexicons
+        from .underlay.ocr import ocr_available
+        return {"lexicons": available_lexicons(), "ocr": ocr_available()}
+
+    @app.get("/api/p/{h}/pages/{pid}/underlay")
+    def page_underlay(h: str, pid: str) -> dict:
+        from .underlay.run import list_page_syllables
+        proj = _project(h)
+        if not PAGE_RE.match(pid) or proj.data.page(pid) is None:
+            raise E.UsageError("There is no such page in this project.")
+        return {"page": pid, "syllables": list_page_syllables(proj, pid)}
+
+    @app.post("/api/p/{h}/pages/{pid}/underlay")
+    def run_underlay(h: str, pid: str, req: UnderlayRead | None = None) -> dict:
+        """Read the printed underlay of one page and attach syllables to notes."""
+        from .underlay.run import read_page
+        proj = _project(h)
+        if not PAGE_RE.match(pid):
+            raise E.UsageError("That page id is not valid.")
+        language = req.language if req is not None else None
+        result = read_page(proj, pid, language=language)
+        _changed(h, proj)
+        return result
+
+    @app.patch("/api/p/{h}/underlay/{sid}")
+    def patch_underlay(h: str, sid: str, req: UnderlayEdit) -> dict:
+        """Edit a syllable's text or its printed split."""
+        from .underlay.run import edit_syllable
+        proj = _project(h)
+        if not SYLLABLE_RE.match(sid):
+            raise E.UsageError("That syllable id is not valid.")
+        result = edit_syllable(proj, sid, text=req.text, hyphen_after=req.hyphen_after,
+                               extends_word=req.extends_word, split_at=req.split_at)
+        _changed(h, proj)
+        return result
+
+    @app.post("/api/p/{h}/underlay/{sid}/reconnect")
+    def reconnect_underlay(h: str, sid: str, req: UnderlayReconnect) -> dict:
+        """Attach a syllable to a different note."""
+        from .underlay.run import reconnect_syllable
+        proj = _project(h)
+        if not SYLLABLE_RE.match(sid) or not REGION_RE.match(req.note_id):
+            raise E.UsageError("Say which syllable and which note.")
+        result = reconnect_syllable(proj, sid, req.note_id)
+        _changed(h, proj)
+        return result
 
     @app.delete("/api/p/{h}/regions/{rid}")
     def remove_region(h: str, rid: str) -> dict:

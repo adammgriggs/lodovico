@@ -62,6 +62,8 @@ function onEvent(ev: any) {
 async function start() {
   await loadSettings();
   if (getSettings().noteLanguage) setState({ noteLanguage: getSettings().noteLanguage });
+  if (typeof getSettings().showScoreOverlay === "boolean") setState({ showScoreOverlay: !!getSettings().showScoreOverlay });
+  if (typeof getSettings().showUnderlay === "boolean") setState({ showUnderlay: !!getSettings().showUnderlay });
   installKeyboard();
   const toastHost = document.getElementById("toasts")!;
   render(<Toasts />, toastHost);

@@ -138,6 +138,39 @@ function NumberField({ value, min, max, onCommit }: { value: number; min: number
     onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />;
 }
 
+/** Edit the selected underlay syllable: text, hyphen, and a free split. */
+function UnderlayEditor() {
+  const project = useStore((s) => s.project);
+  const syllableId = useStore((s) => s.syllableId);
+  const syl = project?.underlay?.find((s) => s.id === syllableId) || null;
+  const [text, setText] = useState(syl?.text || "");
+  useEffect(() => setText(syl?.text || ""), [syl?.id, syl?.text]);
+  if (!project || !syl) return null;
+  const save = (body: Record<string, unknown>) =>
+    api("PATCH", `/api/p/${project.handle}/underlay/${syl.id}`, body).then(() => refresh()).catch(showError);
+  return (
+    <div class="editor" data-testid="underlay-editor">
+      <h4>Underlay syllable {syl.id}</h4>
+      <p class="hint">The printed breaks are kept as they stand. Join or split freely; modern hyphenation is not applied.</p>
+      <label>Text <input data-testid="underlay-text" value={text} maxLength={80}
+        onInput={(e) => setText((e.target as HTMLInputElement).value)}
+        onBlur={() => { if (text !== syl.text) save({ text }); }}
+        onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /></label>
+      <label class="toggle"><input type="checkbox" checked={!!syl.hyphen_after} data-testid="underlay-hyphen"
+        onChange={(e) => save({ hyphen_after: (e.target as HTMLInputElement).checked })} />Hyphen after this syllable</label>
+      <label class="toggle"><input type="checkbox" checked={!!syl.extends_word} data-testid="underlay-extends"
+        onChange={(e) => save({ extends_word: (e.target as HTMLInputElement).checked })} />Continues the same word</label>
+      <div class="row">
+        <button data-testid="underlay-split" onClick={() => {
+          const at = Math.max(1, Math.floor((text || syl.text).length / 2));
+          save({ split_at: at });
+        }}>Split in two</button>
+        <small>{syl.note_id ? `Attached to ${syl.note_id}` : "Not attached to a note"}</small>
+      </div>
+    </div>
+  );
+}
+
 export function RegionsPanel() {
   const project = useStore((s) => s.project);
   const pageId = useStore((s) => s.pageId);
@@ -219,6 +252,7 @@ export function RegionsPanel() {
         </label>
       </div>
       {sel ? <RegionEditor r={sel} /> : <p class="hint">Choose the Draw tool (R) and drag on the page to mark a region. A accepts the symbol in the list and moves to the next; X rejects it and moves on. S goes to the next symbol. H hides the boxes. To add a symbol the reader missed, choose Add symbol (E), pick its type in the palette and click it on the page.</p>}
+      <UnderlayEditor />
       <ul data-testid="region-list" ref={listRef}>
         {[...readingOrder(regions, layout).filter((r) => r.id === regionId || showSymbol(r, reviewShow, reviewClass)),
           ...regions.filter((r) => r.kind !== "symbol")].map((r) => (
@@ -346,6 +380,7 @@ function PieceFields() {
       library: p.library || "",
       shelfmark: p.shelfmark || "",
       notes: p.notes || "",
+      language: p.language || "Latin",
     });
   }, [project?.handle, loaded]);
   if (!project) return null;
@@ -364,12 +399,14 @@ function PieceFields() {
       <label>Library <input data-testid="piece-library" value={form.library || ""} onInput={set("library")} /></label>
       <label>Shelfmark <input data-testid="piece-shelfmark" value={form.shelfmark || ""} onInput={set("shelfmark")} /></label>
       <label>Notes <textarea data-testid="piece-notes" rows={3} value={form.notes || ""} onInput={set("notes")} /></label>
+      <label>Language of the underlay <input data-testid="piece-language" value={form.language || "Latin"} onInput={set("language")} placeholder="Latin" /></label>
       <button data-testid="piece-save" onClick={() => {
         const parts = String(form.parts || "").trim();
         savePiece({
           title: form.title || "", composer: form.composer || "", part: form.part || "",
           imprint: form.imprint || "", year: form.year || "", place: form.place || "",
           library: form.library || "", shelfmark: form.shelfmark || "", notes: form.notes || "",
+          language: form.language || "Latin",
           parts: parts ? Number(parts) : null,
         });
       }}>Save piece details</button>

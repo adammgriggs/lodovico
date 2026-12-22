@@ -472,7 +472,7 @@ def replace_suggestions(project: Project, page_id: str, suggestions: list[dict],
 def set_piece(project: Project, fields: dict) -> dict:
     """Save the piece's title and the other details. Unknown keys are refused."""
     from .model import PieceInfo
-    allowed = {"title", "composer", "parts", "part", "imprint", "year", "place", "library", "shelfmark", "notes"}
+    allowed = {"title", "composer", "parts", "part", "imprint", "year", "place", "library", "shelfmark", "notes", "language"}
     bad = set(fields) - allowed
     if bad:
         raise E.UsageError(f"Unknown piece field(s): {', '.join(sorted(map(str, bad)))[:200]}.")

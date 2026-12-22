@@ -13,6 +13,7 @@ from .score import (
     VoiceMeaning,
     fold_dots,
     from_voice,
+    lyric_from_dict,
     metadata_from_project,
     resolve_accidentals,
 )
@@ -26,6 +27,7 @@ __all__ = [
     "VoiceMeaning",
     "fold_dots",
     "from_voice",
+    "lyric_from_dict",
     "metadata_from_project",
     "resolve_accidentals",
 ]
