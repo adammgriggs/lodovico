@@ -2,6 +2,10 @@
 
 Nothing can be saved with a missing or impossible value: a region outside its
 page, a page pointing at a source that does not exist, a duplicate id, and so on.
+
+The project, and each print or manuscript in it, can name a recognition
+profile. The profile id is stored here; the weights themselves live in the
+profile folder, so renaming a profile never breaks these links.
 """
 
 from __future__ import annotations
@@ -431,6 +435,9 @@ class Source(_Strict):
     name: str = Field(min_length=1, max_length=200)
     siglum: str = Field(default="", max_length=200)  # siglum or library shelfmark
     kind: Literal["print", "manuscript"] = "print"
+    # Which recognition profile this print or manuscript uses. Empty means
+    # "use the project's profile". The id never changes when the profile is renamed.
+    profile_id: str = Field(default="", max_length=20)
 
     @field_validator("name")
     @classmethod
@@ -450,6 +457,14 @@ class Source(_Strict):
     def _kind(cls, v: str) -> str:
         if v not in SOURCE_KINDS:
             raise ValueError("a source is a print or a manuscript")
+        return v
+
+    @field_validator("profile_id")
+    @classmethod
+    def _profile(cls, v: str) -> str:
+        v = (v or "").strip()
+        if v and not re.fullmatch(r"^(base|pr-\d{4,9})$", v):
+            raise ValueError("bad profile id")
         return v
 
 
@@ -544,9 +559,20 @@ class ProjectData(_Strict):
     corrections: list[Correction] = Field(default_factory=list)
     rejections: list[Rejection] = Field(default_factory=list)
     # Which reader Find symbols uses, and whether this project may adapt a private copy.
+    # The symbol-box reader stays the default: Week 2's real-page check still favoured it.
     recogniser: Literal["detector", "staff-ctc"] = "detector"
     learn_recogniser: bool = False
     staff_checks: list[StaffCheck] = Field(default_factory=list)
+    # Named recognition profile. "base" is the shipped read-only readers.
+    profile_id: str = Field(default="base", max_length=20)
+
+    @field_validator("profile_id")
+    @classmethod
+    def _profile_id(cls, v: str) -> str:
+        v = (v or "base").strip() or "base"
+        if not re.fullmatch(r"^(base|pr-\d{4,9})$", v):
+            raise ValueError("bad profile id")
+        return v
 
     @field_validator("title")
     @classmethod

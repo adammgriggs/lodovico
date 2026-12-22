@@ -144,17 +144,20 @@ def create_book(project: Project, name: str, holding_id: str | None = None) -> B
         return b.model_copy()
 
 
-def create_holding(project: Project, name: str, *, kind: str = "print", siglum: str = "") -> Source:
+def create_holding(project: Project, name: str, *, kind: str = "print", siglum: str = "",
+                   profile_id: str = "") -> Source:
     if kind not in SOURCE_KINDS:
         raise E.UsageError("A source is either a print or a manuscript.")
     with project.transaction() as d:
-        h = Source(id=d.next_id("holding"), name=_name(name, "source"), siglum=clean_text(siglum, 200), kind=kind)
+        h = Source(id=d.next_id("holding"), name=_name(name, "source"), siglum=clean_text(siglum, 200),
+                   kind=kind, profile_id=profile_id or "")
         d.holdings.append(h)
         return h.model_copy()
 
 
 def update_holding(project: Project, holding_id: str, *, name: str | None = None,
-                   kind: str | None = None, siglum: str | None = None) -> Source:
+                   kind: str | None = None, siglum: str | None = None,
+                   profile_id: str | None = None) -> Source:
     if kind is not None and kind not in SOURCE_KINDS:
         raise E.UsageError("A source is either a print or a manuscript.")
     with project.transaction() as d:
@@ -165,6 +168,8 @@ def update_holding(project: Project, holding_id: str, *, name: str | None = None
             h.kind = kind
         if siglum is not None:
             h.siglum = clean_text(siglum, 200)
+        if profile_id is not None:
+            h.profile_id = profile_id
         return h.model_copy()
 
 
