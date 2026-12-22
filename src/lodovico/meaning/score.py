@@ -42,10 +42,19 @@ _SHARP_ORDER = "fcgdaeb"
 
 @dataclass
 class LyricSyllable:
-    """One syllable of underlay, attached to a note. Empty until lyric work begins."""
+    """One syllable of underlay, attached to a note.
+
+    ``extends_word`` means this syllable continues into the next one.
+    ``hyphen_after`` means the source printed a hyphen at that break, which
+    Week 5's LilyPond exporter can write as ``--``. The printed breaks are
+    kept even when they do not follow modern word division.
+    """
     text: str = ""
     word_end: bool = False
     editorial: bool = False
+    extends_word: bool = False
+    hyphen_after: bool = False
+    id: str = ""
 
 
 @dataclass
@@ -348,14 +357,31 @@ def _group_ligatures(events: list[dict]) -> list[dict]:
     return out
 
 
+def lyric_from_dict(item) -> LyricSyllable:
+    """Turn a stored lyric dict (or a LyricSyllable) into a LyricSyllable."""
+    if isinstance(item, LyricSyllable):
+        return item
+    if not isinstance(item, dict):
+        return LyricSyllable(text=str(item or ""))
+    return LyricSyllable(
+        text=str(item.get("text") or ""),
+        word_end=bool(item.get("word_end")),
+        editorial=bool(item.get("editorial")),
+        extends_word=bool(item.get("extends_word")),
+        hyphen_after=bool(item.get("hyphen_after")),
+        id=str(item.get("id") or ""),
+    )
+
+
 def _reserve_slots(events: list[dict]) -> list[dict]:
-    """Give every note empty lyric and figured-bass slots when they are missing."""
+    """Give every note lyric and figured-bass slots, filling lyrics from the project."""
     out = []
     for ev in events:
         if ev.get("kind") == "note":
+            lyrics = [lyric_from_dict(item) for item in (ev.get("lyrics") or [])]
             ev = {
                 **ev,
-                "lyrics": list(ev.get("lyrics") or []),
+                "lyrics": lyrics,
                 "figured_bass": list(ev.get("figured_bass") or []),
             }
         out.append(ev)

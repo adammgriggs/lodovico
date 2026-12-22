@@ -6,6 +6,10 @@ page, a page pointing at a source that does not exist, a duplicate id, and so on
 The project, and each print or manuscript in it, can name a recognition
 profile. The profile id is stored here; the weights themselves live in the
 profile folder, so renaming a profile never breaks these links.
+
+Lyric underlay syllables are stored as their own list: each one has a box
+under a staff, the printed text, continuation flags, and the note it belongs
+to. The same syllable is also copied onto that note's lyric slot.
 """
 
 from __future__ import annotations
@@ -229,7 +233,7 @@ class Region(_Strict):
     # A clef the person has marked as a real change of clef. Linking the
     # opening clefs of a voice does not overwrite it.
     clef_change: bool = False
-    # Reserved for later lyric underlay: syllable-to-note links on this note.
+    # Lyric syllables attached to this note (copied from the underlay list).
     lyrics: list[dict] = Field(default_factory=list, max_length=32)
     # Reserved for later figured bass: stacked figures on this bass note.
     figured_bass: list[dict] = Field(default_factory=list, max_length=32)
@@ -520,6 +524,75 @@ class Piece(_Strict):
         return out
 
 
+class UnderlaySyllable(_Strict):
+    """One printed lyric syllable sitting under a staff.
+
+    ``text`` is what the person currently reads. ``printed`` is what OCR (or
+    the first reading) saw. ``extends_word`` and ``hyphen_after`` keep the
+    source's own breaks so a later LilyPond export can write ``--`` at a
+    confirmed continuation. ``note_id`` is the note this syllable belongs to.
+    """
+    id: str = Field(pattern=ID_RE)
+    page_id: str = Field(pattern=ID_RE)
+    staff: int = Field(ge=0, le=400)
+    x: int = Field(ge=0)
+    y: int = Field(ge=0)
+    w: int = Field(ge=1)
+    h: int = Field(ge=1)
+    text: str = Field(default="", max_length=80)
+    printed: str = Field(default="", max_length=80)
+    note_id: str = Field(default="", max_length=20)
+    extends_word: bool = False
+    hyphen_after: bool = False
+    word_end: bool = False
+    editorial: bool = False
+    status: Literal["confirmed", "suggested"] = "suggested"
+    confidence: float | None = None
+    origin: str = Field(default="", max_length=40)
+    language: str = Field(default="latin", max_length=40)
+    edited: str = Field(default="", max_length=40)
+
+    @field_validator("text", "printed")
+    @classmethod
+    def _txt(cls, v: str) -> str:
+        return clean_text(v, 80)
+
+    @field_validator("note_id")
+    @classmethod
+    def _note(cls, v: str) -> str:
+        if v and not re.fullmatch(ID_RE, v):
+            raise ValueError("bad note id")
+        return v
+
+    @field_validator("origin")
+    @classmethod
+    def _origin(cls, v: str) -> str:
+        if v and not re.fullmatch(r"[a-z0-9._-]{1,40}", v):
+            raise ValueError("bad origin")
+        return v
+
+    @field_validator("language")
+    @classmethod
+    def _lang(cls, v: str) -> str:
+        return clean_text(v, 40) or "latin"
+
+    @field_validator("confidence")
+    @classmethod
+    def _conf(cls, v):
+        if v is None:
+            return v
+        if not math.isfinite(v) or not 0 <= v <= 1:
+            raise ValueError("confidence must be between 0 and 1")
+        return round(float(v), 3)
+
+    @field_validator("edited")
+    @classmethod
+    def _when(cls, v: str) -> str:
+        if v and not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", v):
+            raise ValueError("bad edit time")
+        return v
+
+
 class Counters(_Strict):
     source: int = 0
     page: int = 0
@@ -529,6 +602,7 @@ class Counters(_Strict):
     book: int = 0
     piece: int = 0
     holding: int = 0
+    syllable: int = 0
 
 
 class ProjectData(_Strict):
@@ -565,6 +639,8 @@ class ProjectData(_Strict):
     staff_checks: list[StaffCheck] = Field(default_factory=list)
     # Named recognition profile. "base" is the shipped read-only readers.
     profile_id: str = Field(default="base", max_length=20)
+    # Printed lyric syllables, each linked to a note when alignment has run.
+    underlay: list[UnderlaySyllable] = Field(default_factory=list)
 
     @field_validator("profile_id")
     @classmethod
@@ -616,7 +692,7 @@ class ProjectData(_Strict):
             self.working = [p.id for p in self.pages]
         ids: set[str] = set()
         for coll in (self.sources, self.holdings, self.books, self.pieces, self.pages,
-                     self.regions, self.openings, self.corrections):
+                     self.regions, self.openings, self.corrections, self.underlay):
             for item in coll:
                 if item.id in ids:
                     raise ValueError(f"duplicate id {item.id}")
@@ -686,6 +762,17 @@ class ProjectData(_Strict):
             for pid in pc.pages:
                 if pid not in pages:
                     raise ValueError(f"piece {pc.name} refers to missing page {pid}")
+        notes = {r.id: r for r in self.regions if r.kind == "symbol"}
+        for syl in self.underlay:
+            pg = pages.get(syl.page_id)
+            if pg is None:
+                raise ValueError(f"underlay syllable {syl.id} refers to missing page {syl.page_id}")
+            if syl.x + syl.w > pg.width or syl.y + syl.h > pg.height:
+                raise ValueError(f"underlay syllable {syl.id} lies outside page {pg.id}")
+            if syl.note_id:
+                note = notes.get(syl.note_id)
+                if note is None or note.page_id != syl.page_id:
+                    raise ValueError(f"underlay syllable {syl.id} refers to missing note {syl.note_id}")
         return self
 
     def page(self, page_id: str) -> Page | None:
@@ -697,12 +784,12 @@ class ProjectData(_Strict):
     def holding(self, holding_id: str) -> Source | None:
         return next((h for h in self.holdings if h.id == holding_id), None)
 
-    def next_id(self, kind: Literal["source", "page", "region", "opening", "correction", "book", "piece", "holding"]) -> str:
+    def next_id(self, kind: Literal["source", "page", "region", "opening", "correction", "book", "piece", "holding", "syllable"]) -> str:
         n = getattr(self.counters, kind) + 1
         existing = {x.id for x in (*self.sources, *self.holdings, *self.books, *self.pieces, *self.pages,
-                                   *self.regions, *self.openings, *self.corrections)}
+                                   *self.regions, *self.openings, *self.corrections, *self.underlay)}
         prefix = {"source": "src", "page": "p", "region": "r", "opening": "op", "correction": "c",
-                  "book": "bk", "piece": "pc", "holding": "so"}[kind]
+                  "book": "bk", "piece": "pc", "holding": "so", "syllable": "sy"}[kind]
         while f"{prefix}-{n:04d}" in existing:
             n += 1
         setattr(self.counters, kind, n)

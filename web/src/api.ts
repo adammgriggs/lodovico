@@ -59,6 +59,13 @@ export type Region = {
   pos?: number | null; heeded?: boolean | null; edited?: string; was?: string;
   intent?: "" | "reading" | "emendation";
   clef_change?: boolean;
+  lyrics?: { id?: string; text?: string; word_end?: boolean; extends_word?: boolean; hyphen_after?: boolean; editorial?: boolean }[];
+};
+export type UnderlaySyllable = {
+  id: string; page_id: string; staff: number; x: number; y: number; w: number; h: number;
+  text: string; printed?: string; note_id?: string; extends_word?: boolean; hyphen_after?: boolean;
+  word_end?: boolean; editorial?: boolean; status?: "confirmed" | "suggested";
+  confidence?: number | null; origin?: string; language?: string; edited?: string;
 };
 export type ReaderState = { recogniser: "detector" | "staff-ctc"; learn: boolean; adapted: boolean; fallback: string };
 // What the reader reads now for one symbol region (with the person's corrections applied).
@@ -82,6 +89,7 @@ export type ProjectState = {
   handle: string; summary: any; pages: Page[]; regions: Region[]; openings: any[]; sources?: Source[];
   books?: Book[]; holdings?: Holding[]; pieces?: ScorePiece[]; working?: string[];
   reader?: ReaderState; staff_checks?: { page_id: string; staff: number; checked: string }[];
+  underlay?: UnderlaySyllable[];
 };
 export type Staff = { lines: [number, number][][]; x0: number; x1: number; spacing: number; confidence: number };
 export type Layout = { version: string; width: number; height: number; skew_deg: number; staff_space: number | null; staves: Staff[]; systems: number[][]; warnings: string[]; orientation?: { suggest?: number | null } };

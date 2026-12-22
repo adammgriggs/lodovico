@@ -3,7 +3,7 @@
 // and drawing in overlays.tsx.
 import OpenSeadragon from "openseadragon";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { api, type Layout, type Page, type Region, type SymbolReading } from "../api";
+import { api, type Layout, type Page, type Region, type SymbolReading, type UnderlaySyllable } from "../api";
 import { onAction } from "../keymap";
 import { spell } from "../notenames";
 import { nextSymbol, readingOrder, showSymbol } from "../review";
@@ -13,8 +13,9 @@ import { boxAround, hasPosition, isTimeSign, PALETTE } from "../palette";
 import { placeAt, staffAt, storesPlace } from "../snap";
 import { getState, setState, showError, toast, useStore } from "../store";
 import { redo, undo } from "../undo";
-import { applyResize, clampBox, cycleStack, HANDLES, machineRead, MIN_SIZE, norm, nudgeBox, NUDGE, NUDGE_FAR, stackAtPoint, largestFirst, type Box, type Carry, type Drag } from "./interaction";
+import { applyResize, clampBox, cycleStack, HANDLES, machineRead, MIN_SIZE, norm, nudgeBox, NUDGE, NUDGE_FAR, stackAtPoint, largestFirst, type Box, type Carry, type Drag, type UnderlayLink } from "./interaction";
 import { boxesLayer, overlayLayers, ShadowMark } from "./overlays";
+import { updateSettings } from "../settings";
 import { clampZoom, clientPoint, FOLLOW_SECONDS, jumpFromInset, osdOptions, panByWheel, pointInElement, recenterHorizontal, staffVerticalTarget, wheelPixels, zoomAtPixel, type Xf } from "./viewport";
 
 function pageLabel(project: { holdings?: { id: string; name: string }[]; books?: { id: string; name: string; holding_id: string }[]; pieces?: { name: string; pages: string[] }[]; working?: string[] } | null, page: Page | null): string {
@@ -44,6 +45,16 @@ function pickPalette(cls: string) {
   setState({ paletteCls: cls, tool: "add" });
 }
 
+/** A small notation drawing for one palette button, so the eye can match the print. */
+function PaletteGlyph({ cls }: { cls: string }) {
+  const sp = 9;
+  return (
+    <svg class="pglyph" viewBox="-14 -16 28 32" width="22" height="24" aria-hidden="true">
+      <ShadowMark cls={cls} pos={4} sp={sp} sx={0} sy={0} free={true} ix={0} iy={0} />
+    </svg>
+  );
+}
+
 export function Palette() {
   const paletteCls = useStore((s) => s.paletteCls);
   const tool = useStore((s) => s.tool);
@@ -58,7 +69,12 @@ export function Palette() {
           <small>{g}</small>
           {PALETTE.filter((p) => p.group === g).map((p) => {
             const on = editing ? sel!.cls === p.cls : tool === "add" && paletteCls === p.cls;
-            return <button class={on ? "on" : ""} title={p.label} data-testid={`palette-${p.cls}`} onClick={() => pickPalette(p.cls)}>{p.short}</button>;
+            return (
+              <button class={on ? "on" : ""} title={`${p.label} (${p.short})`} data-testid={`palette-${p.cls}`} onClick={() => pickPalette(p.cls)}>
+                <PaletteGlyph cls={p.cls} />
+                <span class="tag">{p.short}</span>
+              </button>
+            );
           })}
         </span>
       ))}
@@ -98,6 +114,13 @@ export function FacsimilePanel() {
   const newCls = useStore((s) => s.newCls);
   const showStaves = useStore((s) => s.showStaves);
   const showOverlay = useStore((s) => s.showOverlay);
+  const showScoreOverlay = useStore((s) => s.showScoreOverlay);
+  const showUnderlay = useStore((s) => s.showUnderlay);
+  const syllableId = useStore((s) => s.syllableId);
+  const underlay = useMemo(() => (project?.underlay || []).filter((s) => s.page_id === pageId), [project, pageId]);
+  const [underlayLink, setUnderlayLink] = useState<UnderlayLink | null>(null);
+  const underlayLinkRef = useRef<UnderlayLink | null>(null);
+  underlayLinkRef.current = underlayLink;
   const reviewShow = useStore((s) => s.reviewShow);
   const reviewClass = useStore((s) => s.reviewClass);
   const noteLanguage = useStore((s) => s.noteLanguage);
@@ -358,10 +381,11 @@ export function FacsimilePanel() {
         setState({ regionId: rs[(i + 1) % rs.length].id });
       }),
       onAction("region.deselect", () => {
+        if (underlayLinkRef.current) { setUnderlayLink(null); return; }
         if (carryRef.current) { setCarry(null); return; }
         if (dragRef.current) setDrag(null);
         else if (getState().tool === "add") setState({ tool: "select" });
-        else setState({ regionId: null });
+        else setState({ regionId: null, syllableId: null });
       }),
       onAction("edit.undo", () => void undo().catch(showError)),
       onAction("edit.redo", () => void redo().catch(showError)),
@@ -417,6 +441,16 @@ export function FacsimilePanel() {
       }),
       onAction("view.staves", () => setState((s) => ({ showStaves: !s.showStaves }))),
       onAction("view.overlay", () => setState((s) => ({ showOverlay: !s.showOverlay }))),
+      onAction("view.scoreOverlay", () => setState((s) => {
+        const next = !s.showScoreOverlay;
+        updateSettings((st) => { st.showScoreOverlay = next; });
+        return { showScoreOverlay: next };
+      })),
+      onAction("view.underlay", () => setState((s) => {
+        const next = !s.showUnderlay;
+        updateSettings((st) => { st.showUnderlay = next; });
+        return { showUnderlay: next };
+      })),
       onAction("tool.add", () => setState({ tool: "add" })),
       onAction("symbol.pitchUp", () => {
         const r = sel();
@@ -798,6 +832,15 @@ export function FacsimilePanel() {
       setAlt(e.altKey);
     }
     const cls = getState().paletteCls;
+    if (underlayLinkRef.current) {
+      try {
+        const p = toImage(e);
+        if (Number.isFinite(p.x) && Number.isFinite(p.y)) setHover(p);
+      } catch {
+        setHover(null);
+      }
+      return;
+    }
     if (getState().tool !== "add" || !storesPlace(cls)) {
       setHover((h) => (h ? null : h));
       return;
@@ -862,6 +905,23 @@ export function FacsimilePanel() {
         </label>
         <button class={showOverlay ? "on" : ""} data-testid="toggle-overlay" title="Show or hide every box and label (H). Note input does not use H."
           onClick={() => setState((s) => ({ showOverlay: !s.showOverlay }))}>{showOverlay ? "Hide boxes" : "Show boxes"}</button>
+        <button class={showScoreOverlay ? "on" : ""} data-testid="toggle-score-overlay" title="Show or hide the semi-transparent notation drawn on the page"
+          onClick={() => setState((s) => {
+            const next = !s.showScoreOverlay;
+            updateSettings((st) => { st.showScoreOverlay = next; });
+            return { showScoreOverlay: next };
+          })}>{showScoreOverlay ? "Hide score" : "Show score"}</button>
+        <button class={showUnderlay ? "on" : ""} data-testid="toggle-underlay" title="Show or hide lyric syllables and their links to notes"
+          onClick={() => setState((s) => {
+            const next = !s.showUnderlay;
+            updateSettings((st) => { st.showUnderlay = next; });
+            return { showUnderlay: next };
+          })}>{showUnderlay ? "Hide underlay" : "Show underlay"}</button>
+        <button disabled={!page} data-testid="read-underlay" title="Read the printed syllables under each staff and attach them to notes"
+          onClick={() => page && project && api<any>("POST", `/api/p/${project.handle}/pages/${page.id}/underlay`, {}).then((r) => {
+            if (r && r.ok === false && r.message) toast(r.message, "", "info");
+            return refresh();
+          }).catch(showError)}>Read underlay</button>
         <span class="sep" />
         <button onClick={() => viewerRef.current?.viewport.zoomBy(1 / 1.5)} title="Zoom out (-)">−</button>
         <button onClick={() => viewerRef.current?.viewport.zoomBy(1.5)} title="Zoom in (+)">+</button>
@@ -874,7 +934,6 @@ export function FacsimilePanel() {
         <button type="button" data-testid="working-next" title="Next page in the working set" onClick={() => stepPage(1)} disabled={!(project?.working || []).length}>Next</button>
         <span class="pagelabel" data-testid="page-label">{pageLabel(project, page)}</span>
       </div>
-      <Palette />
       {page && layout && layout.width === page.width && layout.warnings && layout.warnings.length > 0 && (
         <div class="layout-warnings" data-testid="layout-warnings" role="status">
           {layout.warnings.map((w) => <span>{w}</span>)}
@@ -884,6 +943,8 @@ export function FacsimilePanel() {
           )}
         </div>
       )}
+      <div class="facsimile-body">
+      <Palette />
       <div
         class="viewer-wrap"
         ref={wrapRef}
@@ -913,23 +974,55 @@ export function FacsimilePanel() {
           onPointerMove={onPointer as any}
           onPointerUp={onUp}
           onPointerLeave={() => { if (!carryRef.current) setHover(null); }}
-          onPointerCancel={() => { setDrag(null); setCarry(null); }}
-          onContextMenu={(e: any) => { if (carryRef.current) { e.preventDefault(); setCarry(null); } }}
+          onPointerCancel={() => { setDrag(null); setCarry(null); setUnderlayLink(null); }}
+          onContextMenu={(e: any) => {
+            if (underlayLinkRef.current) { e.preventDefault(); setUnderlayLink(null); return; }
+            if (carryRef.current) { e.preventDefault(); setCarry(null); }
+          }}
         >
           {(tool === "draw" || tool === "add") && xf && page && (
             <rect class="capture" x="0" y="0" width="100%" height="100%" onPointerDown={startDraw as any} data-testid="draw-surface" />
           )}
-          {xf && page && overlayLayers().map((layer) => (
-            <g key={layer.id}>{layer.id === "boxes" ? boxesLayer.draw({
+          {underlayLink && xf && page && (
+            <rect class="capture" x="0" y="0" width="100%" height="100%" data-testid="underlay-reconnect"
+              onPointerDown={((e: PointerEvent) => {
+                if (e.button === 2) { setUnderlayLink(null); e.preventDefault(); return; }
+                if (e.button !== 0 || !xf) return;
+                const p = toImage(e);
+                const notes = regionsRef.current.filter((r) => r.kind === "symbol" && (r.cls || "").startsWith("note."));
+                let best: Region | null = null;
+                let bestD = 1e9;
+                for (const n of notes) {
+                  const cx = n.x + n.w / 2, cy = n.y + n.h / 2;
+                  const d = Math.hypot(p.x - cx, p.y - cy);
+                  if (d < bestD) { bestD = d; best = n; }
+                }
+                const link = underlayLinkRef.current;
+                setUnderlayLink(null);
+                if (best && link && project) {
+                  api("POST", `/api/p/${project.handle}/underlay/${link.syllableId}/reconnect`, { note_id: best.id })
+                    .then(() => refresh()).catch(showError);
+                }
+                e.preventDefault();
+              }) as any} />
+          )}
+          {xf && page && overlayLayers().map((layer) => {
+            const ctx = {
               xf, page, regions, regionId, tool, layout, reading, reviewShow, reviewClass,
-              showStaves, showOverlay, drag, carry, hover, paletteCls, alt, noteInput,
+              showStaves, showOverlay, showScoreOverlay, showUnderlay, underlay, syllableId, underlayLink,
+              drag, carry, hover, paletteCls, alt, noteInput,
               noteCursor: null, newKind, onStartEdit: startEdit,
-            }) : layer.draw({
-              xf, page, regions, regionId, tool, layout, reading, reviewShow, reviewClass,
-              showStaves, showOverlay, drag, carry, hover, paletteCls, alt, noteInput,
-              noteCursor: null, newKind, onStartEdit: startEdit,
-            })}</g>
-          ))}
+              onPickSyllable: (e: PointerEvent, syl: UnderlaySyllable) => {
+                e.stopPropagation();
+                e.preventDefault();
+                if (e.button === 2) { setUnderlayLink(null); return; }
+                if (e.button !== 0) return;
+                setState({ syllableId: syl.id });
+                setUnderlayLink({ syllableId: syl.id, x: syl.x + syl.w / 2, y: syl.y + syl.h / 2 });
+              },
+            };
+            return <g key={layer.id}>{layer.id === "boxes" ? boxesLayer.draw(ctx) : layer.draw(ctx)}</g>;
+          })}
           {noteInput && !regionId && xf && (() => {
             const c = cursorSpot();
             if (!c || !Number.isFinite(c.x)) return null;
@@ -963,6 +1056,7 @@ export function FacsimilePanel() {
             )}
           </div>
         )}
+      </div>
       </div>
     </div>
   );
