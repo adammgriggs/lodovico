@@ -1,14 +1,15 @@
 // Lodovico's own right-click menu for the facsimile.
 //
 // The browser's default menu is replaced on the page image and on symbol
-// boxes. The menu opens at the click, stays inside the window, and closes
-// when the person clicks elsewhere, presses Escape, or picks an action.
+// boxes. The menu opens at the click, stays inside the manuscript pane, and
+// closes when the person clicks elsewhere, presses Escape, or picks an action.
 //
 // One older rule still comes first: if a box is being carried (the Xfig
 // click-to-move gesture) or a lyric syllable is being reattached, a
 // right-click cancels that gesture and does not open this menu. The
 // facsimile coordinator checks that before it asks this module to draw.
 
+import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Region } from "../api";
 import { PALETTE } from "../palette";
@@ -51,14 +52,26 @@ export const CLEF_PICKS: { id: string; label: string; cls: string; pos: number }
 
 const MENU_PAD = 8;
 
-/** Keep a rectangle of the given size fully inside the window. */
-export function clampMenu(x: number, y: number, w: number, h: number, vw = window.innerWidth, vh = window.innerHeight): { x: number; y: number } {
-  const maxX = Math.max(MENU_PAD, vw - w - MENU_PAD);
-  const maxY = Math.max(MENU_PAD, vh - h - MENU_PAD);
+export type MenuBounds = { left: number; top: number; right: number; bottom: number };
+
+/** Keep a rectangle of the given size inside the manuscript pane, or the window if no pane is given. */
+export function clampMenu(x: number, y: number, w: number, h: number, bounds?: MenuBounds): { x: number; y: number } {
+  const left = (bounds?.left ?? 0) + MENU_PAD;
+  const top = (bounds?.top ?? 0) + MENU_PAD;
+  const right = (bounds?.right ?? (typeof window === "undefined" ? x + w : window.innerWidth)) - MENU_PAD;
+  const bottom = (bounds?.bottom ?? (typeof window === "undefined" ? y + h : window.innerHeight)) - MENU_PAD;
+  const maxX = Math.max(left, right - w);
+  const maxY = Math.max(top, bottom - h);
   return {
-    x: Math.min(Math.max(MENU_PAD, x), maxX),
-    y: Math.min(Math.max(MENU_PAD, y), maxY),
+    x: Math.min(Math.max(left, x), maxX),
+    y: Math.min(Math.max(top, y), maxY),
   };
+}
+
+function paneBounds(pane: HTMLElement | null): MenuBounds | undefined {
+  if (!pane) return undefined;
+  const r = pane.getBoundingClientRect();
+  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
 }
 
 function overlayToggles(opts: {
@@ -206,16 +219,21 @@ export function emptyMenuEntries(opts: {
   return entries;
 }
 
-function MenuList({ entries, onPick, side }: { entries: MenuEntry[]; onPick: () => void; side: "root" | "sub" }) {
+function MenuList({ entries, onPick, side, pane, onPlace }: { entries: MenuEntry[]; onPick: () => void; side: "root" | "sub"; pane: HTMLElement | null; onPlace?: (el: HTMLElement) => void }) {
   const [openSub, setOpenSub] = useState<string | null>(null);
+  const [flip, setFlip] = useState<Record<string, boolean>>({});
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (list.current && onPlace) onPlace(list.current);
+  }, [entries, onPlace, flip]);
   return (
-    <ul class={`ctx-list ctx-${side}`} role="menu">
+    <ul ref={list} class={`ctx-list ctx-${side}`} role="menu">
       {entries.map((entry) => {
         if (entry.kind === "sep") return <li key={entry.id} class="ctx-sep" role="separator" />;
         if (entry.kind === "sub") {
           const open = openSub === entry.id;
           return (
-            <li key={entry.id} class={`ctx-sub${open ? " open" : ""}`} role="none"
+            <li key={entry.id} class={`ctx-sub${open ? " open" : ""}${flip[entry.id] ? " flip" : ""}`} role="none"
               onMouseEnter={() => setOpenSub(entry.id)}
               onMouseLeave={() => setOpenSub((cur) => (cur === entry.id ? null : cur))}>
               <button type="button" class="ctx-item ctx-more" role="menuitem" aria-haspopup="true" aria-expanded={open}
@@ -224,7 +242,15 @@ function MenuList({ entries, onPick, side }: { entries: MenuEntry[]; onPick: () 
                 <span>{entry.label}</span>
                 <span class="ctx-caret" aria-hidden="true">▸</span>
               </button>
-              {open && <MenuList entries={entry.children} onPick={onPick} side="sub" />}
+              {open && <MenuList entries={entry.children} onPick={onPick} side="sub" pane={pane}
+                onPlace={(el) => {
+                  const r = el.getBoundingClientRect();
+                  const bounds = paneBounds(pane);
+                  const right = bounds?.right ?? window.innerWidth;
+                  const left = bounds?.left ?? 0;
+                  const yes = r.right > right - MENU_PAD && (r.left - r.width) > left;
+                  setFlip((cur) => cur[entry.id] === yes ? cur : { ...cur, [entry.id]: yes });
+                }} />}
             </li>
           );
         }
@@ -248,11 +274,12 @@ function MenuList({ entries, onPick, side }: { entries: MenuEntry[]; onPick: () 
 }
 
 /**
- * The floating menu. It is drawn in a fixed layer so zoom and pan of the
- * page do not move it. After the first paint the position is clamped so
- * the whole menu stays on screen.
+ * The floating menu. It is drawn on the page itself, not inside the manuscript
+ * pane: that pane is drawn in a layer whose position would otherwise shift the
+ * menu sideways. After the first paint the menu is moved so it opens at the
+ * click and stays inside the manuscript pane.
  */
-export function ContextMenu({ menu, onClose }: { menu: ContextMenuState; onClose: () => void }) {
+export function ContextMenu({ menu, onClose, pane }: { menu: ContextMenuState; onClose: () => void; pane: HTMLElement | null }) {
   const box = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x: menu.x, y: menu.y });
 
@@ -260,8 +287,8 @@ export function ContextMenu({ menu, onClose }: { menu: ContextMenuState; onClose
     const el = box.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    setPos(clampMenu(menu.x, menu.y, r.width, r.height));
-  }, [menu.x, menu.y, menu.entries]);
+    setPos(clampMenu(menu.x, menu.y, r.width, r.height, paneBounds(pane)));
+  }, [menu.x, menu.y, menu.entries, pane]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -284,10 +311,11 @@ export function ContextMenu({ menu, onClose }: { menu: ContextMenuState; onClose
     };
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div ref={box} class="ctx-menu" role="menu" data-testid="context-menu" style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}>
-      <MenuList entries={menu.entries} onPick={onClose} side="root" />
-    </div>
+      <MenuList entries={menu.entries} onPick={onClose} side="root" pane={pane} />
+    </div>,
+    document.body,
   );
 }

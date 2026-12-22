@@ -61,7 +61,7 @@ STEPS = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}
 TPC0 = {"c": 14, "d": 16, "e": 18, "f": 13, "g": 15, "a": 17, "b": 19}
 ALTER = {None: 0, "": 0, "n": 0, "s": 1, "f": -1, "x": 2, "ff": -2, "ss": 2}
 ACC_SUB = {"s": "accidentalSharp", "f": "accidentalFlat", "n": "accidentalNatural",
-           "x": "accidentalDoubleSharp", "ff": "accidentalDoubleFlat"}
+           "x": "accidentalDoubleSharp", "ss": "accidentalDoubleSharp", "ff": "accidentalDoubleFlat"}
 FLAT_ORDER = "beadgcf"
 SHARP_ORDER = "fcgdaeb"
 MAX_EVENTS = 50_000

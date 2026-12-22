@@ -215,14 +215,14 @@ async function correctSymbolOne(r: Region, patch: SymbolPatch, label = "correct 
 
 /** Add a symbol the reader missed. origin "user-click": placed by a click (box only roughly the symbol).
  *  clefChange marks a newly inserted clef as a real change of clef, so linking will not copy it. */
-export async function addSymbol(pageId: string, box: [number, number, number, number], cls: string, pos: number | null, origin: "user" | "user-click", select = true, clefChange = false): Promise<Region | void> {
+export async function addSymbol(pageId: string, box: [number, number, number, number], cls: string, pos: number | null, origin: "user" | "user-click", select = true, clefChange = false, intent: "reading" | "emendation" = "reading"): Promise<Region | void> {
   const h = handle();
   let id: string | undefined;
   let made: Region | null = null;
   return perform({
     label: `add ${cls.replace(/^(note|rest|accid)\./, "")}`,
     redo: async () => {
-      const body = made ? { ...restoreBody(made) } : { page: pageId, box, kind: "symbol", cls, origin, clip: true, pos: storesPlace(cls) ? pos : null, intent: "reading", id, clef_change: !!clefChange && cls.startsWith("clef.") };
+      const body = made ? { ...restoreBody(made) } : { page: pageId, box, kind: "symbol", cls, origin, clip: true, pos: storesPlace(cls) ? pos : null, intent, id, clef_change: !!clefChange && cls.startsWith("clef.") };
       const r = await api<Region>("POST", `/api/p/${h}/regions`, body);
       id = r.id;
       made = r;
