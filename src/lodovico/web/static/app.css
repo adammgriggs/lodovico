@@ -1,3 +1,5 @@
+/* Lodovico screens. The facsimile, panes, context menu, and the tucked-away
+   learning-progress drawer all share this sheet. */
 html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d1d1f; background: #f3f3f3; }
 #dock { position: absolute; inset: 0; }
 .pane { height: 100%; overflow: auto; box-sizing: border-box; background: #fff; }
@@ -170,3 +172,58 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
   border: 2px dashed #3949ab; border-radius: 6px; background: rgba(57, 73, 171, 0.12); }
 .lodovico-status progress { width: 100%; }
 .lodovico-status .err { color: #b3261e; }
+
+/* Right-click menu on the facsimile. Drawn above the page, kept on screen. */
+.ctx-menu { position: fixed; z-index: 40; min-width: 200px; max-width: 280px; background: #fff; color: #1d1d1f;
+  border: 1px solid #c8c8c8; border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.22); padding: 4px 0; }
+.ctx-list { list-style: none; margin: 0; padding: 0; }
+.ctx-item { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px;
+  border: 0; background: transparent; border-radius: 0; text-align: left; padding: 5px 12px; }
+.ctx-item:hover:not(:disabled), .ctx-item:focus { background: #eef3ff; }
+.ctx-item:disabled { opacity: .45; }
+.ctx-sep { height: 1px; margin: 4px 0; background: #e6e6e6; }
+.ctx-sub { position: relative; }
+.ctx-sub > .ctx-list { display: none; position: absolute; left: 100%; top: -4px; min-width: 180px; max-height: 70vh; overflow: auto;
+  background: #fff; border: 1px solid #c8c8c8; border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.22); padding: 4px 0; }
+.ctx-sub.open > .ctx-list, .ctx-sub:hover > .ctx-list { display: block; }
+.ctx-caret { color: #666; font-size: 11px; }
+.ctx-more { font-weight: 500; }
+
+/* Learning-progress drawer: hidden until the person asks for it. */
+#progress { position: relative; z-index: 50; }
+.progress-layer { position: fixed; inset: 0; z-index: 50; display: flex; justify-content: flex-end; }
+.progress-backdrop { position: absolute; inset: 0; border: 0; background: rgba(20, 20, 24, .28); cursor: pointer; padding: 0; border-radius: 0; }
+.progress-drawer { position: relative; width: min(460px, 100%); height: 100%; overflow: auto; background: #fff;
+  box-shadow: -8px 0 24px rgba(0,0,0,.18); padding: 12px 16px 24px; box-sizing: border-box; }
+.progress-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.progress-head h2 { margin: 0; font-size: 18px; }
+.progress-pick { margin-top: 8px; }
+.progress-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 10px; }
+.progress-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.progress-card { border: 1px solid #e4e4e4; border-radius: 6px; padding: 8px 10px; background: #fafafa; }
+.progress-card b { display: block; font-size: 20px; }
+.progress-card span { color: #555; font-size: 12px; }
+.progress-card.emend { background: #f7f3ea; border-color: #e0d3b0; }
+.progress-empty { padding: 16px 8px; border: 1px dashed #ccc; border-radius: 6px; margin-top: 12px; }
+.progress-chart { display: block; margin: 4px 0 12px; background: #fbfbfb; border: 1px solid #eee; border-radius: 4px; }
+.progress-grid { stroke: #e6e6e6; stroke-width: 1; }
+.progress-axis { fill: #666; font-size: 10px; }
+.progress-line { stroke-width: 2; }
+.progress-line.accuracy, .progress-legend .accuracy { stroke: #2f5fd0; color: #2f5fd0; }
+.progress-line.corrected, .progress-legend .corrected { stroke: #c45c00; color: #c45c00; }
+.progress-dot.accuracy { fill: #2f5fd0; }
+.progress-dot.corrected { fill: #c45c00; }
+.progress-legend { display: flex; gap: 14px; font-size: 12px; }
+.progress-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; background: currentColor; }
+.progress-bars { list-style: none; margin: 0; padding: 0; }
+.progress-bars li { display: grid; grid-template-columns: 9.5em 1fr 3.2em 3em; gap: 6px; align-items: center; margin: 3px 0; font-size: 12px; }
+.progress-cls { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.progress-bar { display: block; }
+.progress-bar-bg { fill: #ececec; }
+.progress-bar-fg { fill: #2f5fd0; }
+.progress-acc { text-align: right; }
+.progress-confused { margin: 0; padding-left: 18px; }
+.progress-confused li { margin: 3px 0; }
+.progress-confused small { margin-left: 8px; color: #666; }
+.progress-drawer h3 { margin: 14px 0 6px; font-size: 14px; }
+.err { color: #a01010; }

@@ -1,9 +1,14 @@
 // Lodovico screens: entry point.
+//
+// This file starts the panes, the keyboard, and the live connection to the
+// local service. The learning-progress drawer is mounted here, outside the
+// dock, so it can cover the window when asked and then disappear again.
 import { render } from "preact";
 import { connectEvents, type Job } from "./api";
 import { FacsimilePanel } from "./facsimile";
 import { installKeyboard } from "./keymap";
 import { JobsPanel, PagesPanel, ProjectPanel, RegionsPanel, ShortcutsPanel } from "./panels";
+import { ProgressDrawer } from "./progress";
 import { forgetLayout, loadVocabulary, openProject, refresh } from "./project";
 import { getSettings, loadSettings } from "./settings";
 import { getState, setState, toast, useStore } from "./store";
@@ -67,6 +72,13 @@ async function start() {
   installKeyboard();
   const toastHost = document.getElementById("toasts")!;
   render(<Toasts />, toastHost);
+  let progressHost = document.getElementById("progress");
+  if (!progressHost) {
+    progressHost = document.createElement("div");
+    progressHost.id = "progress";
+    document.body.appendChild(progressHost);
+  }
+  render(<ProgressDrawer />, progressHost);
   loadVocabulary().catch(() => undefined); // symbol classes and licences, for the pickers
   createWorkspace(document.getElementById("dock")!, {
     pages: PagesPanel,

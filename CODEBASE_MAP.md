@@ -50,6 +50,8 @@ A one-page index of where things live. Lodovico is a work in progress
 
 ## Screens `web/src/`
 
+The built files live in `src/lodovico/web/static/` after `npm run build` in `web/`.
+
 | Path | Job |
 | --- | --- |
 | `main.tsx` | Start the screens |
@@ -58,6 +60,8 @@ A one-page index of where things live. Lodovico is a work in progress
 | `viewer/viewport.ts` | Zoom, pan, mini inset, staff-anchored follow |
 | `viewer/interaction.ts` | Drag, Xfig-style carry, nudge, machine-read test |
 | `viewer/overlays.tsx` | Boxes, hover shadow, score overlay, underlay syllables and links |
+| `viewer/contextmenu.tsx` | Right-click menu on the facsimile and on symbol boxes |
+| `progress.tsx` | Tucked-away learning-progress drawer (metrics and profiles) |
 | `keymap.ts`, `palette.ts` | Shortcuts and the left-hand symbol palette with notation glyphs |
 | `noteinput.ts` | Keyboard note entry |
 | `lodovicofile.tsx` | Save and open a `.lodovico` file |

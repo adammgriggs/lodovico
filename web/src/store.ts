@@ -1,4 +1,8 @@
 // A tiny shared store: panels subscribe and re-render when it changes.
+//
+// Everything the panes need to agree on lives here: the open project, the
+// current page and selection, overlay flags, and whether the tucked-away
+// learning-progress drawer is open.
 import { useEffect, useState } from "preact/hooks";
 import type { Job, PageReading, ProjectState } from "./api";
 
@@ -38,6 +42,7 @@ export type State = {
   reviewClass: string;
   noteLanguage: string;
   thumbTick: number;
+  showProgress: boolean;       // the learning-progress drawer; closed while transcribing
 };
 
 let state: State = {
@@ -73,6 +78,7 @@ let state: State = {
   reviewClass: "",
   noteLanguage: "english",
   thumbTick: 0,
+  showProgress: false,
 };
 const listeners = new Set<() => void>();
 
