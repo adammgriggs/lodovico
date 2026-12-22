@@ -46,13 +46,34 @@ not replace those.
 
 ## What it was trained on
 
-Only synthetic staves drawn by `tools/symbols/synth.py` (the same drawings the
-symbol-box model uses: Bravura for the signs, Cormorant Garamond for the words
-under the staff). No page from MODE, JRP, SEILS or IMSLP was used, and none of
-the hand-tagged fixture pages was used to choose the weights. The file is
-`staff-ctc-1`, small enough to run on a CPU. When ONNX Runtime is not installed
-(as on the newest Python, until a wheel exists), the same file runs through
-Lodovico's own NumPy reader.
+The reader learns a curriculum. First it sees synthetic staves drawn by
+`tools/symbols/synth.py` (Bravura and our own period shapes for the signs,
+Cormorant Garamond for the words under the staff). Those drawings now include
+the four mistakes from the Sinfonie 1610 trial: a fusa flag beside a minim
+head, runs of rests, a coloured breve, and a breve next to a sharp.
+
+Then it sees real staff strips cut from the owner's stored 1610 Sinfonie page
+and the 1597 / 1617 Gabrieli prints. Those scans and transcriptions stay
+outside git. Training reads only the printed signs: in the LilyPond file,
+`\sa` is a printed accidental; `\ed`, `\rpt` and the modern edition pictures
+are never labels. A held-out split of real staves is kept back so the accuracy
+figure is not measured on staves the weights already saw.
+
+No page from MODE, JRP, SEILS or IMSLP was used. The file is `staff-ctc-1`,
+small enough to run on a CPU. When ONNX Runtime is not installed (as on the
+newest Python, until a wheel exists), the same file runs through Lodovico's
+own NumPy reader.
+
+To cut the real strips (outside the repository) and train again, with the
+same caps every time:
+
+```bash
+python tools/symbols/real_strips.py --src /path/to/viadana-training --out /tmp/lodovico-real-strips
+python tools/symbols/train_ctc.py --real-dir /tmp/lodovico-real-strips --max-steps 3000 --patience 4 --install
+```
+
+Training stops at 3000 steps, after about ten minutes, or when the validation
+token-error rate has not improved for four checks.
 
 The comparison with the symbol-box reader on the tagged pages in this
 repository is printed by:
@@ -61,15 +82,17 @@ repository is printed by:
 python tools/symbols/benchmark_recognisers.py
 ```
 
-On the frozen tagged pages (101 symbols; the eval half is 74), the run that
-produced `staff-ctc-1` found essentially none of them: 0 matched at IoU 0.5,
-against 56 of 74 for the symbol-box reader on the eval pages (49 of those the
-right class). On clean synthetic staves it has not trained on, about 6% of
-tokens match exactly and the sequences are only roughly alike. It does
-sometimes name the clef. This is a first, small network (about 143,000
-weights, trained on a few hundred synthetic staves). The symbol-box reader
-remains the one to use on a real page. The line reader is the one that can
-later learn from corrections, which is what the adaptation setting is for.
+On the frozen tagged pages (101 symbols; the eval half is 74), the line
+reader still matches none of them at IoU 0.5, against 60 of 74 for the
+symbol-box reader on the eval pages (51 of those the right class). The line
+reader now proposes more boxes than the first Week 1 run, but the boxes are
+still too loose for that IoU test. On clean synthetic staves it has not
+trained on, token accuracy rose from about 10.5% to about 14.1%, and the
+token-error rate fell from 0.868 to 0.823. On the held-out real staves the
+token-error rate fell from 0.979 to 0.969. This is still a small network
+(about 143,000 weights). The symbol-box reader remains the one to use on a
+real page. The line reader is the one that can later learn from corrections,
+which is what the adaptation setting is for.
 
 ## Adapting a project (off unless you turn it on)
 
@@ -135,5 +158,6 @@ the packed file, or train again after opening it.
 | `src/lodovico/symbols/semantic.py` | From those tokens to pitch and duration |
 | `src/lodovico/symbols/learn.py` | The per-project copy, reset, and the short adaptation |
 | `src/lodovico/symbols/models/staff-ctc-1.onnx` | The original network |
-| `tools/symbols/train_ctc.py` | Train it again from synthetic staves |
+| `tools/symbols/train_ctc.py` | Train it again (synthetic curriculum, optional real strips, step and patience caps) |
+| `tools/symbols/real_strips.py` | Cut labelled strips from stored print scans; writes outside git |
 | `tools/symbols/benchmark_recognisers.py` | Compare the two readers on the tagged pages |

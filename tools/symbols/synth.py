@@ -1,7 +1,10 @@
-"""Synthetic staff strips for training the symbol detector (clean-room: our own drawing code,
-glyphs from Bravura (SMuFL, OFL) and lyrics in Cormorant Garamond (OFL)).
+"""Synthetic staff strips for training the symbol detector and the whole-staff reader.
+
+Clean-room: our own drawing code, glyphs from Bravura (SMuFL, OFL) and lyrics in
+Cormorant Garamond (OFL). No page from MODE, JRP, SEILS or IMSLP is drawn here.
 
     make_strip(seed, width=512) -> (image uint8 [100 x width], [(class_index, x, y, w, h), ...])
+    make_labelled(seed, width=512) -> (image, boxes, agnostic tokens)
 
 A strip looks like what lodovico.symbols.strips.extract cuts from a page: one staff
 straightened, 10 px per staff space, the middle line at row 50. Everything is decided by the
@@ -10,6 +13,11 @@ space), the page is aged (paper, show-through, ink spread, broken lines, tilt, c
 specks, blur), and the strip is then reduced to 10 px per space, sometimes thresholded to
 black and white, sometimes JPEG-compressed. The boxes are the symbols' own ink after all of
 that, so they are as tight as the hand-tagged ones.
+
+The whole-staff reader is also shown four kinds of strip that the Sinfonie 1610 trial
+got wrong: a fusa flag beside a minim head, runs of rests, a coloured (filled) breve,
+and a breve sitting next to a sharp. Those strips are still ordinary synthetic drawings;
+they just make the confusing pairs common enough to learn.
 """
 from __future__ import annotations
 
@@ -55,14 +63,16 @@ G = {
     "accid.natural": [(0xE9E2, False), (0xE9E5, False)],
     "custos": [(0xEA02, False), (0xEA03, False)],
 }
-# how often each kind of symbol appears in the body of a staff (roughly as in the prints)
+# how often each kind of symbol appears in the body of a staff (roughly as in the prints).
+# Rests, fusae and coloured breves are a little more common than a raw count of one
+# page, so the reader sees the shapes the Sinfonie trial missed.
 BODY = {
-    "note.minima": 30, "note.semiminima": 12, "note.semibrevis": 14, "note.brevis": 5, "note.longa": 2,
-    "note.maxima": 0.5, "note.fusa": 2, "note.minima.colored": 1, "note.semibrevis.colored": 2,
-    "note.brevis.colored": 1.5, "note.longa.colored": 0.8, "note.maxima.colored": 0.3,
-    "rest.minima": 3, "rest.semibrevis": 3, "rest.brevis": 2.5, "rest.semiminima": 1.5, "rest.fusa": 0.6,
-    "rest.longa.perfecta": 0.6, "rest.longa.imperfecta": 0.8, "rest.maxima": 0.3,
-    "accid.flat": 2.4, "accid.sharp": 2.6, "accid.natural": 0.7, "barLine": 1.0,
+    "note.minima": 26, "note.semiminima": 12, "note.semibrevis": 14, "note.brevis": 6, "note.longa": 2,
+    "note.maxima": 0.5, "note.fusa": 5, "note.minima.colored": 1, "note.semibrevis.colored": 2,
+    "note.brevis.colored": 3.2, "note.longa.colored": 0.8, "note.maxima.colored": 0.3,
+    "rest.minima": 5, "rest.semibrevis": 5, "rest.brevis": 4.5, "rest.semiminima": 2.4, "rest.fusa": 1.2,
+    "rest.longa.perfecta": 1.0, "rest.longa.imperfecta": 1.6, "rest.maxima": 0.4,
+    "accid.flat": 2.4, "accid.sharp": 2.8, "accid.natural": 0.7, "barLine": 1.0,
     "mensur.C.slash": 1.3, "mensur.O": 0.7, "mensur.C": 0.8, "mensur.O.slash": 0.45,
     "mensur.C.dot": 0.35, "mensur.O.dot": 0.35, "mensur.C.reversed": 0.4,
     "mensur.C.reversed.slash": 0.35, "proport.3": 0.45, "proport.3_2": 0.3, "proport.2": 0.25,
@@ -121,16 +131,92 @@ def make_strip(seed: int, width: int = 512, *, age: bool = True):
     return img, boxes
 
 
-def make_labelled(seed: int, width: int = 512, *, age: bool = True):
+def make_labelled(seed: int, width: int = 512, *, age: bool = True, focus: str | None = None):
     """The strip, the boxes, and the agnostic token sequence (shape and staff position).
 
     The tokens are in left-to-right order and use the position the symbol was
     drawn at, not the centre of a box that also contains a stem.
+
+    ``focus`` asks for one of the Sinfonie trial's hard cases:
+    ``fusa``, ``rests``, ``colored_breve``, or ``breve_sharp``. ``None`` draws
+    an ordinary staff, which still includes those shapes at the BODY rates.
     """
-    return _staff(seed, width, age=age)
+    return _staff(seed, width, age=age, focus=focus)
 
 
-def _staff(seed: int, width: int = 512, *, age: bool = True):
+def _note_mask(cls: str, S: float, rng, flip: bool) -> np.ndarray | None:
+    """A hand-drawn note, used when the trial showed the font glyph was too easy to mix up.
+
+    A minim is a void diamond on a plain stem. A fusa is the same diamond with a
+    clear hooked flag, so the flag cannot be read as a second notehead. A breve
+    is a void rectangle with short side ticks; a coloured breve is the same
+    rectangle filled in. Returning None leaves the music font in charge.
+    """
+    if cls not in ("note.minima", "note.fusa", "note.brevis", "note.brevis.colored",
+                   "note.semiminima", "note.semibrevis"):
+        return None
+    void = "colored" not in cls and cls != "note.semiminima"
+    head_w = S * float(rng.uniform(0.95, 1.25))
+    head_h = S * float(rng.uniform(0.72, 0.95))
+    stem_h = S * float(rng.uniform(2.6, 3.4))
+    flag = cls == "note.fusa"
+    breve = cls.startswith("note.brevis")
+    pad = int(S * 0.4) + 2
+    if breve:
+        w = int(head_w + S * 0.55) + 2 * pad
+        h = int(head_h + S * 0.35) + 2 * pad
+        m = np.zeros((h, w), np.float32)
+        x0, y0 = pad, pad
+        x1, y1 = int(pad + head_w), int(pad + head_h)
+        t = max(1, int(round(S * rng.uniform(0.08, 0.14))))
+        if cls.endswith(".colored"):
+            cv2.rectangle(m, (x0, y0), (x1, y1), 1, -1)
+        else:
+            cv2.rectangle(m, (x0, y0), (x1, y1), 1, t)
+        tick = max(2, int(S * 0.28))
+        cv2.line(m, (x0, y0 - tick // 2), (x0, y1 + tick // 2), 1, t)
+        cv2.line(m, (x1, y0 - tick // 2), (x1, y1 + tick // 2), 1, t)
+        return np.clip(m, 0, 1)
+    w = int(head_w + (S * 1.15 if flag else S * 0.35)) + 2 * pad
+    h = int(stem_h + head_h) + 2 * pad
+    m = np.zeros((h, w), np.float32)
+    cx = pad + int(head_w / 2)
+    cy = pad + int(stem_h + head_h / 2) if not flip else pad + int(head_h / 2)
+    diamond = np.array([
+        [cx, int(cy - head_h / 2)],
+        [int(cx + head_w / 2), cy],
+        [cx, int(cy + head_h / 2)],
+        [int(cx - head_w / 2), cy],
+    ], np.int32)
+    t = max(1, int(round(S * rng.uniform(0.08, 0.14))))
+    if void:
+        cv2.polylines(m, [diamond], True, 1, t)
+    else:
+        cv2.fillConvexPoly(m, diamond, 1)
+    stem_x = int(cx + head_w / 2) - t
+    if flip:
+        y_a, y_b = cy, min(h - 1, cy + int(stem_h))
+    else:
+        y_a, y_b = max(0, cy - int(stem_h)), cy
+    cv2.line(m, (stem_x, y_a), (stem_x, y_b), 1, t)
+    if flag:
+        # The flag hooks away from the stem and stays thinner than a notehead,
+        # which is the distinction the Sinfonie trial lost.
+        hook = int(S * rng.uniform(0.7, 1.05))
+        yf = y_b if flip else y_a
+        direction = 1 if not flip else -1
+        pts = np.array([
+            [stem_x, yf],
+            [stem_x + hook, yf + direction * int(S * 0.15)],
+            [stem_x + int(hook * 0.7), yf + direction * int(S * 0.55)],
+        ], np.int32)
+        cv2.polylines(m, [pts], False, 1, max(1, t - 1 if t > 1 else 1))
+    if flip:
+        m = m[::-1]
+    return np.clip(m, 0, 1)
+
+
+def _staff(seed: int, width: int = 512, *, age: bool = True, focus: str | None = None):
     rng = np.random.default_rng(seed)
     S = float(rng.uniform(11, 22))                 # render scale: pixels per staff space
     R = S / SPACE
@@ -172,11 +258,14 @@ def _staff(seed: int, width: int = 512, *, age: bool = True):
         nonlocal sid
         drawn = None
         # Period shapes most of the time; the music font still appears, so both are learned.
-        if rng.random() < 0.8 or cls not in G:
+        if cls.startswith("note.") and rng.random() < 0.72:
+            drawn = _note_mask(cls, S * scale, rng, flip)
+        if drawn is None and (rng.random() < 0.8 or cls not in G):
             drawn = period.period_mask(cls, S * scale, rng)
         if drawn is not None and drawn.size:
             a = drawn
-            if flip:
+            if flip and cls not in ("note.minima", "note.fusa", "note.brevis", "note.brevis.colored",
+                                    "note.semiminima", "note.semibrevis"):
                 a = a[::-1]
             centered = True
         else:
@@ -274,7 +363,53 @@ def _staff(seed: int, width: int = 512, *, age: bool = True):
     probs /= probs.sum()
     end = xb - S * (2.5 if rng.random() < 0.6 else 0.5)
     dense = rng.uniform(0.8, 2.0)
+    # Focused strips put the confusing pair on the staff first, then fill the rest as usual.
+    if focus == "fusa":
+        for _ in range(int(rng.integers(3, 6))):
+            p = int(rng.integers(-1, 10))
+            cls = "note.fusa" if rng.random() < 0.55 else "note.minima"
+            x = place(cls, p, x, scale=rng.uniform(0.95, 1.15),
+                      flip=rng.random() < 0.4) + S * rng.uniform(0.25, 0.7)
+    elif focus == "rests":
+        nrest = int(rng.integers(3, 7))
+        rest_kinds = ["rest.minima", "rest.semibrevis", "rest.brevis", "rest.semiminima",
+                      "rest.longa.imperfecta", "rest.fusa"]
+        for _ in range(nrest):
+            cls = str(rng.choice(rest_kinds))
+            dark = float(rng.uniform(0.45, 1.0))  # faint and heavy rests both appear
+            x = place(cls, int(rng.choice([2, 4, 6])), x, darkness=dark) + S * rng.uniform(0.2, 0.55)
+    elif focus == "colored_breve":
+        for _ in range(int(rng.integers(2, 5))):
+            p = int(rng.integers(0, 9))
+            cls = "note.brevis.colored" if rng.random() < 0.7 else "note.brevis"
+            x = place(cls, p, x) + S * rng.uniform(0.3, 0.8)
+    elif focus == "breve_sharp":
+        for _ in range(int(rng.integers(3, 6))):
+            p = int(rng.integers(0, 9))
+            if rng.random() < 0.5:
+                x = place("note.brevis", p, x) + S * rng.uniform(0.15, 0.4)
+                x = place("accid.sharp", p, x) + S * rng.uniform(0.2, 0.5)
+            else:
+                x = place("accid.sharp", p, x) + S * rng.uniform(0.15, 0.4)
+                x = place("note.brevis", p, x) + S * rng.uniform(0.2, 0.5)
     while x < end - 1.5 * S:
+        # a run of rests, which the Sinfonie trial often skipped
+        if focus != "rests" and rng.random() < 0.08 and x > xa + 4 * S:
+            for _ in range(int(rng.integers(2, 5))):
+                if x >= end - 1.5 * S:
+                    break
+                cls = str(rng.choice(["rest.minima", "rest.semibrevis", "rest.brevis",
+                                      "rest.semiminima", "rest.longa.imperfecta"]))
+                x = place(cls, int(rng.choice([2, 4, 6])), x,
+                          darkness=float(rng.uniform(0.5, 1.0))) + S * rng.uniform(0.15, 0.5)
+            continue
+        # a breve next to a sharp, so the two rectangles are not treated as one shape
+        if focus != "breve_sharp" and rng.random() < 0.06 and x > xa + 3 * S:
+            p = int(rng.integers(0, 9))
+            x = place("note.brevis", p, x) + S * rng.uniform(0.12, 0.35)
+            x = place("accid.sharp", int(np.clip(p + int(rng.integers(-1, 2)), -1, 10)), x)
+            x += S * rng.uniform(0.2, 0.6)
+            continue
         # a sign in the middle of a staff, not only at the start
         if rng.random() < 0.05 and x > xa + 6 * S:
             sign = str(rng.choice(

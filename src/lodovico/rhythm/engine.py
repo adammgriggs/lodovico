@@ -2,7 +2,7 @@
 
 Input tokens (dicts, the form used in tests/fixtures/rhythm/):
     {"t": "Mx"|"L"|"B"|"S"|"M"|"Sm"|"F"|"Sf", "colored": true|"half", "final": bool}
-    {"t": "rest", "dur": "L"|"B"|"S"|"M"|"Sm"|"F"|"Sf", "spaces": 2|3, "count": n}
+    {"t": "rest", "dur": "L"|"B"|"S"|"M"|"Sm"|"F"|"Sf", "spaces": 2|3, "count": n, "perfect": true|false}
     {"t": "dot"}                                     after the dotted note
     {"t": "lig", "notes": [{"step", "tail_left", "tail_right", "oblique_to_next", ...}]}
     {"t": "mensur", "sign": "C"|"C|"|"O"|..., "proport": "3"|"3/2"}
@@ -58,6 +58,7 @@ class Item:
     final: bool = False
     cop2: bool = False
     count: int = 1
+    perfect: bool | None = None  # per-rest override; None means the section default
     review: str = ""          # why this item is outside the profile
 
 
@@ -201,9 +202,18 @@ def _parse(tokens, mensuration, settings: Settings):
                 it.review = "a rest repeat count that cannot be read"
             else:
                 it.count = cnt
+            if "perfect" in tk:
+                if tk.get("perfect") in (True, False):
+                    it.perfect = bool(tk.get("perfect"))
+                else:
+                    it.review = "a rest perfection override that cannot be read"
             sp_ = tk.get("spaces")
-            if d == "L" and sp_ == 3:
+            # A three-space long rest is perfect modus, unless the reader has
+            # already been told the perfection of this rest.
+            if d == "L" and sp_ == 3 and it.perfect is None:
                 it.review = "a three-space long rest (perfect modus) is outside the late16 profile"
+            elif d == "L" and sp_ == 3 and it.perfect is True:
+                it.perfect = True
             elif d == "Mx":
                 it.review = "a maxima rest is outside the late16 profile"
             sec.items.append(it)
@@ -301,6 +311,14 @@ def _read_duple(sec: Section, entries, flags, settings: Settings, open_end: bool
             i += 1
             continue
         v = DUPLE[it.sp] * it.count
+        # In duple time a breve rest is two semibreves and a long rest is two
+        # breves, unless this rest carries its own perfection override.
+        if it.kind == "rest" and it.perfect is True and it.sp == "B":
+            v = Fr(6) * it.count
+        elif it.kind == "rest" and it.perfect is True and it.sp == "L":
+            v = Fr(12) * it.count
+        elif it.kind == "rest" and it.perfect is False and it.sp == "L":
+            v = Fr(8) * it.count
         vals[it.entry] = v
         i += 1
     close_run()
@@ -345,11 +363,22 @@ def _choices(items, i, pos, pa_base, settings: Settings):
         return [("colored", v, Fr(0), v if sp in SMALL else None, "CO8")]
     off = Fr(6)   # cost of a perfect value that does not start on the grid (syncopation)
     if sp in ("L", "Mx"):
-        v = Fr(12) if sp == "L" else Fr(24)
+        # In a triple section a long rest stays imperfect: two perfect breves
+        # (12 minims), unless this rest is overridden to perfect (18 minims).
+        if it.kind == "rest" and it.perfect is True:
+            v = Fr(18) if sp == "L" else Fr(24)
+        elif it.kind == "rest" and it.perfect is False:
+            v = Fr(12) if sp == "L" else Fr(24)
+        else:
+            v = Fr(12) if sp == "L" else Fr(24)
         v *= it.count
         return [("perfect-level", v, Fr(0) if pos == 0 else off, None, "MO")]
     if sp == "B":
         if it.kind == "rest":
+            # A breve rest in triple time is perfect (3 semibreves), unless
+            # this rest is overridden to imperfect (2 semibreves).
+            if it.perfect is False:
+                return [("rest", Fr(4) * it.count, Fr(0) if pos == 0 else off, None, "IM5")]
             return [("rest", P * it.count, Fr(0) if pos == 0 else off, None, "IM5")]
         # similis ante similem: a B before a B (or a B rest) is perfect; a following L allows imperfection
         similar_next = nxt is not None and nxt.sp == "B" and nxt.colored is not True

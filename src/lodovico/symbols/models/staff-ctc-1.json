@@ -1,7 +1,7 @@
 {
  "name": "staff-ctc-1",
  "version": "staff-ctc-1",
- "sha256": "d9b26b7d33e3b2c3c0682fbde297e730d7906b35f92aad57f12f7d3dbfe27504",
+ "sha256": "9eefbb17cbf5fd5009f092148a55fe27acb97657bf36515e9d81db8c97912161",
  "file": "staff-ctc-1.onnx",
  "opset": 17,
  "input": {
@@ -15,17 +15,21 @@
   "ink": "1 is ink, 0 is paper",
   "width_multiple": 4,
   "blank": 0,
-  "classes": 487
+  "classes": 491
  },
  "output": "logits, time by class, class 0 is the CTC blank",
- "parameters": 142903,
- "steps": 1880,
- "epochs": 40,
- "pool": 320,
+ "parameters": 143291,
+ "steps": 1650,
+ "max_steps": 3000,
+ "patience": 4,
+ "stop_reason": "patience",
  "seed": 0,
  "width": 192,
- "clean_token_accuracy": 0.0606,
- "trained_on": "synthetic strips from tools/symbols/synth.py only",
- "not_trained_on": "MODE, JRP, SEILS, IMSLP, and any real page",
+ "clean_token_accuracy": 0.1593,
+ "clean_token_error_rate": 0.7747,
+ "real_val_token_accuracy": 0.0153,
+ "real_val_token_error_rate": 0.9701,
+ "trained_on": "synthetic strips from tools/symbols/synth.py; real printed staff strips from the stored 1610 Sinfonie and 1597/1617 Gabrieli prints (scans themselves are not in git)",
+ "not_trained_on": "MODE, JRP, SEILS, IMSLP, editorial accidentals (\\ed, \\rpt), modern edition pictures",
  "note": "Agnostic tokens (glyph shape and staff position). Pitch and duration are not in the network."
 }
