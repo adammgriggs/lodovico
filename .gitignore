@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.hypothesis/
+*.egg-info/
+/build/
+/dist/
+/stress-output/
+web/node_modules/
+# owner-supplied private scans are never committed
+tests/fixtures/source_slips/**/*.pdf
+tests/fixtures/source_slips/**/*.png
+tests/fixtures/source_slips/**/*.jpg

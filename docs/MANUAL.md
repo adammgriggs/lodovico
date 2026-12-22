@@ -1,0 +1,363 @@
+# Using Lodovico
+
+This is the plain walkthrough: how to sit down and work on a source.
+The README is the full list of commands, limits and safety rules. If
+this page and the README ever disagree, follow the README.
+
+How to install is in the README, under **Installing**. When that
+finishes, run `lodovico install-check`. The usual Windows and Mac
+problems are in [INSTALL.md](INSTALL.md).
+
+## What a project is
+
+A project is a folder for one source, or for the pages of it you are
+working on. Your scan or PDF is copied in and left as it was. Lodovico
+does not edit that original.
+
+On top of the pages it keeps a reading: where the staves are, which
+symbols it thinks it sees, and any corrections you make. That reading
+is not your edition. Your LilyPond files stay the edition. Lodovico can
+read a MuseScore or LilyPond file in, so the edition can be compared
+with the source. Writing MusicXML, and writing LilyPond back out, are
+not done yet.
+
+Changes are saved in the project folder as you go. When you want one
+file you can copy or back up, save the project as a `.lodovico` file.
+
+## Start the screens
+
+The screens run in your usual web browser. Nothing is sent off this
+computer. A small program stays running in a window, and only this
+computer can talk to it.
+
+On Windows, in PowerShell:
+
+```powershell
+.\lodovico-env\Scripts\Activate.ps1
+lodovico serve --open
+```
+
+On a Mac, in Terminal:
+
+```bash
+source lodovico-env/bin/activate
+lodovico serve --open
+```
+
+Run that from the folder where you created `lodovico-env` (see the
+README). Leave the window open while you work. To stop, click the
+window and press Ctrl+C.
+
+If the browser does not open, copy the link that was printed. It looks
+like `http://127.0.0.1:8765/?token=…`. Use the new link each time you
+start. An old bookmark will not get you in.
+
+## A working session
+
+1. In the **Project** pane, create a project or open one you already
+   have. Recent projects are listed.
+2. Add pages. **Choose files…** for scans (PNG, JPEG, TIFF or PDF). Or
+   paste a IIIF link from a library viewer and say which pages, for
+   example `1-4`. A few public sources are under **Demo library**. The
+   Austrian National Library colour scans of Gabrieli, *Sacrae
+   Symphoniae* (1597, Cantus) are limited to 10 pages at a time,
+   because the library asks that those scans are not downloaded in bulk.
+3. Open a page in the **Facsimile** pane. Drag to move around. The
+   wheel pans up and down; hold Shift and the wheel pans sideways.
+   Hold Ctrl and roll the wheel, or pinch the trackpad, to zoom the
+   image under the pointer. That zooms only the page image, not the
+   rest of the window. Click the page image first, then Ctrl and +
+   zooms in, Ctrl and − zooms out, and Ctrl and 0 fits the whole page.
+   The + and − buttons on the toolbar do the same. A very large scan
+   is prepared the first time you open it. That work shows in the
+   **Jobs** pane, and you can cancel it.
+4. **Find staves** (Shift+D). L shows or hides the staff lines.
+   Suggested regions appear dashed, with a confidence number. Press
+   **A** to accept the selected one, **X** to reject it. What you
+   accept is kept. What you reject is not suggested again. Finding
+   staves again does not change a region you drew or accepted.
+5. **Find symbols**. This is a first, rough model. Notes come out
+   better than dots, bar lines and custodes. It also looks for
+   mensuration signs, and for sharps and flats in their older shapes
+   (a lattice or an X for a sharp, a round or a square flat). A sign
+   can still be missed, so check each suggestion.
+   Accept or reject them the same way,
+   with A and X. Two boxes are not left on one sign. Ink that has
+   soaked through from the other side of the leaf is left out when it
+   is much fainter than the page's own ink, and so are faint marks on
+   a staff after the music has ended. A real note is kept even if that
+   means a few false ones remain. The Regions pane can switch the reader to **Whole
+   staff**, which reads each staff as one line. That choice, and the
+   optional adaptation, are described in
+   [STAFF_CTC.md](STAFF_CTC.md).
+6. Correct what is wrong. The palette under the toolbar has note and
+   rest values, accidentals, the dot, custos, the fermata, the signum,
+   clefs, ligatures, and the time signs (C, cut C, O, cut O, the dotted
+   and reversed signs, and the figures 3, 3/2 and 2, including C3 and
+   cut C 3).
+   * **E** adds a symbol. Pick a sign in the palette. A light-blue
+     shadow follows the pointer over a staff and sits on the nearest
+     line or space. Above or below the staff it draws ledger lines.
+     A rest does this too, so you can set a short rest on the note's
+     own line, or stack long rests one above another. Where a rest
+     sits does not change how long it lasts. A clef sits on a line,
+     and that line is the clef: C on the bottom line is C1, on the
+     fourth line C4; F on the middle line is F3, on the fourth F4;
+     G on the second line is G2.      A custos takes its pitch from the
+     clef, the same way a note does. Accidentals and dots may sit on
+     a line or in a space. A time sign sits on the middle line of the
+     staff. Click to put the sign down.
+     Sideways, the shadow uses a gentle grid of half a staff space,
+     measured from the left end of the staff. If you come within about
+     half a space of a sign already on that staff (a little under half),
+     the new sign lines up with the middle of that one. That is how a
+     dot or an accidental sits with its note, and how stacked rests
+     share one upright line. Hold **Alt** while you move to put the
+     sign exactly where the pointer is, with no snapping up or down
+     or sideways. Escape, or moving off the staff, hides the shadow.
+     You can still drag a box around a sign instead of clicking.
+     Ligatures are not snapped. A ligature is several notes at once,
+     and it needs its own way of being placed. That is still to do.
+   * Putting a sign down, or moving one, is a correction of the reading.
+     It is not a claim that the print itself is wrong.
+   * **N** turns note input on and off. A blue bar appears while it is
+     on, and it lists the keys. Escape leaves note input. Tab moves to
+     the next region (that used to be N).
+   * In note input, A to G enter a pitch. The letter is the nearest one
+     of that name to the note before it, read with the clef that is in
+     force (the clef's line is the one you set). If a note is selected,
+     the letter changes that note and moves on to the next one. If
+     nothing is selected, the note is inserted after the cursor, on the
+     staff, just to the right of the previous sign.
+   * The number keys choose the value, in the same order as MuseScore:
+     3 semifusa, 4 fusa, 5 semiminim, 6 minim, 7 semibreve, 8 breve,
+     9 longa. The maxima is the grave key, just to the left of 1. 0 enters
+     a rest of that value. The full stop (.) adds or removes a dot.
+   * Up and down move the selected note by one step of the staff (a line
+     to a space, or a space to a line), not by a semitone. Ctrl+up and
+     Ctrl+down move it by an octave. A sharp, flat or natural is entered
+     on its own: minus (−) is flat, equals (=) is sharp, and the
+     apostrophe (') is natural. Press the same key again to remove it.
+     The sign is put on the note's own line or space, just to the left
+     of the note head, whether the stem goes up or down. Up and down
+     never add an accidental by themselves.
+     T enters the time sign (cut C, unless you have chosen another one
+     in the palette). Shift+T moves to the next time sign. The blue bar
+     names the one T will enter.
+   * Outside note input, the older keys are unchanged. Up and down still
+     move a note, accidental or custos by one staff step. **M** puts it
+     back to the measured position. Alt+up and Alt+down make a note or
+     rest longer or shorter. **D** adds or removes a dot. **F** marks an
+     accidental as heeded (it applies) or unheeded (it is in the source,
+     but it does not apply). 1 to 8 still choose what kind of region you
+     draw, and 0 still fits the page. A still accepts a suggestion.
+     Delete removes a false reading.
+   * Every change you make from the keyboard is a correction of the
+     reading. Undo is Ctrl+Z. Redo is Ctrl+Shift+Z, or Ctrl+Y.
+     A dotted note you enter in one go (the dot already switched on,
+     then the note) is one undo. Pressing the full stop on its own,
+     after the note is already there, is its own undo.
+   * **H** hides every box and label on the page, so you can see the
+     scan. Press H again to put them back. The button **Hide boxes**
+     does the same thing. H is not used for entering notes.
+   * **A** and **X** walk the symbols in reading order: staff by staff,
+     and left to right along each staff. Click a symbol in the list to
+     start there, or press A with nothing chosen and Lodovico starts at
+     the first symbol. A accepts the symbol (a suggestion becomes
+     kept) and moves to the next one. X rejects it and moves to the
+     next one. A rejection is remembered, the same way the Reject
+     button remembers one, so finding symbols again will not put that
+     box back. It is not a silent deletion.
+   * The page follows the symbol you are on, scrolling smoothly when
+     that symbol is off the screen.
+   * The selected box is drawn much heavier than the others, and its
+     name is larger. Names move up if they would sit on top of each
+     other. A note's name is the pitch Lodovico has already worked out
+     from the clef, the key signature and the accidentals, not a second
+     guess. English names (C, D, E, with sharps and flats) are the
+     usual ones. The Regions pane can switch to the other names
+     LilyPond uses (Nederlands, Deutsch, Español, and the rest).
+   * The Regions pane can show all symbols, only the ones you have not
+     accepted yet, only the ones the reader suggested (including ones
+     you have since accepted), or a single kind of symbol.
+   * Changing the clef at the start of a staff changes the matching
+     clef at the start of the other staves of that voice. A clef you
+     tick as **Deliberate clef change** is left alone, and changing
+     that one does not alter the others. A clef part-way along a staff
+     is already a change of its own and is not copied.
+   * A clef sits on a line. The G clef's curl sits on that line, so
+     putting it on the second line gives G2. You should not need to
+     hold Alt to land it there. C and F clefs sit on a line in the
+     same way.
+   * A sharp, flat or natural applies to that note and to the same pitch
+     repeated straight afterwards. It stops when the pitch changes, and
+     a rest stops it too. It does not stop at the end of a line: the next
+     staff keeps it. A natural cancels it. The sharp or flat moves the
+     pitch by one semitone from the key signature, so in three flats a
+     sharp on A sounds A, not A sharp. If the note after a rest is marked
+     “the source is wrong”, the accidental can continue through the rest.
+     An accidental you add and mark the same way supplies one the print
+     does not have.
+   The Regions pane says what Lodovico reads now, and whether you
+   changed it. Your correction is kept if symbols are found again.
+   The fuller account is in [CORRECTIONS.md](CORRECTIONS.md).
+7. When you want the portable copy, use **Save as .lodovico…** in the
+   Project pane. To open that file later, **Open .lodovico…**, or drop
+   it on the Project pane. Opening makes a new project folder. It never
+   overwrites an existing one. If the file is larger than 4 GB, use
+   `lodovico unpack` instead (see below).
+
+## If a page is the wrong way up
+
+Lodovico will say so, in a yellow bar above the page. It will not turn
+the page by itself. Use **Turn this page by 180°**, or, from the
+command line:
+
+```text
+lodovico pages turn "Sacrae Symphoniae" p-0002 --by 180
+```
+
+The original file is not changed. The regions turn with the page.
+After a turn, find the staves again.
+
+## What a dashed box means
+
+A dashed box is a suggestion, not a decision. Accept it, change it, or
+reject it. A rejected suggestion stays rejected until you say otherwise.
+The Regions pane can forget the rejections for that page. On the
+command line that is `lodovico suggestions forget-rejected`.
+
+## Keys
+
+These are the keys you will use most. The Shortcuts pane lists every
+one, and you can change them there.
+
+| Key | What it does |
+|---|---|
+| A | Accept the symbol and go to the next one |
+| X | Reject the symbol (this is remembered) and go to the next one |
+| S | Go to the next symbol without accepting or rejecting |
+| H | Hide or show every box and label |
+| L | Hide or show the staff lines |
+| N | Note input on or off |
+| Escape | Leave note input, or clear the selection |
+| . | In note input: dot on or off. The note stays selected |
+| D | Outside note input: add or remove the dot on the selected note |
+| E | Add a symbol (then click it on the page) |
+| V | Select and move |
+| R | Draw a region |
+| Tab | Next region |
+| Ctrl+Z | Undo |
+| Ctrl+Shift+Z or Ctrl+Y | Redo |
+| + and − | Zoom the page |
+| 0 | Fit the whole page |
+
+## The piece
+
+In the Project pane, **This piece** holds the title, the composer, how
+many parts the work has, the name of this voice, the print, the year,
+the place, the library, the shelf mark, and a note for yourself.
+**Save piece details** keeps them with the project. They are written
+into the header of the project's MEI file. A MuseScore file takes the
+title, the composer and the part name.
+
+## The reading and the edition
+
+What the source shows is kept. A correction does not wipe it. The
+correction is stored beside the source reading. Details are in
+[CORRECTIONS.md](CORRECTIONS.md).
+
+You can write the current reading of one staff out as a MuseScore 3
+file, to look at it or to hear it:
+
+* In the screens: **Project › Export › Export MuseScore 3 (.mscz)…**
+* Or:
+
+```text
+lodovico export-mscz "Sacrae Symphoniae" cantus.mscz --page p-0001
+```
+
+Open that file in MuseScore 3.6.2, not MuseScore 4. It is one staff:
+clef, time signature, key signature, notes and rests, including the
+corrections you have made. It is a way to look at the reading. It is
+not a finished edition.
+
+## The command line, briefly
+
+You do not have to use it. The same jobs, if you prefer a terminal:
+
+```text
+lodovico new "Sacrae Symphoniae" --title "Sacrae Symphoniae, test pages"
+lodovico import "Sacrae Symphoniae" scans/f001v.tif
+lodovico detect "Sacrae Symphoniae" --pages 1-4
+lodovico symbols "Sacrae Symphoniae" --pages 1-4
+lodovico suggestions list "Sacrae Symphoniae"
+lodovico pack "Sacrae Symphoniae"
+lodovico unpack "Sacrae Symphoniae.lodovico" "Gabrieli copy"
+```
+
+`lodovico --help`, or `lodovico detect --help`, lists the options. The
+README has the rest, including how to choose PDF pages such as
+`3-7, 12`, and how to record a source's licence.
+
+## When something looks wrong
+
+The message on screen is the short version. The technical note goes to
+a log:
+
+* Windows: `%LOCALAPPDATA%\Lodovico\logs\lodovico.log`
+* Mac: `~/Library/Logs/Lodovico/lodovico.log`
+* Linux: `~/.local/state/lodovico/logs/lodovico.log`
+
+A save is all or nothing. If the program stops in the middle, you still
+have the previous save or the new one, not a mixture of the two.
+Removing a page from the project does not delete your original file.
+
+```text
+lodovico validate "Sacrae Symphoniae"
+```
+
+checks the project. Add `--repair` only when you want it to fix what it
+safely can. Anything it sets aside goes in the project's `recovered`
+folder. It is not deleted.
+
+## LilyPond export (Experimental)
+
+This is a stopgap. A proper LilyPond exporter is planned for later.
+
+First export the page from Lodovico as a MuseScore file (a `.mscz` file).
+Then, in a terminal, in the Lodovico folder:
+
+```text
+python tools/mscz2ly.py score.mscz -o score.ly
+python tools/mscz2ly.py score.mscz --staves 1-2 -o staves1-2.ly
+```
+
+The first command converts the whole file. The second keeps only staff
+lines 1 and 2. A staff line is counted each time a clef starts a new
+line in the file.
+
+What it writes:
+
+* absolute pitches, spelled as MuseScore stored them (for example `fis'`);
+* the note values as printed (longa, breve, semibreve = 1, minim = 2, and so on);
+* no barlines, and a line break (`\bar "" \break`) where a new staff line starts.
+
+What it loses: custodes, the height of rests on the staff, and your
+`\sa` / `\rpt` tags. It writes the time signature as MuseScore stored
+it, which may not be the mensuration sign printed on the page. Always
+check the result against the source. If the input is not a readable
+MuseScore file, it says so in one sentence and stops.
+
+## Other pages
+
+| Page | What it is for |
+|---|---|
+| The README | Install, every command, the screens in full, safety |
+| [INSTALL.md](INSTALL.md) | Windows and Mac install problems |
+| [CORRECTIONS.md](CORRECTIONS.md) | Correcting a symbol, and what is stored |
+| [PROJECT_FILE.md](PROJECT_FILE.md) | What is inside a `.lodovico` file |
+| [EDITIONS.md](EDITIONS.md) | Bringing in a MuseScore or LilyPond edition |
+| [RHYTHM_LATE16.md](RHYTHM_LATE16.md) | How late-16th-century note values are read |
+| [SYMBOL_MODEL.md](SYMBOL_MODEL.md) | How the symbol model is doing, in figures |
+| [STAFF_CTC.md](STAFF_CTC.md) | The whole-staff reader, and adapting a project |

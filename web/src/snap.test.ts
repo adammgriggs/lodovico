@@ -1,0 +1,181 @@
+// Geometry of placement snap. Run through web/run-snap-test.mjs (one case name on argv).
+import assert from "node:assert/strict";
+import { spell } from "./notenames";
+import { noteHead } from "./noteplace";
+import { readingOrder, showSymbol } from "./review";
+import { ledgerPositions, placeAt, storesPlace } from "./snap";
+
+const SPACE = 20;
+const X0 = 50;
+const TOP = 100;
+
+function layout() {
+  const lines = [];
+  for (let i = 0; i < 5; i++) lines.push([[X0, TOP + i * SPACE], [1150, TOP + i * SPACE]]);
+  return { staves: [{ lines, x0: X0, x1: 1150 }] };
+}
+
+function yOf(pos: number): number {
+  return TOP + 4 * SPACE - (pos * SPACE) / 2;
+}
+
+function boxAt(x: number, pos: number, w = 20, h = 16) {
+  const y = yOf(pos);
+  return { id: "n", kind: "symbol", x: x - w / 2, y: y - h / 2, w, h };
+}
+
+const tests: Record<string, () => void> = {
+  rest_high() {
+    const p = placeAt("rest.minima", 200, yOf(12) + 3, layout(), [], {});
+    assert.equal(p.snapped, true);
+    assert.equal(p.pos, 12);
+    assert.ok(Math.abs(p.y - yOf(12)) < 1e-6);
+    assert.deepEqual(ledgerPositions(12), [10, 12]);
+  },
+  rest_low() {
+    const p = placeAt("rest.longa.imperfecta", 220, yOf(-4) - 2, layout(), [], {});
+    assert.equal(p.pos, -4);
+    assert.ok(Math.abs(p.y - yOf(-4)) < 1e-6);
+    assert.deepEqual(ledgerPositions(-4), [-2, -4]);
+    assert.equal(p.pos, -4);
+  },
+  g_on_its_line() {
+    // Just off the G line. Rounding to a staff step first used to jump a whole line away.
+    const above = placeAt("clef.G", 100, yOf(2.6), layout(), [], {});
+    assert.equal(above.pos, 2);
+    assert.ok(Math.abs(above.y - yOf(2)) < 1e-6);
+    const below = placeAt("clef.G", 110, yOf(1.4), layout(), [], {});
+    assert.equal(below.pos, 2);
+    assert.ok(Math.abs(below.y - yOf(2)) < 1e-6);
+    // An exact space still goes to the line above. C and F do the same.
+    const space = placeAt("clef.C", 120, yOf(5), layout(), [], {});
+    assert.equal(space.pos, 6);
+    const f = placeAt("clef.F", 130, yOf(3.2), layout(), [], {});
+    assert.equal(f.pos, 4);
+    const f4 = placeAt("clef.F", 140, yOf(6), layout(), [], {});
+    assert.equal(f4.pos, 6);
+  },
+  clef_line() {
+    const onLine = placeAt("clef.C", 80, yOf(6) + 2, layout(), [], {});
+    assert.equal(onLine.pos, 6);
+    assert.ok(Math.abs(onLine.y - yOf(6)) < 1e-6);
+    // A click in the space (position 5) goes to the nearest line.
+    const inSpace = placeAt("clef.F", 90, yOf(5), layout(), [], {});
+    assert.equal(inSpace.pos, 6);
+    assert.ok(Math.abs(inSpace.y - yOf(6)) < 1e-6);
+    const g = placeAt("clef.G", 100, yOf(2), layout(), [], {});
+    assert.equal(g.pos, 2);
+  },
+  custos_and_accidental() {
+    const c = placeAt("custos", 140, yOf(3) + 1, layout(), [], {});
+    assert.equal(c.pos, 3);
+    assert.ok(Math.abs(c.y - yOf(3)) < 1e-6);
+    const sharp = placeAt("accid.sharp", 160, yOf(1), layout(), [], {});
+    assert.equal(sharp.pos, 1);
+    const dot = placeAt("dot", 180, yOf(2) + 4, layout(), [], {});
+    assert.equal(dot.pos, 2);
+    const nat = placeAt("accid.natural", 190, yOf(7), layout(), [], {});
+    assert.equal(nat.pos, 7);
+    const ferm = placeAt("fermata", 210, yOf(8), layout(), [], {});
+    assert.equal(ferm.pos, 8);
+    const sig = placeAt("signum.congruentiae", 230, yOf(4), layout(), [], {});
+    assert.equal(sig.pos, 4);
+  },
+  grid() {
+    // Half a staff space is 10px, counted from the staff's left end (50).
+    const p = placeAt("note.minima", 403, yOf(4), layout(), [], {});
+    assert.equal(p.x, 400);
+    assert.equal(p.pos, 4);
+    const on = placeAt("rest.semibrevis", 410, yOf(0), layout(), [], {});
+    assert.equal(on.x, 410);
+  },
+  magnet() {
+    const note = boxAt(415, 4);
+    // 420 is on the grid, but 5px from the note's centre (reach is 0.4 * 20 = 8).
+    const p = placeAt("rest.minima", 420, yOf(8), layout(), [note], {});
+    assert.equal(p.x, 415);
+    assert.equal(p.pos, 8);
+    // Farther than the magnet: the grid wins (430 is on the grid; 415 is 15px away).
+    const far = placeAt("dot", 430, yOf(4), layout(), [note], {});
+    assert.equal(far.x, 430);
+    // The symbol being moved does not snap to itself. 406 is 6px from its own
+    // centre (400) and would lock there, but the grid point is 410.
+    const self = placeAt("note.minima", 406, yOf(4), layout(), [{ id: "me", kind: "symbol", x: 390, y: yOf(4) - 8, w: 20, h: 16 }], { excludeId: "me" });
+    assert.equal(self.x, 410);
+  },
+  alt_free() {
+    const p = placeAt("rest.minima", 403, yOf(4) + 6, layout(), [boxAt(403, 4, 20, 16)], { alt: true });
+    assert.equal(p.free, true);
+    assert.equal(p.snapped, false);
+    assert.equal(p.pos, null);
+    assert.equal(p.x, 403);
+    assert.equal(p.y, yOf(4) + 6);
+  },
+  mensur_on_middle_line() {
+    const high = placeAt("mensur.C.slash", 180, yOf(8), layout(), [], {});
+    assert.equal(high.snapped, true);
+    assert.equal(high.pos, 4);
+    assert.ok(Math.abs(high.y - yOf(4)) < 1e-6);
+    const fig = placeAt("proport.3", 220, yOf(1), layout(), [], {});
+    assert.equal(fig.pos, 4);
+  },
+  accidental_on_note_head() {
+    const space = SPACE;
+    const headY = yOf(2);
+    // A stem-up note: the box is tall and its middle is not the head.
+    const note = { x: 300, y: headY - 70, w: 22, h: 90, pos: null as number | null };
+    const centre = note.y + note.h / 2;
+    assert.ok(Math.abs(centre - headY) > space);
+    const up = noteHead(note, { pos: 2, y: headY }, 6, yOf);
+    assert.equal(up.pos, 2);
+    assert.equal(up.y, headY);
+    // A stored position wins over the measured one.
+    const set = noteHead({ ...note, pos: 3 }, { pos: 2, y: headY }, 6, yOf);
+    assert.equal(set.pos, 3);
+    assert.equal(set.y, yOf(3));
+    // Stem-down: the reading's head is at the top of the box.
+    const downY = yOf(6);
+    const down = noteHead({ x: 400, y: downY - 8, w: 22, h: 64, pos: null }, { pos: 6, y: downY }, 2, yOf);
+    assert.equal(down.pos, 6);
+    assert.equal(down.y, downY);
+    assert.ok(Math.abs((downY - 8 + 32) - downY) > space / 2);
+  },
+  ligature_unchanged() {
+    assert.equal(storesPlace("ligature.recta"), false);
+    const p = placeAt("ligature.obliqua", 403, yOf(4) + 6, layout(), [boxAt(400, 4)], {});
+    assert.equal(p.snapped, false);
+    assert.equal(p.pos, null);
+    assert.equal(p.x, 403);
+    assert.equal(p.y, yOf(4) + 6);
+  },
+  note_names_and_review_order() {
+    assert.equal(spell("c", 4, "s"), "C♯4");
+    assert.equal(spell("b", 3, "f", "deutsch"), "b3");
+    assert.equal(spell("b", 4, null, "deutsch"), "h4");
+    assert.equal(spell("e", 4, "f", "nederlands"), "es4");
+    const layoutNow = layout();
+    const a = { id: "a", kind: "symbol", x: 100, y: yOf(4) - 8, w: 20, h: 16 };
+    const b = { id: "b", kind: "symbol", x: 300, y: yOf(4) - 8, w: 20, h: 16 };
+    const hi = { id: "hi", kind: "symbol", x: 80, y: yOf(4) - 220, w: 20, h: 16 };
+    const order = readingOrder([b, hi, a] as any, layoutNow).map((r) => r.id);
+    assert.deepEqual(order, ["hi", "a", "b"]);
+    assert.equal(showSymbol({ kind: "symbol", status: "suggested", origin: "symbols-1" }, "unreviewed", ""), true);
+    assert.equal(showSymbol({ kind: "symbol", status: "confirmed", origin: "symbols-1" }, "unreviewed", ""), false);
+    assert.equal(showSymbol({ kind: "symbol", status: "confirmed", origin: "symbols-1", cls: "note.minima" }, "class", "note.minima"), true);
+  },
+  bad_input() {
+    assert.doesNotThrow(() => placeAt("note.minima", Number.NaN, Number.NaN, null, null));
+    assert.doesNotThrow(() => placeAt("rest.minima", 10, 10, { staves: [{ lines: "no" }] } as any, [{ x: "bad" } as any]));
+    const off = placeAt("dot", 10, 10, layout(), [], {});
+    assert.equal(off.st, null);
+    assert.equal(off.pos, null);
+  },
+};
+
+const name = process.argv[2];
+const fn = tests[name];
+if (!fn) {
+  console.error("unknown snap test: " + name);
+  process.exit(2);
+}
+fn();

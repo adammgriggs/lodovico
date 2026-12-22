@@ -1,0 +1,21 @@
+{
+ "file": "gabrieli_ss1597_c32.jpg",
+ "sha256": "be7f41c1e6a974a5eee230cd2b7a840b9c7bb603ed57cdc607a0eb82fec4b356",
+ "licence": "reuse with credit (ÖNB); commercial use unconfirmed",
+ "attribution": "Austrian National Library (Österreichische Nationalbibliothek), SA.79.C.8/1",
+ "commercial": null,
+ "work": "Giovanni Gabrieli, Sacrae Symphoniae, Liber 1 (Venice, 1597): Iubilemus singuli, a 8, Cantus partbook, printed page 27",
+ "source": {
+  "manifest": "https://api.onb.ac.at/iiif/presentation/v3/manifest/13219345",
+  "canvas": 32,
+  "terms": "https://www.onb.ac.at/nutzung",
+  "fetched": "2026-12-01, one full-size image of canvas 32 through the ÖNB IIIF image service (no bulk download)",
+  "full_size_px": [
+   2903,
+   4053
+  ]
+ },
+ "made_with": "Pillow: halved with Lanczos to 1452 x 2026 px, JPEG quality 90, colour kept",
+ "same_page_as": "onb/gabrieli_ss1597_c32.jpg (IMSLP's binarised copy of this photograph; IMSLP page n = ÖNB canvas n+5)",
+ "use": "test fixture and staff ground truth; frozen evaluation page for symbols (replaces the IMSLP copy in the symbol eval set, owner's preference 2026-12-01); treated as non-commercial (commercial use unconfirmed) in datasets"
+}

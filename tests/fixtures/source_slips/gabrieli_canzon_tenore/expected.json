@@ -1,0 +1,148 @@
+{
+  "id": "gabrieli_canzon_tenore",
+  "file": {
+    "path": "/workspace/owner-fixtures/gabrieli_canzon_tenore.pdf",
+    "env": "LODOVICO_OWNER_FIXTURES",
+    "name": "gabrieli_canzon_tenore.pdf",
+    "sha256": "a04df7c5517b270ee3354ee4451b5aa0e1a17d9515529ea3a6490a3f90b5b95a",
+    "bytes": 3509870,
+    "pages": 12,
+    "committed": false,
+    "licence": "owner-supplied, private",
+    "dataset_use": "never; not to be shared or exported"
+  },
+  "work": "Giovanni Gabrieli, Canzon Septimi & Octavi Toni a 12 (no. 57 in the print), partbooks",
+  "partbook_pages": {
+    "1": "Cantus",
+    "2": "Altus",
+    "3": "Tenor",
+    "4": "Bassus",
+    "5": "Quintus",
+    "6": "Sextus",
+    "7": "Septimus",
+    "8": "Octavus",
+    "9": "Nonus",
+    "10": "Decimus",
+    "11": "Undecimus",
+    "12": "Duodecimus"
+  },
+  "case": {
+    "page": 3,
+    "part": "Tenor (Primus Chorus)",
+    "where": "first staff, notes 1-6 after the mensuration sign",
+    "staves_on_page": 9,
+    "kind": "pitch-single-note",
+    "printed": {
+      "lilypond": "\\relative d' { d1 d2 d b e c1 }",
+      "pitches": [
+        "D4",
+        "D4",
+        "D4",
+        "B3",
+        "E4",
+        "C4"
+      ],
+      "durations": [
+        "semibrevis",
+        "minima",
+        "minima",
+        "minima",
+        "minima",
+        "semibrevis"
+      ]
+    },
+    "accepted": {
+      "lilypond": "\\relative d' { d1 d2 d g, e' c1 }",
+      "pitches": [
+        "D4",
+        "D4",
+        "D4",
+        "G3",
+        "E4",
+        "C4"
+      ],
+      "span": [
+        4,
+        4
+      ],
+      "interval": -2,
+      "interval_name": "a third down (B3 to G3)",
+      "resp": "owner",
+      "owner_words": "G3: a fifth below the D, then up a sixth to E; written by the owner as \\relative d' { d1 d2 d g e' c1 }",
+      "note": "Note 4 is G3, not the printed B3: a fifth below the preceding D4, then up a sixth to E4."
+    },
+    "rejected": [
+      {
+        "lilypond": "\\relative d' { d1 d2 b g e' c1 }",
+        "pitches": [
+          "D4",
+          "D4",
+          "B3",
+          "G3",
+          "E4",
+          "C4"
+        ],
+        "span": [
+          3,
+          4
+        ],
+        "interval": -2,
+        "why": "an earlier misreading of the owner's note (notes 3-4 moved down a third as a block); not the owner's reading. Kept as a wrong candidate that a search must rank below the owner's."
+      }
+    ],
+    "requirements": [
+      "the diplomatic reading (printed) is always kept; the fix is an editorial correction (sic/corr) with resp and note",
+      "the search for a corrected reading tries single notes and short spans of 2 or more consecutive notes",
+      "rank the owner's reading (note 4, B3 to G3) above the block shift of notes 3-4",
+      "use the other parts as evidence for the ranking"
+    ],
+    "lilypond_note": "Read literally in LilyPond's \\relative mode, the owner's 'd g e'' gives G4 and E5 (each note is placed nearest the one before). The owner's words (G3, a fifth below the D, then up a sixth to E) fix the pitches; with a comma, \\relative d' { d1 d2 d g, e' c1 } gives exactly D4 D4 D4 G3 E4 C4."
+  },
+  "pages_ground_truth": {
+    "checked": "2026-12-01, by eye on staff overlays of all 12 pages (100 dpi renders); nothing derived from the images is stored",
+    "staves": [
+      9,
+      9,
+      9,
+      9,
+      9,
+      9,
+      9,
+      9,
+      9,
+      9,
+      9,
+      9
+    ],
+    "staves_with_music": [
+      8,
+      7,
+      7,
+      7,
+      7,
+      7,
+      8,
+      7,
+      9,
+      8,
+      8,
+      8
+    ],
+    "empty_staves": [
+      1,
+      2,
+      2,
+      2,
+      2,
+      2,
+      1,
+      2,
+      0,
+      1,
+      1,
+      1
+    ],
+    "upright": true,
+    "note": "every page is upright; each turned 180 degrees should be flagged as possibly upside down"
+  }
+}

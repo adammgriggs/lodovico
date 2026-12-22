@@ -1,0 +1,16 @@
+Bundled license information:
+
+openseadragon/build/openseadragon/openseadragon.js:
+  //! openseadragon 6.1.1
+  //! Built on 2026-09-09
+  //! Git commit: v6.1.1-0-201d4783
+  //! http://openseadragon.github.io
+  //! License: http://openseadragon.github.io/license/
+
+dockview-core/dist/package/main.esm.mjs:
+  /**
+   * dockview-core
+   * @version 8.11.0
+   * @link https://github.com/dockview/dockview
+   * @license MIT
+   */
