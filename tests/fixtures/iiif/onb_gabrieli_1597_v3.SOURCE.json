@@ -1,0 +1,9 @@
+{
+  "file": "onb_gabrieli_1597_v3.json",
+  "what": "IIIF Presentation 3 manifest (metadata only, no images) of Giovanni Gabrieli, Sacrae Symphoniae, 1597, Cantus, Austrian National Library SA.79.C.8/1",
+  "url": "https://api.onb.ac.at/iiif/presentation/v3/manifest/13219345",
+  "fetched": "2026-12-01",
+  "attribution": "Austrian National Library",
+  "licence": "reuse with credit (ÖNB); commercial use unconfirmed",
+  "use": "offline tests of the IIIF importer and the demo library; the tests make up their own images"
+}

@@ -1,0 +1,56 @@
+{
+ "title": "Ottaviano Petrucci (printer), Frottole Libro primo, Venice, 28 November 1504",
+ "holding": "M\u00fcnchen, Bayerische Staatsbibliothek (BSB), shelfmark per the manifest; digital object bsb00082307",
+ "manifest": "https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00082307/manifest",
+ "licence": "PDM-1.0",
+ "licence_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+ "attribution": "M\u00fcnchen, Bayerische Staatsbibliothek",
+ "commercial": true,
+ "note": "Fetched once (8 canvases, well under the ~10 page limit) through Lodovico's IIIF importer; 4 kept here as test fixtures.",
+ "images": [
+  {
+   "file": "frottole1-1v.jpg",
+   "sha256": "30d28ab7e72558a92d33755e15b27b797f254489189d930f1d18ffc4f374d09a",
+   "width": 1600,
+   "height": 1151,
+   "canvas_label": "1v (0008)",
+   "canvas": "https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00082307/canvas/8",
+   "image_url": "https://api.digitale-sammlungen.de/iiif/image/v2/bsb00082307_00008/full/2400,/0/default.jpg",
+   "derivation": "IIIF full/2400,/0/default.jpg downscaled to 1600 px wide (Lanczos), JPEG quality 82",
+   "fetched": "2026-12-01"
+  },
+  {
+   "file": "frottole1-2r.jpg",
+   "sha256": "13651603d628b2e68fb270c75b3b446e8cda590f79ec7d3062171e0aa81d31e4",
+   "width": 1600,
+   "height": 1135,
+   "canvas_label": "2r (0009)",
+   "canvas": "https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00082307/canvas/9",
+   "image_url": "https://api.digitale-sammlungen.de/iiif/image/v2/bsb00082307_00009/full/2400,/0/default.jpg",
+   "derivation": "IIIF full/2400,/0/default.jpg downscaled to 1600 px wide (Lanczos), JPEG quality 82",
+   "fetched": "2026-12-01"
+  },
+  {
+   "file": "frottole1-13v.jpg",
+   "sha256": "d7204a8975f8f85107094203e7085900b382f944f4e5c34f0320645f0aadd6fc",
+   "width": 1600,
+   "height": 1171,
+   "canvas_label": "13v (0032)",
+   "canvas": "https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00082307/canvas/32",
+   "image_url": "https://api.digitale-sammlungen.de/iiif/image/v2/bsb00082307_00032/full/2400,/0/default.jpg",
+   "derivation": "IIIF full/2400,/0/default.jpg downscaled to 1600 px wide (Lanczos), JPEG quality 82",
+   "fetched": "2026-12-01"
+  },
+  {
+   "file": "frottole1-28v.jpg",
+   "sha256": "1be45790f1bda7f3d3f71bc13e871b9fd926ac373bbd5844a67f62c126b94143",
+   "width": 1600,
+   "height": 1169,
+   "canvas_label": "28v (0062)",
+   "canvas": "https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00082307/canvas/62",
+   "image_url": "https://api.digitale-sammlungen.de/iiif/image/v2/bsb00082307_00062/full/2400,/0/default.jpg",
+   "derivation": "IIIF full/2400,/0/default.jpg downscaled to 1600 px wide (Lanczos), JPEG quality 82",
+   "fetched": "2026-12-01"
+  }
+ ]
+}

@@ -1,0 +1,92 @@
+// Lodovico screens: entry point.
+import { render } from "preact";
+import { connectEvents, type Job } from "./api";
+import { FacsimilePanel } from "./facsimile";
+import { installKeyboard } from "./keymap";
+import { JobsPanel, PagesPanel, ProjectPanel, RegionsPanel, ShortcutsPanel } from "./panels";
+import { forgetLayout, loadVocabulary, openProject, refresh } from "./project";
+import { getSettings, loadSettings } from "./settings";
+import { getState, setState, toast, useStore } from "./store";
+import { createWorkspace } from "./workspace";
+
+function Toasts() {
+  const toasts = useStore((s) => s.toasts);
+  const connected = useStore((s) => s.connected);
+  return (
+    <div class="toasts" aria-live="polite" data-testid="toasts">
+      {toasts.map((t) => (
+        <div class={`toast ${t.kind}`} onClick={() => setState((s) => ({ toasts: s.toasts.filter((x) => x.id !== t.id) }))}>
+          <b>{t.message}</b>
+          {t.hint && <div>{t.hint}</div>}
+        </div>
+      ))}
+      {!connected && <div class="toast offline">Connecting to Lodovico…</div>}
+    </div>
+  );
+}
+
+window.addEventListener("error", (e) => {
+  console.error(e.error || e.message);
+  toast("Something went wrong on this screen.", "Reloading the page usually helps; your work is saved on every change.");
+});
+window.addEventListener("unhandledrejection", (e) => {
+  console.error(e.reason);
+  const m = (e.reason && e.reason.message) || "";
+  toast(m || "Something went wrong on this screen.", (e.reason && e.reason.hint) || "");
+});
+
+let refreshTimer: number | undefined;
+function onEvent(ev: any) {
+  if (!ev || typeof ev !== "object") return;
+  if (ev.type === "hello" && Array.isArray(ev.jobs)) {
+    const jobs: Record<string, Job> = {};
+    for (const j of ev.jobs) jobs[j.id] = j;
+    setState({ jobs });
+  } else if (ev.type === "job" && ev.job?.id) {
+    const before = getState().jobs[ev.job.id];
+    setState((s) => ({ jobs: { ...s.jobs, [ev.job.id]: ev.job } }));
+    if (ev.job.status === "failed" && before?.status !== "failed" && ev.job.kind !== "tiles" && ev.job.kind !== "save-lodovico" && ev.job.kind !== "open-lodovico")
+      toast(ev.job.error?.message || "A task failed.", ev.job.error?.hint || "");
+  } else if (ev.type === "layout" && ev.handle === getState().project?.handle) {
+    forgetLayout(String(ev.page || ""));
+    setState((s) => ({ layoutVersion: s.layoutVersion + 1 }));
+    refresh();
+  } else if (ev.type === "thumbs" && ev.handle === getState().project?.handle) {
+    setState({ thumbTick: Number(ev.done) || 0 });
+  } else if ((ev.type === "project" || ev.type === "tiles") && ev.handle === getState().project?.handle) {
+    clearTimeout(refreshTimer);
+    refreshTimer = window.setTimeout(() => refresh(), 150);
+  }
+}
+
+async function start() {
+  await loadSettings();
+  if (getSettings().noteLanguage) setState({ noteLanguage: getSettings().noteLanguage });
+  installKeyboard();
+  const toastHost = document.getElementById("toasts")!;
+  render(<Toasts />, toastHost);
+  loadVocabulary().catch(() => undefined); // symbol classes and licences, for the pickers
+  createWorkspace(document.getElementById("dock")!, {
+    pages: PagesPanel,
+    facsimile: FacsimilePanel,
+    regions: RegionsPanel,
+    jobs: JobsPanel,
+    project: ProjectPanel,
+    shortcuts: ShortcutsPanel,
+  });
+  connectEvents(onEvent, (c) => {
+    setState({ connected: c });
+    if (c) refresh();
+  });
+  const last = getSettings().lastProject;
+  if (last) await openProject(last).catch(() => undefined);
+}
+
+start().catch((e) => {
+  console.error(e);
+  document.body.innerHTML = "<p style='padding:2em;font-family:sans-serif'>Lodovico could not start this screen. Please reload the page.</p>";
+});
+
+// Read-only hooks for the automated browser tests.
+import { actionFor, bindings } from "./keymap";
+(window as any).__lodovicoTest = { bindings, actionFor, settings: getSettings };

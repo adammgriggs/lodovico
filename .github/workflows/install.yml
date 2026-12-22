@@ -1,0 +1,90 @@
+# Install Lodovico from a wheel on Linux, then run `lodovico install-check`.
+# Everyday CI is Linux only.
+
+name: Install
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: install-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    # Stay false so a failure on one system does not cancel the others.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ["ubuntu-latest"]
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      # v4 cannot check out this repository. Commit ids here are 64
+      # characters (Git SHA-256). checkout v4 runs `git init` as SHA-1,
+      # then Git treats that long id as a branch name and stops with
+      # "couldn't find remote ref". From v6.0.3, checkout initialises a
+      # SHA-256 folder when the commit id is 64 characters. v7 includes
+      # that fix. This is not a token or a permissions setting.
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build a wheel and install it in a clean environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip wheel . --wheel-dir dist --no-deps
+          python -m venv lodovico-check-venv
+          if [ -f lodovico-check-venv/Scripts/python.exe ]; then
+            PY="lodovico-check-venv/Scripts/python.exe"
+          else
+            PY="lodovico-check-venv/bin/python"
+          fi
+          "$PY" -m pip install --upgrade pip
+          wheel=$(echo dist/lodovico-*.whl)
+          "$PY" -m pip install "$wheel"
+          "$PY" -m lodovico install-check
+          "$PY" -m lodovico --version
+
+  # The default test suite on the newest Python, on Linux (and Windows when run by hand). (The browser
+  # tests are left out here; they need a browser and run on the developer's machine.)
+  tests-newest:
+    name: tests / ${{ matrix.os }} / Python 3.15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    # One failure must not cancel the other systems. On the Install run
+    # 48362214401 the two macOS install jobs that show as cancelled never
+    # received a runner (they have no steps). That was not fail-fast: this
+    # flag was already off, and the macOS test job ran and failed on its own.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ["ubuntu-latest"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the screen tools
+        working-directory: web
+        run: npm ci
+      - name: Install with the test tools and run the default tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+          python -m pytest -q -m "not stress and not live and not e2e"

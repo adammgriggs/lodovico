@@ -1,0 +1,1063 @@
+{
+ "format": "lodovico-symbols",
+ "version": 1,
+ "marked_by": "Lodovico developer, 2026-12-01",
+ "method": "Class and a loose box read by eye from 4x zoomed crops with a pixel ruler (hand.json); boxes tightened to the symbol's ink with tools/refine_symbol_boxes.py (raw grey image, staff lines taken from the hand-marked staff ground truth); every box checked on a rendered overlay; boxes marked 'hand' kept as read. Symbols whose class is not certain from the print are marked unsure (mostly rests whose length is unclear). The Gabrieli 1597 page is the ÖNB colour photograph (onb/gabrieli_ss1597_c32.jpg); its boxes (flag 'mapped' in hand.json) are the checked boxes of the IMSLP copy of the same page, carried over through the homography of the cross-copy study (residual under 1.2 px at full ÖNB size) and checked by eye on an overlay.",
+ "box": "x, y, w, h in pixels of the fixture image; upright boxes; the whole symbol including stem and flag",
+ "pages": {
+  "onb/gabrieli_ss1597_c32.jpg": {
+   "licence": "reuse with credit (ÖNB); commercial use unconfirmed",
+   "provenance": "tests/fixtures/onb/gabrieli_ss1597_c32.SOURCE.json",
+   "source_group": "iiif:onb-13219345",
+   "staves": [
+    1,
+    9
+   ],
+   "symbols": [
+    {
+     "cls": "clef.C",
+     "box": [
+      404,
+      176,
+      23,
+      110
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "mensur.C.slash",
+     "box": [
+      438,
+      168,
+      24,
+      101
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "rest.semibrevis",
+     "box": [
+      469,
+      200,
+      10,
+      23
+     ],
+     "unsure": true
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      489,
+      154,
+      22,
+      70
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "dot",
+     "box": [
+      506,
+      189,
+      10,
+      14
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semiminima",
+     "box": [
+      532,
+      151,
+      23,
+      74
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      563,
+      178,
+      25,
+      91
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      600,
+      152,
+      25,
+      96
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      636,
+      165,
+      26,
+      99
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      671,
+      179,
+      27,
+      92
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semibrevis",
+     "box": [
+      708,
+      191,
+      26,
+      36
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "rest.semibrevis",
+     "box": [
+      740,
+      201,
+      11,
+      25
+     ],
+     "unsure": true
+    },
+    {
+     "cls": "rest.brevis",
+     "box": [
+      762,
+      203,
+      10,
+      36
+     ],
+     "unsure": true
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      779,
+      159,
+      25,
+      103
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "dot",
+     "box": [
+      806,
+      236,
+      11,
+      14
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semiminima",
+     "box": [
+      824,
+      160,
+      24,
+      102
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      855,
+      151,
+      25,
+      98
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      892,
+      153,
+      27,
+      76
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      927,
+      146,
+      26,
+      95
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "dot",
+     "box": [
+      954,
+      218,
+      11,
+      13
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.fusa",
+     "box": [
+      966,
+      156,
+      24,
+      96
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.fusa",
+     "box": [
+      990,
+      150,
+      24,
+      93
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      1022,
+      161,
+      22,
+      70
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      1056,
+      186,
+      26,
+      91
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      1094,
+      161,
+      24,
+      71
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semiminima",
+     "box": [
+      1128,
+      156,
+      26,
+      94
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semiminima",
+     "box": [
+      1166,
+      155,
+      24,
+      96
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "custos",
+     "box": [
+      1197,
+      150,
+      26,
+      26
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "clef.C",
+     "box": [
+      136,
+      1597,
+      30,
+      105
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "rest.minima",
+     "box": [
+      173,
+      1566,
+      13,
+      15
+     ],
+     "unsure": true
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      197,
+      1566,
+      24,
+      97
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      229,
+      1577,
+      24,
+      101
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      260,
+      1589,
+      25,
+      96
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      294,
+      1600,
+      24,
+      95
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      327,
+      1578,
+      24,
+      69
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "rest.semibrevis",
+     "box": [
+      358,
+      1602,
+      8,
+      22
+     ],
+     "unsure": true
+    },
+    {
+     "cls": "rest.semiminima",
+     "box": [
+      377,
+      1590,
+      16,
+      24
+     ],
+     "unsure": true
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      402,
+      1569,
+      27,
+      96
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semiminima",
+     "box": [
+      436,
+      1590,
+      23,
+      97
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semibrevis",
+     "box": [
+      465,
+      1557,
+      24,
+      36
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "accid.sharp",
+     "box": [
+      492,
+      1583,
+      22,
+      26
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      515,
+      1575,
+      24,
+      104
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "rest.semiminima",
+     "box": [
+      556,
+      1591,
+      14,
+      24
+     ],
+     "unsure": true
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      578,
+      1568,
+      23,
+      98
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      611,
+      1567,
+      25,
+      80
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      642,
+      1578,
+      29,
+      100
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semiminima",
+     "box": [
+      675,
+      1592,
+      23,
+      94
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      706,
+      1578,
+      27,
+      102
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      738,
+      1577,
+      27,
+      95
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      771,
+      1612,
+      24,
+      84
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semibrevis",
+     "box": [
+      804,
+      1602,
+      25,
+      37
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      837,
+      1602,
+      24,
+      92
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      867,
+      1593,
+      24,
+      94
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      899,
+      1604,
+      28,
+      89
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      933,
+      1604,
+      24,
+      89
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      966,
+      1573,
+      23,
+      76
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semibrevis",
+     "box": [
+      996,
+      1571,
+      22,
+      34
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      1027,
+      1571,
+      23,
+      97
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semibrevis",
+     "box": [
+      1056,
+      1559,
+      28,
+      39
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.longa",
+     "box": [
+      1087,
+      1570,
+      29,
+      117
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "barLine",
+     "box": [
+      1122,
+      1575,
+      11,
+      115
+     ],
+     "unsure": false
+    }
+   ],
+   "attribution": "Austrian National Library",
+   "commercial": null,
+   "mapped_from": "onb/gabrieli_ss1597_c32.jpg"
+  },
+  "bsb/frottole1-2r.jpg": {
+   "licence": "PDM-1.0",
+   "provenance": "tests/fixtures/bsb/SOURCE.json",
+   "source_group": "iiif:bsb00082307",
+   "staves": [
+    3
+   ],
+   "symbols": [
+    {
+     "cls": "clef.C",
+     "box": [
+      192,
+      465,
+      16,
+      102
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "mensur.C.slash",
+     "box": [
+      213,
+      467,
+      20,
+      76
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "rest.minima",
+     "box": [
+      245,
+      492,
+      6,
+      16
+     ],
+     "unsure": true
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      260,
+      441,
+      14,
+      75
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      278,
+      419,
+      15,
+      90
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "dot",
+     "box": [
+      295,
+      490,
+      6,
+      11
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semiminima",
+     "box": [
+      305,
+      442,
+      12,
+      75
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      321,
+      451,
+      15,
+      74
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      340,
+      451,
+      13,
+      73
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      358,
+      458,
+      13,
+      73
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      376,
+      457,
+      14,
+      75
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "rest.minima",
+     "box": [
+      401,
+      508,
+      6,
+      17
+     ],
+     "unsure": true
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      417,
+      451,
+      14,
+      74
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      435,
+      431,
+      15,
+      78
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "dot",
+     "box": [
+      451,
+      490,
+      8,
+      12
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semiminima",
+     "box": [
+      461,
+      441,
+      13,
+      76
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      478,
+      450,
+      15,
+      75
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      496,
+      451,
+      15,
+      75
+     ],
+     "unsure": false
+    }
+   ]
+  },
+  "bsb/frottole1-13v.jpg": {
+   "licence": "PDM-1.0",
+   "provenance": "tests/fixtures/bsb/SOURCE.json",
+   "source_group": "iiif:bsb00082307",
+   "staves": [
+    1
+   ],
+   "symbols": [
+    {
+     "cls": "note.semibrevis",
+     "box": [
+      1265,
+      166,
+      14,
+      25
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semibrevis",
+     "box": [
+      1288,
+      157,
+      21,
+      29
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.brevis",
+     "box": [
+      1306,
+      164,
+      15,
+      29
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.brevis",
+     "box": [
+      1333,
+      172,
+      14,
+      29
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.brevis",
+     "box": [
+      1355,
+      174,
+      15,
+      28
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "repeat.sign",
+     "box": [
+      1379,
+      168,
+      11,
+      27
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "barLine.double",
+     "box": [
+      1388,
+      156,
+      15,
+      45
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "repeat.sign",
+     "box": [
+      1402,
+      171,
+      11,
+      23
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "barLine.double",
+     "box": [
+      1427,
+      132,
+      15,
+      92
+     ],
+     "unsure": false
+    }
+   ]
+  },
+  "bsb/frottole1-28v.jpg": {
+   "licence": "PDM-1.0",
+   "provenance": "tests/fixtures/bsb/SOURCE.json",
+   "source_group": "iiif:bsb00082307",
+   "staves": [
+    3
+   ],
+   "symbols": [
+    {
+     "cls": "clef.C",
+     "box": [
+      284,
+      435,
+      19,
+      105
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "accid.flat",
+     "box": [
+      307,
+      484,
+      10,
+      21
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      331,
+      427,
+      15,
+      76
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "dot",
+     "box": [
+      342,
+      425,
+      10,
+      14
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semiminima",
+     "box": [
+      354,
+      436,
+      14,
+      77
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semiminima",
+     "box": [
+      372,
+      444,
+      12,
+      75
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semiminima",
+     "box": [
+      388,
+      436,
+      14,
+      76
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semiminima",
+     "box": [
+      407,
+      428,
+      13,
+      76
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      774,
+      418,
+      15,
+      77
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.semibrevis",
+     "box": [
+      793,
+      462,
+      15,
+      25
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.minima",
+     "box": [
+      810,
+      421,
+      14,
+      75
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "note.longa",
+     "box": [
+      829,
+      460,
+      15,
+      72
+     ],
+     "unsure": false
+    },
+    {
+     "cls": "barLine.double",
+     "box": [
+      853,
+      439,
+      16,
+      92
+     ],
+     "unsure": false
+    }
+   ]
+  }
+ }
+}

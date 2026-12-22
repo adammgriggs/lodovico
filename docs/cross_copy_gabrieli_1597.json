@@ -1,0 +1,58 @@
+[
+ {
+  "pdf_page": 27,
+  "canvas": 32,
+  "width": 1000,
+  "matches": 9183,
+  "inliers": 5431,
+  "scale_to_600dpi": 4.35,
+  "other_dpi_estimate": 138,
+  "tiles": 264,
+  "tile_ncc_mean": 0.979,
+  "residual_shift_px": {
+   "dx_sd": 0.56,
+   "dy_sd": 1.07,
+   "max_abs": 5.0
+  },
+  "residual_shift_other_px": {
+   "sd": 0.28,
+   "max_abs": 1.15
+  },
+  "ink_iou": 0.7497,
+  "pdf_ink_found_in_other": 0.9992,
+  "other_ink_found_in_pdf": 0.9885,
+  "pdf_specks": 1624,
+  "pdf_specks_in_other": 1621,
+  "other_specks": 1224,
+  "other_specks_in_pdf": 1112,
+  "reading": "same photograph (one homography fits to a pixel; the specks match)"
+ },
+ {
+  "pdf_page": 31,
+  "canvas": 36,
+  "width": 1000,
+  "matches": 9758,
+  "inliers": 5911,
+  "scale_to_600dpi": 4.3524,
+  "other_dpi_estimate": 138,
+  "tiles": 243,
+  "tile_ncc_mean": 0.9899,
+  "residual_shift_px": {
+   "dx_sd": 0.52,
+   "dy_sd": 0.83,
+   "max_abs": 5.0
+  },
+  "residual_shift_other_px": {
+   "sd": 0.23,
+   "max_abs": 1.15
+  },
+  "ink_iou": 0.7488,
+  "pdf_ink_found_in_other": 0.9988,
+  "other_ink_found_in_pdf": 0.9913,
+  "pdf_specks": 1043,
+  "pdf_specks_in_other": 1043,
+  "other_specks": 810,
+  "other_specks_in_pdf": 801,
+  "reading": "same photograph (one homography fits to a pixel; the specks match)"
+ }
+]

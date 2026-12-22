@@ -1,0 +1,21 @@
+{
+  "name": "lodovico-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Lodovico web screens (built into src/lodovico/web/static). All rights reserved.",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "dockview-core": "8.11.0",
+    "openseadragon": "6.1.1",
+    "preact": "11.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

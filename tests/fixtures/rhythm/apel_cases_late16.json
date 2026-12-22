@@ -1,0 +1,4689 @@
+{
+ "about": "Duration test cases after Willi Apel, The Notation of Polyphonic Music 900-1600 (Part II, white mensural notation). Lodovico's own schematic encodings with printed-page references; no figures or text are reproduced. 'late16' says what the late16 profile must do with each case: 'match' Apel's expected values, give a documented 'late16_reading' (with the setting that restores Apel's reading, if any), or flag it for 'review' without reading it.",
+ "schema": {
+  "description": "Lodovico mensural-duration test cases derived from Apel, Notation of Polyphonic Music 900-1600 (Part II, White Mensural Notation). Page numbers are printed pages of archive.org item notationofpolyph00apel.",
+  "units": "expected.minims: written-mensural duration of each note/rest in minims (M=1), as rational strings, in input order (dots/proport/mensur tokens produce no entry; each ligature note produces one entry). sounding_minims_integer_valor: duration after proportions/augmentation, in minims of the integer valor (S=2).",
+  "mensuration": "sign (O, C, C., O.; slash = stroke count), modus/tempus/prolatio in {2,3}, optional maximodus; proport = string ratio applied from the start.",
+  "tokens": {
+   "note": "{t: Mx|L|B|S|M|Sm|F|Sf, colored?: true|'half', final?: bool}",
+   "rest": "{t:'rest', dur, line?: staff line (for IM6), spaces?: span for L-rests, count?: repeat}",
+   "dot": "{t:'dot'} placed after the dotted note",
+   "lig": "{t:'lig', notes:[{step: relative diatonic pitch, tail_left?: up|down, tail_right?: down, oblique_to_next?: bool, double_length?: bool, dash?: up|down, colored?: bool}], colored?}",
+   "proport": "{t:'proport', num, numbase, written?}",
+   "mensur": "{t:'mensur', sign, proport?}"
+  },
+  "derivation": "apel_example = transcribed from Apel's figure/text; apel_rule = constructed to exercise a rule as stated by Apel (minimal context added); apel_observation = a source-error or ambiguity Apel describes (flag test).",
+  "complete_perfections": "true if the fragment fills whole tempus-level perfections (B units); false = an isolated fragment, so a solver must accept an open end (treat as followed by end-of-phrase).",
+  "ambiguous": "true where Apel himself gives alternatives or says context decides; 'expected' is Apel's preferred or default reading, 'alternatives' list the others with conditions."
+ },
+ "counts": {
+  "match": 64,
+  "review": 33,
+  "late16_reading": 4
+ },
+ "cases": [
+  {
+   "id": "LIG-01",
+   "topic": "ligature",
+   "apel_ref": "p.89 table; p.92 rule 5",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0
+      },
+      {
+       "step": -1
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "8",
+     "8"
+    ],
+    "species": [
+     "L",
+     "L"
+    ]
+   },
+   "note": "Descending binaria, no tails, square: sine-cum = L L (LG5).",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "LIG-02",
+   "topic": "ligature",
+   "apel_ref": "p.89-90 table (cum-cum desc.); rules 3,5",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "tail_left": "down"
+      },
+      {
+       "step": -1
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "8"
+    ],
+    "species": [
+     "B",
+     "L"
+    ]
+   },
+   "note": "Descending, downward left tail on initial: B L.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "LIG-03",
+   "topic": "ligature",
+   "apel_ref": "p.90 table (cum-sine desc.); rules 3,7",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "tail_left": "down",
+       "oblique_to_next": true
+      },
+      {
+       "step": -2
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "4"
+    ],
+    "species": [
+     "B",
+     "B"
+    ]
+   },
+   "note": "Descending oblique with left down-tail: B B.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "LIG-04",
+   "topic": "ligature",
+   "apel_ref": "p.90 table (sine-sine desc.); rules 5,7",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "oblique_to_next": true
+      },
+      {
+       "step": -3
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "8",
+     "4"
+    ],
+    "species": [
+     "L",
+     "B"
+    ]
+   },
+   "note": "Descending oblique, no tail: L B. Oblique stands only for its two end pitches (p.90).",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "LIG-05",
+   "topic": "ligature",
+   "apel_ref": "p.90 table (cum-sine asc.); rule 6",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0
+      },
+      {
+       "step": 1
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "4"
+    ],
+    "species": [
+     "B",
+     "B"
+    ]
+   },
+   "note": "Ascending square binaria, no tails: B B.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "LIG-06",
+   "topic": "ligature",
+   "apel_ref": "p.90 table (cum-cum asc.); rules 1,6",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0
+      },
+      {
+       "step": 2,
+       "tail_right": "down"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "8"
+    ],
+    "species": [
+     "B",
+     "L"
+    ]
+   },
+   "note": "Ascending, final has a downward tail on the right: B L.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "LIG-07",
+   "topic": "ligature",
+   "apel_ref": "p.90 table (sine-cum asc.); rule 1",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "tail_right": "down"
+      },
+      {
+       "step": 2,
+       "tail_right": "down"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "8",
+     "8"
+    ],
+    "species": [
+     "L",
+     "L"
+    ]
+   },
+   "note": "Ascending sine-cum: right down-tails on both notes give L L. (The shape is read from the p.90 table; the bracketed vertical variant is rare.)",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "LIG-08",
+   "topic": "ligature",
+   "apel_ref": "p.90 table (sine-sine asc.); rules 1,6",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "tail_right": "down"
+      },
+      {
+       "step": 1
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "8",
+     "4"
+    ],
+    "species": [
+     "L",
+     "B"
+    ]
+   },
+   "note": "Ascending; the initial has a right down-tail (L); the final is a square ascending note (B): L B.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "LIG-09",
+   "topic": "ligature",
+   "apel_ref": "p.90 c.o.p.; rule 2",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "tail_left": "up"
+      },
+      {
+       "step": -1
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "2"
+    ],
+    "species": [
+     "S",
+     "S"
+    ]
+   },
+   "note": "c.o.p. descending: S S.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "LIG-10",
+   "topic": "ligature",
+   "apel_ref": "p.90 c.o.p.; rule 2",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "tail_left": "up"
+      },
+      {
+       "step": 2
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "2"
+    ],
+    "species": [
+     "S",
+     "S"
+    ]
+   },
+   "note": "c.o.p. ascending: S S.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "LIG-11",
+   "topic": "ligature",
+   "apel_ref": "p.91 ternaria example 1",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "tail_left": "down"
+      },
+      {
+       "step": -1
+      },
+      {
+       "step": -2
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "4",
+     "8"
+    ],
+    "species": [
+     "B",
+     "B",
+     "L"
+    ]
+   },
+   "note": "B B L: rule 3 initial, rule 4 media, rule 5 descending final.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "LIG-12",
+   "topic": "ligature",
+   "apel_ref": "p.91 example 2",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 3,
+       "tail_left": "down",
+       "oblique_to_next": true
+      },
+      {
+       "step": 0
+      },
+      {
+       "step": 1
+      },
+      {
+       "step": 2
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "4",
+     "4",
+     "4"
+    ],
+    "species": [
+     "B",
+     "B",
+     "B",
+     "B"
+    ]
+   },
+   "note": "B B B B: left down-tail initial, mediae B, ascending square final B (shape read from the p.91 figure).",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "LIG-13",
+   "topic": "ligature",
+   "apel_ref": "p.91 example 3",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "tail_left": "up"
+      },
+      {
+       "step": -1,
+       "oblique_to_next": true
+      },
+      {
+       "step": -3
+      },
+      {
+       "step": 0
+      },
+      {
+       "step": 1
+      },
+      {
+       "step": 2,
+       "tail_right": "down"
+      },
+      {
+       "step": 3
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "2",
+     "4",
+     "4",
+     "4",
+     "8",
+     "4"
+    ],
+    "species": [
+     "S",
+     "S",
+     "B",
+     "B",
+     "B",
+     "L",
+     "B"
+    ]
+   },
+   "note": "S S B B B L B: c.o.p. pair, mediae B, one media with a right down-tail L, ascending final B. Apel gives the values; pitches are schematic.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "LIG-14",
+   "topic": "ligature",
+   "apel_ref": "p.91 example 4; p.93 (double-length = Mx)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0
+      },
+      {
+       "step": -1
+      },
+      {
+       "step": 0,
+       "double_length": true
+      },
+      {
+       "step": -1
+      },
+      {
+       "step": 1,
+       "tail_right": "down"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "8",
+     "4",
+     "16",
+     "4",
+     "8"
+    ],
+    "species": [
+     "L",
+     "B",
+     "Mx",
+     "B",
+     "L"
+    ]
+   },
+   "note": "L B Mx B L: descending initial L, a double-length media Mx, the final carries a right down-tail L. Pitches are schematic.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "LIG-15",
+   "topic": "ligature",
+   "apel_ref": "p.92 Example (a)",
+   "derivation": "apel_example (pitches schematic)",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 4,
+       "tail_left": "down"
+      },
+      {
+       "step": 3
+      },
+      {
+       "step": 1,
+       "oblique_to_next": true
+      },
+      {
+       "step": 0
+      },
+      {
+       "step": 2,
+       "tail_right": "down"
+      },
+      {
+       "step": 1
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "4",
+     "4",
+     "4",
+     "8",
+     "8"
+    ],
+    "species": [
+     "B",
+     "B",
+     "B",
+     "B",
+     "L",
+     "L"
+    ]
+   },
+   "note": "B B B B L L. The connecting stroke between notes 2 and 3 is NOT a tail (LG9). The 5th note's tail extends below: L. The final descends: L.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "LIG-16",
+   "topic": "ligature",
+   "apel_ref": "p.93 Example (b)",
+   "derivation": "apel_example (pitches schematic)",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "tail_left": "up"
+      },
+      {
+       "step": 1
+      },
+      {
+       "step": 2
+      },
+      {
+       "step": 1,
+       "tail_right": "down"
+      },
+      {
+       "step": 3,
+       "tail_right": "down"
+      },
+      {
+       "step": 2,
+       "oblique_to_next": true
+      },
+      {
+       "step": 0
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "2",
+     "4",
+     "8",
+     "8",
+     "4",
+     "4"
+    ],
+    "species": [
+     "S",
+     "S",
+     "B",
+     "L",
+     "L",
+     "B",
+     "B"
+    ]
+   },
+   "note": "S S B L L B B: the 4th and 5th notes have right down-tails; the final is oblique, so B.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "LIG-17",
+   "topic": "ligature",
+   "apel_ref": "p.93 (Mx forms, Facs. 28)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "tail_left": "down"
+      },
+      {
+       "step": -1,
+       "double_length": true
+      },
+      {
+       "step": -2
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "16",
+     "8"
+    ],
+    "species": [
+     "B",
+     "Mx",
+     "L"
+    ]
+   },
+   "note": "B Mx L: a double-length rectangle = Mx.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "LIG-18",
+   "topic": "ligature",
+   "apel_ref": "p.93-94 (MS Canonici 213 forms)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "tail_left": "up"
+      },
+      {
+       "step": -1,
+       "dash": "down"
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "8"
+    ],
+    "species": [
+     "S",
+     "L"
+    ]
+   },
+   "note": "Early 15th c.: a c.o.p. whose second note has a downward dash gives S L (an upward dash gives S B). Profile: early-15th-century MS only.",
+   "alternatives": [
+    {
+     "minims": [
+      "2",
+      "4"
+     ],
+     "when": "second-note dash points upward (S B)"
+    }
+   ],
+   "profile": "early15c",
+   "complete_perfections": false,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "LIG-19",
+   "topic": "ligature",
+   "apel_ref": "p.90 n.1 (Tinctoris/Adam vs Gafurius)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "tail_left": "down",
+       "oblique_to_next": true
+      },
+      {
+       "step": 2
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "4"
+    ],
+    "species": [
+     "B",
+     "B"
+    ]
+   },
+   "note": "Rare ascending oblique with a left down-tail: B B (Tinctoris, Adam von Fulda, Apel's examples). Gafurius holds the opposite valuation for the two ascending oblique forms.",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "8",
+      "4"
+     ],
+     "when": "Gafurius' valuation (L B for the tailed form)"
+    }
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "LIG-20",
+   "topic": "ligature",
+   "apel_ref": "p.90 n.1",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "oblique_to_next": true
+      },
+      {
+       "step": 2
+      }
+     ]
+    }
+   ],
+   "expected": {
+    "minims": [
+     "8",
+     "4"
+    ],
+    "species": [
+     "L",
+     "B"
+    ]
+   },
+   "note": "Rare ascending oblique, no tail: L B per Tinctoris/Adam (the bracketed sine-sine form in the p.90 table). Mechanical LG6 would give B B; Gafurius also gives B B.",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "4",
+      "4"
+     ],
+     "when": "mechanical rule 6 / Gafurius"
+    }
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "LIG-21",
+   "topic": "ligature+alteration",
+   "apel_ref": "p.114 rule 8",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "tail_left": "up"
+      },
+      {
+       "step": 1
+      }
+     ]
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2",
+     "4",
+     "6"
+    ]
+   },
+   "note": "Two S in a c.o.p. between two B are ALWAYS altered (no late-15th-c. drift).",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "IMP-01",
+   "topic": "imperfection",
+   "apel_ref": "p.108 rule 1, ex.1",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "B"
+    },
+    {
+     "t": "rest",
+     "dur": "B"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "6",
+     "6",
+     "6"
+    ]
+   },
+   "note": "Similis ante similem perfecta; a B-rest is a perfection.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "IMP-02",
+   "topic": "imperfection",
+   "apel_ref": "p.108 rule 2, ex.2",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2",
+     "2",
+     "2",
+     "6"
+    ]
+   },
+   "note": "A B followed by three S is perfect.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "IMP-03",
+   "topic": "imperfection",
+   "apel_ref": "p.108 rules 3-4, ex.4",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "2",
+     "4",
+     "2",
+     "6"
+    ]
+   },
+   "note": "Imperfection a p.p. is preferred: |B S|B S|B.| NOT |B.|S B|S B| (Apel prints the rejected version).",
+   "alternatives": [
+    {
+     "minims": [
+      "6",
+      "2",
+      "4",
+      "2",
+      "4"
+     ],
+     "when": "a p.a. reading (rejected by rule 4)"
+    }
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "IMP-04",
+   "topic": "imperfection",
+   "apel_ref": "p.108 rule 3; p.110",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "2",
+     "2",
+     "2",
+     "2",
+     "6"
+    ]
+   },
+   "note": "Four S between two B: grouping 1+3.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "IMP-05",
+   "topic": "imperfection",
+   "apel_ref": "p.108 rule 3; p.110",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    },
+    {
+     "t": "L"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "2",
+     "2",
+     "2",
+     "2",
+     "2",
+     "4",
+     "12"
+    ]
+   },
+   "note": "Five S: 1+3+1; the last B is imperfected a p.a. (a following L allows it; rule 1 would forbid it if a B followed). L is imperfect modus, = 2 perfect B.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match",
+    "flags": [
+     "CHOICE"
+    ]
+   }
+  },
+  {
+   "id": "IMP-06",
+   "topic": "imperfection",
+   "apel_ref": "p.110 (to rule 3)",
+   "derivation": "apel_rule (schematic of the p.110 figure)",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "4",
+     "2",
+     "2",
+     "2",
+     "2",
+     "4"
+    ]
+   },
+   "note": "When the first B is imperfected a p.a., four S divide 3+1 instead of 1+3.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "IMP-07",
+   "topic": "imperfection",
+   "apel_ref": "p.108 rule 5",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "rest",
+     "dur": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "2",
+     "6"
+    ]
+   },
+   "note": "An S-rest may imperfect a B.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "IMP-08",
+   "topic": "imperfection",
+   "apel_ref": "p.108 rule 5",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "rest",
+     "dur": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2",
+     "4"
+    ]
+   },
+   "note": "A B-rest can never be imperfected; the S then imperfects the following B a p.a.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "IMP-09",
+   "topic": "imperfection",
+   "apel_ref": "p.111 (to rule 5)",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "rest",
+     "dur": "S",
+     "line": 4
+    },
+    {
+     "t": "rest",
+     "dur": "S",
+     "line": 3
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "2",
+     "2",
+     "4"
+    ]
+   },
+   "note": "Two S-rests on DIFFERENT lines: the first imperfects the preceding B, the second belongs to the next perfection.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "IMP-10",
+   "topic": "imperfection",
+   "apel_ref": "p.111 (to rule 5)",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "rest",
+     "dur": "S",
+     "line": 3
+    },
+    {
+     "t": "rest",
+     "dur": "S",
+     "line": 3
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2",
+     "2",
+     "2",
+     "6"
+    ]
+   },
+   "note": "Two S-rests on the SAME line belong to one perfection; the B stays perfect.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "IMP-11",
+   "topic": "imperfection ad partem",
+   "apel_ref": "p.111 figure 1",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "L"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "10",
+     "2"
+    ]
+   },
+   "note": "L (=2 perfect B, 12 M) imperfected ad partem propinquam by a following S: 5 S.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "IMP-12",
+   "topic": "imperfection ad partem",
+   "apel_ref": "p.111 figure 2",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "L"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "10"
+    ]
+   },
+   "note": "An S before an L: L = 5 S.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "IMP-13",
+   "topic": "imperfection ad partem",
+   "apel_ref": "p.111 figure 3",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "L"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "8",
+     "2"
+    ]
+   },
+   "note": "An S on both sides: L = 4 S (ad partes).",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "IMP-14",
+   "topic": "imperfection ad partem remotam",
+   "apel_ref": "p.112",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "L"
+    },
+    {
+     "t": "M"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "11",
+     "1"
+    ]
+   },
+   "note": "L imperfected by an M (three degrees): 11 M; Apel transcribes |d.|d e e| in 3/4. MEI: num/numbase.",
+   "mei_hint": {
+    "L": {
+     "num": "12",
+     "numbase": "11"
+    }
+   },
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "IMP-15",
+   "topic": "imperfection [3,3]",
+   "apel_ref": "p.122",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "O.",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 3
+   },
+   "input": [
+    {
+     "t": "M"
+    },
+    {
+     "t": "B"
+    },
+    {
+     "t": "M"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "1",
+     "7",
+     "1"
+    ]
+   },
+   "note": "In [3,3] the B (9 M) may be reduced to any value down to 4 M; here by an M on each side.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "IMP-16",
+   "topic": "imperfection [3,3]",
+   "apel_ref": "p.140 (S B M, Ce ieusse fait)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O.",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 3
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    },
+    {
+     "t": "M"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "3",
+     "5",
+     "1"
+    ]
+   },
+   "note": "The common combination S B M: B from 9 to 5 M.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "IMP-17",
+   "topic": "imperfection [3,3]",
+   "apel_ref": "p.140",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O.",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 3
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "L"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "3",
+     "12",
+     "3"
+    ]
+   },
+   "note": "L (= 6 S in [3,3]) imperfected by a preceding and a following S: 4 S = 12 M.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "IMP-18",
+   "topic": "imperfection [3,3]",
+   "apel_ref": "p.123 (Vince con lena tenor)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O.",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 3
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "8",
+     "1",
+     "3"
+    ]
+   },
+   "note": "B M S: does the M imperfect the B or the S? Apel prefers the M imperfecting the B ('more natural' and confirmed by the other voices).",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "9",
+      "1",
+      "2"
+     ],
+     "when": "the M imperfects the following S"
+    }
+   ],
+   "complete_perfections": false,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "IMP-19",
+   "topic": "imperfection [2,3]",
+   "apel_ref": "p.120 (ad partem not infrequent in C.)",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "C.",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 3
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "5",
+     "1",
+     "3"
+    ]
+   },
+   "note": "In [2,3] the B (2 perfect S = 6 M) is imperfected ad partem by an M: 5 M.",
+   "complete_perfections": false,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "IMP-20",
+   "topic": "imperfection [2,3]",
+   "apel_ref": "p.120 (rules transpose L,B,S -> B,S,M)",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "C.",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 3
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "1",
+     "3",
+     "3"
+    ]
+   },
+   "note": "Rule 4 at the prolation level: the M imperfects the preceding S a p.p.",
+   "complete_perfections": false,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "ALT-01",
+   "topic": "alteration",
+   "apel_ref": "p.112 rule 6; p.113 ex.(a)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2",
+     "4",
+     "6"
+    ]
+   },
+   "note": "B S S B: the second S is altered (the theorists' reading; 13th-early 15th c. invariable).",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "4",
+      "2",
+      "2",
+      "4"
+     ],
+     "when": "late-15th-c. practice (Ockeghem-Josquin): imperfection even without p.d. (p.113-114)"
+    }
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "late16_reading",
+    "minims": [
+     "4",
+     "2",
+     "2",
+     "4"
+    ],
+    "why": "late16 reads B S S B as imperfection (late practice, Apel pp. 113-115, 136) and flags the choice; with bssb=alteration it gives Apel's reading.",
+    "with_settings": {
+     "bssb": "alteration"
+    },
+    "flags": [
+     "CHOICE"
+    ]
+   }
+  },
+  {
+   "id": "ALT-02",
+   "topic": "alteration",
+   "apel_ref": "p.113 ex.(b)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "rest",
+     "dur": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "6",
+     "2",
+     "4",
+     "2",
+     "4",
+     "6"
+    ]
+   },
+   "note": "Measure 3: S imperfects B a p.a.; measure 4 must use alteration because B before B is perfect (rule 1).",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match",
+    "flags": [
+     "AMBIGUOUS"
+    ]
+   }
+  },
+  {
+   "id": "ALT-03",
+   "topic": "alteration",
+   "apel_ref": "p.113 rule 7, first rendering",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "4",
+     "6"
+    ]
+   },
+   "note": "Alteration only before the next-higher value.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "ALT-04",
+   "topic": "alteration",
+   "apel_ref": "p.113 rule 7, second rendering",
+   "derivation": "apel_example (extended to complete perfections)",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    },
+    {
+     "t": "L"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "4",
+     "2",
+     "4",
+     "12"
+    ]
+   },
+   "note": "S B: no alteration (S not followed by B in pair position); the S imperfects the B a p.a.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "ALT-05",
+   "topic": "alteration",
+   "apel_ref": "p.113 rule 7, third rendering",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    },
+    {
+     "t": "L"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "4",
+     "12"
+    ]
+   },
+   "note": "S B L: the B is imperfected a p.a.; the L (imperfect modus) = 2 perfect B.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "ALT-06",
+   "topic": "alteration",
+   "apel_ref": "p.114 (valor)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "2",
+     "1",
+     "1",
+     "4"
+    ]
+   },
+   "note": "Alteration is impossible when the second S is replaced by smaller values: imperfection of both B.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "ALT-07",
+   "topic": "alteration",
+   "apel_ref": "p.115 rule 9",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "rest",
+     "dur": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2",
+     "4",
+     "6"
+    ]
+   },
+   "note": "A rest cannot be altered but may cause alteration of the following note.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "late16_reading",
+    "minims": [
+     "4",
+     "2",
+     "2",
+     "4"
+    ],
+    "why": "As ALT-01: B S S B read as imperfection under late16, flagged; bssb=alteration gives Apel's reading.",
+    "with_settings": {
+     "bssb": "alteration"
+    },
+    "flags": [
+     "CHOICE"
+    ]
+   }
+  },
+  {
+   "id": "ALT-08",
+   "topic": "alteration",
+   "apel_ref": "p.115",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "rest",
+     "dur": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "2",
+     "2",
+     "4"
+    ]
+   },
+   "note": "B S (S) B: an unequivocal imperfection, since the rest cannot be altered.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "ALT-09",
+   "topic": "alteration",
+   "apel_ref": "p.115 (six S)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "2",
+     "2",
+     "2",
+     "2",
+     "2",
+     "4",
+     "6"
+    ]
+   },
+   "note": "Six S between B: Apel prefers rule-3 imperfection + final alteration.",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "6",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "2",
+      "6"
+     ],
+     "when": "3+3 grouping, first B perfect ('not to the entire exclusion')"
+    }
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "late16_reading",
+    "minims": [
+     "6",
+     "2",
+     "2",
+     "2",
+     "2",
+     "2",
+     "2",
+     "6"
+    ],
+    "why": "Apel prefers 1|3|2 with alteration 'but not to the entire exclusion' of 3+3 (p. 115). Without alteration (late practice) 3+3 is the reading."
+   }
+  },
+  {
+   "id": "ALT-10",
+   "topic": "alteration",
+   "apel_ref": "p.115",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2",
+     "2",
+     "2",
+     "2",
+     "2",
+     "1",
+     "1",
+     "6"
+    ]
+   },
+   "note": "B S S S S S M M B: the first B must stay perfect, since the alteration route is blocked by MM.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "ALT-11",
+   "topic": "alteration [2,3]",
+   "apel_ref": "p.120",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C.",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 3
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "1",
+     "1",
+     "2"
+    ]
+   },
+   "note": "S M M S in C.: imperfection is more likely (two perfect S fit the imperfect tempus).",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "3",
+      "1",
+      "2",
+      "3"
+     ],
+     "when": "alteration (cannot be ruled out, esp. earlier sources; also under augmentation, p.182)"
+    }
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "ALT-12",
+   "topic": "alteration+imperfection [3,3]",
+   "apel_ref": "p.122 first example",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O.",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 3
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "dot"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "9",
+     "3",
+     "5",
+     "1",
+     "9"
+    ]
+   },
+   "note": "An altered note may be imperfected: the 2nd S altered to 6 M, then reduced to 5 M by the M.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "DOT-01",
+   "topic": "punctus divisionis",
+   "apel_ref": "p.115 (a)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "dot"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "2",
+     "2",
+     "4",
+     "6"
+    ]
+   },
+   "note": "The p.d. after the first S: the pair after it is a perfection with alteration.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "DOT-02",
+   "topic": "punctus divisionis",
+   "apel_ref": "p.116 (b)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "dot"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "2",
+     "2",
+     "4"
+    ]
+   },
+   "note": "B S . S B clearly demands imperfection.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "DOT-03",
+   "topic": "punctus divisionis",
+   "apel_ref": "p.116 (c)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "dot"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2",
+     "4",
+     "6"
+    ]
+   },
+   "note": "B . S S B: the dot keeps the first B perfect and confirms alteration.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "DOT-04",
+   "topic": "p.d. vs p.a.",
+   "apel_ref": "p.116 (a)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "dot"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2",
+     "4"
+    ]
+   },
+   "note": "In O the dot is a p.d. (the B is already perfect, the dot stops imperfection).",
+   "dot_function": [
+    "div"
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "DOT-05",
+   "topic": "p.d. vs p.a.",
+   "apel_ref": "p.116 (b)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "dot"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2"
+    ]
+   },
+   "note": "In C the same-looking dot is a p.a. (B 4 + 2).",
+   "dot_function": [
+    "aug"
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "DOT-06",
+   "topic": "p.d. + p.a. in [3,2]",
+   "apel_ref": "p.117 ex.1",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "dot"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "dot"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "3",
+     "1",
+     "2",
+     "2",
+     "4"
+    ]
+   },
+   "note": "The first dot is a p.d. (tempus); the second is a p.a. (prolation).",
+   "dot_function": [
+    "div",
+    "aug"
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "DOT-07",
+   "topic": "dot as both p.d. and p.a.",
+   "apel_ref": "p.117 ex.2; Facs. 27",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "dot"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "3",
+     "1",
+     "2",
+     "2",
+     "6"
+    ]
+   },
+   "note": "One dot both closes the perfection (B imperfected) and lengthens the S, which syncopates across the boundary.",
+   "dot_function": [
+    "div+aug"
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "DOT-08",
+   "topic": "p.a. with delayed complement",
+   "apel_ref": "p.117 ex.3",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "dot"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "3",
+     "2",
+     "2",
+     "2",
+     "1",
+     "6"
+    ]
+   },
+   "note": "The complementary M arrives after the larger notes: a p.a. with syncopation, not a p.d.",
+   "dot_function": [
+    "aug"
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "DOT-09",
+   "topic": "[3,3] dots",
+   "apel_ref": "p.123",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "O.",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 3
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "dot"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "9",
+     "3",
+     "6",
+     "9"
+    ]
+   },
+   "note": "In [3,3], dots on B/S can only be p.d. (no p.a. except on M, Sm). Here the second S is altered at tempus level.",
+   "dot_function": [
+    "div"
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "MOD-01",
+   "topic": "modus",
+   "apel_ref": "p.87, 99, 124",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "O",
+    "modus": 3,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "rest",
+     "dur": "L",
+     "spaces": 3
+    },
+    {
+     "t": "L"
+    },
+    {
+     "t": "B"
+    },
+    {
+     "t": "L"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "18",
+     "12",
+     "6",
+     "18"
+    ]
+   },
+   "note": "A 3-space L-rest shows perfect modus (L = 3 B = 18 M); L B L: the first L is imperfected a p.p. by the B.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "MOD-02",
+   "topic": "modus",
+   "apel_ref": "p.87, 99",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "rest",
+     "dur": "L",
+     "spaces": 2
+    },
+    {
+     "t": "L"
+    },
+    {
+     "t": "B"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "12",
+     "12",
+     "6",
+     "6"
+    ]
+   },
+   "note": "A 2-space L-rest shows imperfect modus (L = 2 perfect B).",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "MOD-03",
+   "topic": "modus+maximodus",
+   "apel_ref": "p.124-125 (Dunstable, Veni sancte spiritus, tenor; schematic)",
+   "derivation": "apel_example (values from p.125; ligature shape schematic)",
+   "mensuration": {
+    "sign": "O",
+    "modus": 3,
+    "tempus": 3,
+    "prolatio": 2,
+    "maximodus": 3
+   },
+   "input": [
+    {
+     "t": "rest",
+     "dur": "L",
+     "spaces": 3,
+     "count": 3
+    },
+    {
+     "t": "L"
+    },
+    {
+     "t": "L"
+    },
+    {
+     "t": "L"
+    },
+    {
+     "t": "dot"
+    },
+    {
+     "t": "B"
+    },
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "tail_left": "down"
+      },
+      {
+       "step": 1
+      },
+      {
+       "step": 2,
+       "tail_right": "down"
+      }
+     ]
+    },
+    {
+     "t": "Mx"
+    },
+    {
+     "t": "rest",
+     "dur": "L",
+     "spaces": 3
+    },
+    {
+     "t": "L"
+    },
+    {
+     "t": "L"
+    },
+    {
+     "t": "L"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "54",
+     "18",
+     "18",
+     "12",
+     "6",
+     "6",
+     "12",
+     "36",
+     "36",
+     "18",
+     "18",
+     "18",
+     "18"
+    ]
+   },
+   "note": "Apel's figures in B (rests in parentheses): (9) | 3 3 2 1 | 1 2 6 | 6 (3) | 3 3 3. The ligature B B L needs BOTH the second B and the L altered; the Mx is NOT ternary (max 6 B). Minims = B-values x 6. The 3 L-rests are encoded as one item of 9 B.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "COL-01",
+   "topic": "coloration [2,2]",
+   "apel_ref": "p.127 (a) color temporis",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B",
+     "colored": true
+    },
+    {
+     "t": "B",
+     "colored": true
+    },
+    {
+     "t": "B",
+     "colored": true
+    }
+   ],
+   "expected": {
+    "minims": [
+     "8/3",
+     "8/3",
+     "8/3"
+    ]
+   },
+   "note": "Three black B = two white B (triplets).",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "COL-02",
+   "topic": "coloration [2,2]",
+   "apel_ref": "p.127 (b) color prolationis",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "S",
+     "colored": true
+    },
+    {
+     "t": "S",
+     "colored": true
+    },
+    {
+     "t": "S",
+     "colored": true
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4/3",
+     "4/3",
+     "4/3"
+    ]
+   },
+   "note": "Three black S = two white S.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "COL-03",
+   "topic": "coloration [2,2]",
+   "apel_ref": "p.127 (c); p.128 (Odhecaton, Gentil prince)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "M",
+     "colored": true
+    },
+    {
+     "t": "M",
+     "colored": true
+    },
+    {
+     "t": "M",
+     "colored": true
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2/3",
+     "2/3",
+     "2/3"
+    ]
+   },
+   "note": "Three black M = two white M (a '3' may be added).",
+   "complete_perfections": false,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "COL-04",
+   "topic": "minor color",
+   "apel_ref": "p.128-129",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "S",
+     "colored": true
+    },
+    {
+     "t": "M",
+     "colored": true
+    }
+   ],
+   "expected": {
+    "minims": [
+     "3/2",
+     "1/2"
+    ]
+   },
+   "note": "Minor color from the later 15th c.: dotted M + Sm.",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "4/3",
+      "2/3"
+     ],
+     "when": "original triplet meaning (early sources, e.g. Facs. 28 c.1450, p.136)"
+    }
+   ],
+   "complete_perfections": false,
+   "late16": {
+    "expect": "match",
+    "flags": [
+     "CHOICE"
+    ]
+   }
+  },
+  {
+   "id": "COL-05",
+   "topic": "minor color temporis",
+   "apel_ref": "p.130 (Chansonnier Laborde)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B",
+     "colored": true
+    },
+    {
+     "t": "S",
+     "colored": true
+    }
+   ],
+   "expected": {
+    "minims": [
+     "3",
+     "1"
+    ]
+   },
+   "note": "Black B + black S: Apel chooses the dotted reading (dotted S + M) because even meter prevails.",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "8/3",
+      "4/3"
+     ],
+     "when": "triplet reading"
+    }
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match",
+    "flags": [
+     "CHOICE"
+    ]
+   }
+  },
+  {
+   "id": "COL-06",
+   "topic": "coloration [3,2]",
+   "apel_ref": "p.131 (hemiolia temporis)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B",
+     "colored": true
+    },
+    {
+     "t": "B",
+     "colored": true
+    },
+    {
+     "t": "B",
+     "colored": true
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "4",
+     "4"
+    ]
+   },
+   "note": "Three black B = two perfect white B; black B = imperfect B (courante coloration).",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "COL-07",
+   "topic": "coloration [3,2]",
+   "apel_ref": "p.131",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "L",
+     "colored": true
+    },
+    {
+     "t": "B",
+     "colored": true
+    }
+   ],
+   "expected": {
+    "minims": [
+     "8",
+     "4"
+    ]
+   },
+   "note": "A black L = two black B = 8 M.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "COL-08",
+   "topic": "coloration [3,2]",
+   "apel_ref": "p.130",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "M",
+     "colored": true
+    },
+    {
+     "t": "M",
+     "colored": true
+    },
+    {
+     "t": "M",
+     "colored": true
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2/3",
+     "2/3",
+     "2/3",
+     "2",
+     "2"
+    ]
+   },
+   "note": "Black M in O = triplet coloration (M is imperfect).",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "COL-09",
+   "topic": "coloration [3,2]",
+   "apel_ref": "p.131 (S unchanged)",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B",
+     "colored": true
+    },
+    {
+     "t": "S",
+     "colored": true
+    },
+    {
+     "t": "S",
+     "colored": true
+    },
+    {
+     "t": "B",
+     "colored": true
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "2",
+     "2",
+     "4"
+    ]
+   },
+   "note": "In perfect mensuration, blackening reduces only the perfect value (B); the black S keeps 2 M (CO4).",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "COL-10",
+   "topic": "coloration [3,2], late iambic",
+   "apel_ref": "p.136",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S",
+     "colored": true
+    },
+    {
+     "t": "B",
+     "colored": true
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2",
+     "4",
+     "6"
+    ]
+   },
+   "note": "After 1550: black notes for the iambic rhythm formerly written by alteration.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "COL-11",
+   "topic": "coloration [2,3]",
+   "apel_ref": "p.136-138 (hemiolia minor)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C.",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 3
+   },
+   "input": [
+    {
+     "t": "S",
+     "colored": true
+    },
+    {
+     "t": "S",
+     "colored": true
+    },
+    {
+     "t": "S",
+     "colored": true
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "2",
+     "2"
+    ]
+   },
+   "note": "Three black S = two perfect white S.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "COL-12",
+   "topic": "coloration [3,3] temporis",
+   "apel_ref": "p.138",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O.",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 3
+   },
+   "input": [
+    {
+     "t": "B",
+     "colored": true
+    },
+    {
+     "t": "S",
+     "colored": true
+    },
+    {
+     "t": "S",
+     "colored": true
+    },
+    {
+     "t": "B",
+     "colored": true
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "3",
+     "3",
+     "6"
+    ]
+   },
+   "note": "Color temporis in [3,3]: black B = 6 M; a black B split into two S gives 3 M each.",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "COL-13",
+   "topic": "coloration [3,3] prolationis",
+   "apel_ref": "p.138",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O.",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 3
+   },
+   "input": [
+    {
+     "t": "S",
+     "colored": true
+    },
+    {
+     "t": "B",
+     "colored": true
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "4"
+    ]
+   },
+   "note": "Color prolationis: black S = 2 M; a black B replacing two black S = 4 M.",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "3",
+      "6"
+     ],
+     "when": "read as color temporis (p.140: decide by group length / context)"
+    }
+   ],
+   "complete_perfections": false,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "COL-14",
+   "topic": "half-coloration",
+   "apel_ref": "p.144",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "L",
+     "colored": "half"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "10"
+    ]
+   },
+   "note": "A half-blackened L in O = white B + black B = 5 S = 10 M.",
+   "complete_perfections": false,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "COL-15",
+   "topic": "half-coloration",
+   "apel_ref": "p.144",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C.",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 3
+   },
+   "input": [
+    {
+     "t": "B",
+     "colored": "half"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "5"
+    ]
+   },
+   "note": "A half-blackened B in prolatio perfecta = 3 + 2 = 5 M.",
+   "complete_perfections": false,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "COL-16",
+   "topic": "half-coloration (imperfect)",
+   "apel_ref": "p.144",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "L",
+     "colored": "half"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "7"
+    ]
+   },
+   "note": "In imperfect mensuration theorists give a loss of one eighth (4 + 3 M); Apel cannot confirm practical use.",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "8"
+     ],
+     "when": "treat as plain L (no practical significance)"
+    }
+   ],
+   "complete_perfections": false,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "COL-17",
+   "topic": "half-colored c.o.p. / minor color",
+   "apel_ref": "p.129, 142",
+   "derivation": "apel_rule (schematic)",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "lig",
+     "notes": [
+      {
+       "step": 0,
+       "tail_left": "up"
+      },
+      {
+       "step": -1,
+       "colored": true
+      }
+     ],
+     "colored": "half"
+    },
+    {
+     "t": "M",
+     "colored": true
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "3/2",
+     "1/2"
+    ]
+   },
+   "note": "Half-blackened c.o.p. (white S + black S) + black M: the black S + black M form minor color (dotted M + Sm). Encoding is schematic; check the p.129 figure.",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "2",
+      "4/3",
+      "2/3"
+     ],
+     "when": "triplet minor color"
+    }
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "PRO-01",
+   "topic": "proportio dupla",
+   "apel_ref": "p.147-148",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "proport",
+     "num": 2,
+     "numbase": 1
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "2",
+     "2"
+    ],
+    "sounding_minims_integer_valor": [
+     "2",
+     "1",
+     "1"
+    ]
+   },
+   "note": "Under dupla two S = one S of integer valor.",
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "PRO-02",
+   "topic": "diminutio (cut C) as a proportion in one part",
+   "apel_ref": "p.148, 152",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2,
+    "slash": 1
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "2",
+     "4"
+    ],
+    "sounding_minims_integer_valor": [
+     "1",
+     "1",
+     "2"
+    ]
+   },
+   "note": "Cut C in one part against C: B = 2 S, all halved.",
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "PRO-03",
+   "topic": "proportio tripla",
+   "apel_ref": "p.148, 155-156",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2,
+    "proport": "3"
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2",
+     "2",
+     "2"
+    ],
+    "sounding_minims_integer_valor": [
+     "2",
+     "2/3",
+     "2/3",
+     "2/3"
+    ]
+   },
+   "note": "C3: read with perfect B; 3 S (prop.) = 1 S (int. val.). The unit is the S, NOT the B.",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "6",
+      "2",
+      "2",
+      "2"
+     ],
+     "when": "B-unit reading (3 B prop = 1 imperfect B): sounding B = 4/3, S = 4/9; 'cannot be ruled out altogether' (p.156)"
+    }
+   ],
+   "late16": {
+    "expect": "match",
+    "flags": [
+     "AMBIGUOUS"
+    ]
+   }
+  },
+  {
+   "id": "PRO-04",
+   "topic": "proportio sesquialtera",
+   "apel_ref": "p.158",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2,
+    "proport": "3/2"
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2",
+     "2",
+     "2"
+    ],
+    "sounding_minims_integer_valor": [
+     "4",
+     "4/3",
+     "4/3",
+     "4/3"
+    ]
+   },
+   "note": "3/2 under C: perfect B; 3 S = 2 S of integer valor.",
+   "late16": {
+    "expect": "match",
+    "flags": [
+     "AMBIGUOUS"
+    ]
+   }
+  },
+  {
+   "id": "PRO-05",
+   "topic": "sesquialtera = hemiola",
+   "apel_ref": "p.158",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "proport",
+     "num": 3,
+     "numbase": 2
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "2",
+     "2"
+    ],
+    "sounding_minims_integer_valor": [
+     "4/3",
+     "4/3",
+     "4/3"
+    ]
+   },
+   "note": "In [2,2], sesquialtera gives the same result as coloration: compare COL-02.",
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "PRO-06",
+   "topic": "proportio quadrupla",
+   "apel_ref": "p.157-158",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2,
+    "proport": "4"
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "2",
+     "2"
+    ],
+    "sounding_minims_integer_valor": [
+     "1",
+     "1/2",
+     "1/2"
+    ]
+   },
+   "note": "Quadrupla ALWAYS reads an imperfect B, even under O.",
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "PRO-07",
+   "topic": "sesquialtera diminuta",
+   "apel_ref": "p.159",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2,
+    "slash": 1,
+    "proport": "3/2"
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "2",
+     "2"
+    ],
+    "sounding_minims_integer_valor": [
+     "2/3",
+     "2/3",
+     "2/3"
+    ]
+   },
+   "note": "Cut C + 3/2: 2 x 3/2 = 3 (tripla).",
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "PRO-08",
+   "topic": "cumulative proportions",
+   "apel_ref": "p.161 (Facs. 33E)",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "proport",
+     "num": 2,
+     "numbase": 1
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "proport",
+     "num": 3,
+     "numbase": 2
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "2",
+     "2",
+     "2"
+    ],
+    "sounding_minims_integer_valor": [
+     "1",
+     "2/3",
+     "2/3",
+     "2/3"
+    ]
+   },
+   "note": "Successive proportions multiply: 3/2 within dupla = tripla.",
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "PRO-09",
+   "topic": "mensuration sign resets",
+   "apel_ref": "p.161-162 (Gafurius)",
+   "derivation": "apel_rule (schematic of the p.162 sign succession)",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "proport",
+     "num": 3,
+     "numbase": 2
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "proport",
+     "num": 4,
+     "numbase": 3
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "mensur",
+     "sign": "C",
+     "proport": "3"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "2",
+     "2",
+     "2"
+    ],
+    "sounding_minims_integer_valor": [
+     "2",
+     "4/3",
+     "1",
+     "2/3"
+    ]
+   },
+   "note": "3/2 then 4/3 accumulate to dupla; C3 is a NEW start (tripla of the integer valor, not sextupla).",
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "PRO-10",
+   "topic": "bare 3 = sesquialtera (16th c.)",
+   "apel_ref": "p.157, 159 (Brumel), 170 (Isaac)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "proport",
+     "num": 3,
+     "numbase": 1,
+     "written": "3"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "M"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "1",
+     "1",
+     "1"
+    ],
+    "sounding_minims_integer_valor": [
+     "2/3",
+     "2/3",
+     "2/3"
+    ]
+   },
+   "note": "A bare '3' applied to M: really sesquialtera (3 M = 2 M).",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "1",
+      "1",
+      "1"
+     ],
+     "when": "strict tripla: sounding 1/3 each ('unduly quick')"
+    }
+   ],
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "PRO-11",
+   "topic": "3 under cut C signature (16th c.)",
+   "apel_ref": "p.193-194",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2,
+    "slash": 1
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "proport",
+     "num": 3,
+     "numbase": 1,
+     "written": "3"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "2",
+     "2",
+     "2"
+    ],
+    "sounding_minims_integer_valor": [
+     "1",
+     "2/3",
+     "2/3",
+     "2/3"
+    ]
+   },
+   "note": "The '3' refers to the integer valor, not the diminution: 3 S = 2 S of the preceding cut-C section. Sounding values are relative to the cut-C S = 1 unit x2.",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "2",
+      "2",
+      "2",
+      "2"
+     ],
+     "when": "strict cumulative tripla: sounding 1, 1/3, 1/3, 1/3"
+    }
+   ],
+   "late16": {
+    "expect": "match",
+    "flags": [
+     "CHOICE"
+    ]
+   }
+  },
+  {
+   "id": "PRO-12",
+   "topic": "cut O: proportion vs signature",
+   "apel_ref": "p.154-155, 192, 195",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2,
+    "slash": 1
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2",
+     "2",
+     "2",
+     "6"
+    ]
+   },
+   "note": "Cut O as a TIME SIGNATURE in all parts: ternary B (perfect).",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "4",
+      "2",
+      "2",
+      "2",
+      "4"
+     ],
+     "when": "cut O as a true proportion in one part: binary B (notated [III,2]); grouping then differs"
+    }
+   ],
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "AUG-01",
+   "topic": "prolatio perfecta as signum augentiae",
+   "apel_ref": "p.163-164 (Facs. 34)",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "C.",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 3,
+    "other_voices": "O",
+    "period": "Ockeghem-Josquin"
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "3",
+     "3"
+    ],
+    "sounding_minims_integer_valor": [
+     "12",
+     "6",
+     "6"
+    ]
+   },
+   "note": "Notated values per [2,3]; the tenor's M takes the time of the others' S, so sounding = notated x 2 in integer-valor minims.",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "6",
+      "3",
+      "3"
+     ],
+     "when": "earlier 15th c. (Dufay): equal M, sounding = notated (p.164-166)"
+    }
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "AUG-02",
+   "topic": "prolatio perfecta diminuta",
+   "apel_ref": "p.167",
+   "derivation": "apel_rule",
+   "mensuration": {
+    "sign": "C.",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 3,
+    "slash": 1
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "S"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "3",
+     "3"
+    ],
+    "sounding_minims_integer_valor": [
+     "3",
+     "3"
+    ]
+   },
+   "note": "A stroke through C. cancels augmentation: equal M.",
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "SUB-01",
+   "topic": "final long",
+   "apel_ref": "p.104, 118",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "C",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "L",
+     "final": true
+    }
+   ],
+   "expected": {
+    "minims": [
+     "4",
+     "8"
+    ]
+   },
+   "note": "The final L is not an exact value: a fermata, elastic for voice-total checks.",
+   "expected_flags": [
+    "final_long_elastic"
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "SUB-02",
+   "topic": "repeat dash vs rest",
+   "apel_ref": "p.136 (Facs. 29)",
+   "derivation": "apel_example",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B"
+    },
+    {
+     "t": "vertical_dash",
+     "spaces": 1
+    },
+    {
+     "t": "B"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "0",
+     "6"
+    ]
+   },
+   "note": "A dash like a B-rest may be 'a mere sign of demarcation'; the other voice (contra) lacks it, so it is not a rest here.",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "6",
+      "6",
+      "6"
+     ],
+     "when": "read as a B-rest"
+    }
+   ],
+   "expected_flags": [
+    "dash_rest_or_demarcation"
+   ],
+   "note2": "vertical_dash yields one entry (0 when read as demarcation)",
+   "complete_perfections": true,
+   "late16": {
+    "expect": "review",
+    "why": "outside the late16 profile: flagged for review, not read"
+   }
+  },
+  {
+   "id": "SRC-01",
+   "topic": "wrong clef",
+   "apel_ref": "p.122, 138 (Facs. 30 tenor)",
+   "derivation": "apel_observation",
+   "mensuration": {
+    "sign": "C.",
+    "modus": 2,
+    "tempus": 2,
+    "prolatio": 3
+   },
+   "input": [],
+   "expected": {
+    "minims": []
+   },
+   "note": "A tenor notated a fifth too high (wrong clef?). Expected: Lodovico's interval-shape checker proposes a constant shift of -5th for the whole part.",
+   "expected_flags": [
+    "constant_interval_shift:-P5"
+   ],
+   "kind": "pitch",
+   "late16": {
+    "expect": "match"
+   }
+  },
+  {
+   "id": "SRC-02",
+   "topic": "colored group that equals white values",
+   "apel_ref": "p.172 (De radice Jesse, discant)",
+   "derivation": "apel_observation",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "B",
+     "colored": true
+    },
+    {
+     "t": "S",
+     "colored": true
+    },
+    {
+     "t": "S",
+     "colored": true
+    },
+    {
+     "t": "B",
+     "colored": true
+    }
+   ],
+   "expected": {
+    "minims": [
+     "6",
+     "2",
+     "4",
+     "6"
+    ]
+   },
+   "note": "Blackened B S S B with exactly the white values: 'a typographical error'. Expected: flag as a probable slip; keep the source reading and offer white values as a correction.",
+   "ambiguous": true,
+   "alternatives": [
+    {
+     "minims": [
+      "4",
+      "2",
+      "2",
+      "4"
+     ],
+     "when": "read literally as coloration (CO4)"
+    }
+   ],
+   "expected_flags": [
+    "coloration_without_effect_probable_slip"
+   ],
+   "complete_perfections": true,
+   "late16": {
+    "expect": "late16_reading",
+    "minims": [
+     "4",
+     "2",
+     "2",
+     "4"
+    ],
+    "why": "Identical symbols to COL-09. Whether the blackening is a misprint (De radice Jesse, p. 172) cannot be decided from one voice's symbols; late16 reads it as coloration."
+   }
+  },
+  {
+   "id": "SRC-03",
+   "topic": "emergency notation",
+   "apel_ref": "p.136 (Facs. 29, discant)",
+   "derivation": "apel_observation",
+   "mensuration": {
+    "sign": "O",
+    "modus": 2,
+    "tempus": 3,
+    "prolatio": 2
+   },
+   "input": [
+    {
+     "t": "S"
+    },
+    {
+     "t": "M"
+    },
+    {
+     "t": "dot"
+    },
+    {
+     "t": "Sm"
+    },
+    {
+     "t": "Sm"
+    },
+    {
+     "t": "Sm"
+    }
+   ],
+   "expected": {
+    "minims": [
+     "2",
+     "3/2",
+     "1/2",
+     "1/2",
+     "1/2"
+    ]
+   },
+   "note": "S M . Sm Sm Sm literally gives 5 M (values shown) but context requires 6 M (Apel: an 'emergency' writing of a rhythm mensural notes cannot express). Expected: keep the literal values and flag 'perfection short by one M'; the owner decides any regularisation.",
+   "ambiguous": true,
+   "expected_flags": [
+    "perfection_total_mismatch"
+   ],
+   "complete_perfections": false,
+   "late16": {
+    "expect": "match"
+   }
+  }
+ ]
+}

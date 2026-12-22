@@ -1,0 +1,64 @@
+# Lodovico codebase map
+
+A one-page index of where things live. Lodovico is a work in progress
+(usable around February 2027). Scope: early printed white mensural music.
+
+## Root
+
+| Path | Job |
+| --- | --- |
+| `README.md` | What Lodovico is, how to install it, how to use it |
+| `CODEBASE_MAP.md` | This index |
+| `NOTICE-RIGHTS.md` | All rights reserved |
+| `pyproject.toml` | Package name `lodovico`, CLI `lodovico`, optional `onnx` extra |
+| `docs/` | Manual, editions, staff reader, and the code tour |
+| `.github/workflows/install.yml` | Linux CI: install check and the default tests |
+
+## Python package `src/lodovico/`
+
+| Path | Job |
+| --- | --- |
+| `__init__.py` | Version and project-format number |
+| `cli.py` | Command line (`lodovico serve`, `detect`, `export-mscz`, …) |
+| `project.py` | Create, open, save and repair a project folder |
+| `model.py` | Checked project data: pages, regions, piece metadata, reserved lyric and figured-bass slots |
+| `mei.py` | Read and write the project's MEI file |
+| `archive.py` | Pack and unpack a `.lodovico` project file |
+| `importer.py`, `iiif.py`, `library.py` | Bring page images in |
+| `detect.py`, `layout.py` | Find staves and suggest layout regions |
+| `symbols/` | Find and name notation symbols |
+| `symbols/runner.py` | Run an ONNX model: ONNX Runtime if installed, otherwise the NumPy runner |
+| `symbols/numpy_onnx.py` | Built-in CPU runner used when ONNX Runtime is missing |
+| `symbols/run.py` | Find symbols on a project page and store suggestions |
+| `pitch/` | Staff position, clef, key signature, accidentals |
+| `rhythm/` | Mensural durations, ligatures, triple-metre rules |
+| `voice.py` | Join rhythm and pitch into one voice reading |
+| `meaning/` | Shared musical meaning for every exporter |
+| `meaning/score.py` | Dots, accidentals, clef/key changes, ligatures, metadata, reserved slots |
+| `editions/write_mscz.py` | Thin MuseScore 3.6.2 writer on top of `meaning/` |
+| `editions/lilypond.py` | LilyPond export (Week 5 will sit on the same meaning layer) |
+| `service.py` | Local web API for the screens |
+| `web/static/` | Built screens (from `web/`) |
+
+## Screens `web/src/`
+
+| Path | Job |
+| --- | --- |
+| `main.tsx` | Start the screens |
+| `facsimile.tsx` | Re-exports the page viewer |
+| `viewer/facsimile.tsx` | Coordinator: tools, keyboard, page image |
+| `viewer/viewport.ts` | Zoom, pan, mini inset, staff-anchored follow |
+| `viewer/interaction.ts` | Drag, Xfig-style carry, nudge, machine-read test |
+| `viewer/overlays.tsx` | Boxes, hover shadow, plug-in slots for later score layers |
+| `keymap.ts`, `palette.ts` | Shortcuts and the symbol palette |
+| `noteinput.ts` | Keyboard note entry |
+| `lodovicofile.tsx` | Save and open a `.lodovico` file |
+| `snap.ts` | Staff snap and free placement with Alt |
+
+## Tests and tools
+
+| Path | Job |
+| --- | --- |
+| `tests/` | Default pytest suite (stress, live and browser tests are extra) |
+| `tests/fixtures/` | Public sample pages and ground truth |
+| `tools/` | Evaluation and training helpers, not needed to run the app |

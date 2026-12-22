@@ -1,0 +1,35 @@
+"""Placement snap: the geometry in the screens, and that a rest's place is not a pitch."""
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+CASES = [
+    "rest_high",
+    "rest_low",
+    "clef_line",
+    "g_on_its_line",
+    "custos_and_accidental",
+    "grid",
+    "magnet",
+    "alt_free",
+    "mensur_on_middle_line",
+    "accidental_on_note_head",
+    "ligature_unchanged",
+    "note_names_and_review_order",
+    "bad_input",
+]
+
+
+@pytest.fixture(scope="module")
+def snap_bundle(tmp_path_factory):
+    out = tmp_path_factory.mktemp("snap") / "snap.test.mjs"
+    subprocess.run(["node", "web/run-snap-test.mjs", "--bundle", str(out)], cwd=ROOT, check=True)
+    return out
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_placement_snap(name, snap_bundle):
+    subprocess.run(["node", str(snap_bundle), name], check=True)
