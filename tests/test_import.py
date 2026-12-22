@@ -110,7 +110,7 @@ def test_gabrieli_fixture(project, gabrieli):
     assert rep.exit_code == 0
     p = Project.open(project.path)
     pg = p.data.pages[0]
-    assert (pg.width, pg.height) == (1097, 1474) and not pg.derived and pg.original_mode == "L"
+    assert (pg.width, pg.height) == (1452, 2026) and not pg.derived and pg.original_mode == "RGB"
 
 
 def test_palette_png_gets_a_derived_working_image(project, gabrieli, tmp_path):

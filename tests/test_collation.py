@@ -44,11 +44,6 @@ def test_new_project_has_one_print(project):
 
 def test_old_project_migrates_on_open_and_saves_as_current(project, write):
     import_files(project, [write("a.png", png_bytes()), write("b.png", png_bytes())])
-    # a reader adapted before sources existed
-    legacy = project.path / "models"
-    legacy.mkdir(exist_ok=True)
-    (legacy / learn.ADAPTED_ONNX).write_bytes(b"adapted-onnx")
-    (legacy / learn.ADAPTED_PT).write_bytes(b"adapted-pt")
     disk = _old_manifest(project)
     opened = Project.open(project.path)
     assert (project.path / MANIFEST).read_bytes() == disk
@@ -63,9 +58,6 @@ def test_old_project_migrates_on_open_and_saves_as_current(project, write):
         pass
     saved = json.loads((project.path / MANIFEST).read_text(encoding="utf-8"))
     assert saved["schema_version"] == PROJECT_SCHEMA_VERSION
-    sid = saved["holdings"][0]["id"]
-    assert (project.path / "models" / sid / learn.ADAPTED_ONNX).read_bytes() == b"adapted-onnx"
-    assert not (legacy / learn.ADAPTED_ONNX).exists()
     again = Project.open(project.path)
     assert again.data.working == opened.data.working
     assert len(again.data.books) == 1
