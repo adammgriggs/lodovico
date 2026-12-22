@@ -60,8 +60,8 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
 export type Region = {
   id: string; page_id: string; x: number; y: number; w: number; h: number; rotate: number; label: string; kind: string;
   cls?: string; status?: "confirmed" | "suggested"; confidence?: number | null; origin?: string;
-  // corrections by the person (symbols): staff position, heeded, when, and the reader's class
-  pos?: number | null; heeded?: boolean | null; edited?: string; was?: string;
+  // corrections by the person (symbols): staff position, heeded, key signature, when, and the reader's class
+  pos?: number | null; heeded?: boolean | null; key_signature?: boolean | null; edited?: string; was?: string;
   intent?: "" | "reading" | "emendation";
   clef_change?: boolean;
   lyrics?: { id?: string; text?: string; word_end?: boolean; extends_word?: boolean; hyphen_after?: boolean; editorial?: boolean }[];
@@ -76,7 +76,8 @@ export type ReaderState = { recogniser: "detector" | "staff-ctc"; learn: boolean
 // What the reader reads now for one symbol region (with the person's corrections applied).
 export type SymbolReading = {
   staff: number | null; pos?: number; how?: string; y?: number; unsure?: boolean; pitch?: string; pname?: string; oct?: number;
-  accid?: string | null; accid_ges?: string | null; heeded?: boolean | null; user_heeded?: boolean | null; role?: string; note?: string | null;
+  accid?: string | null; accid_ges?: string | null; heeded?: boolean | null; user_heeded?: boolean | null;
+  user_key_signature?: boolean | null; role?: string; note?: string | null;
   clef?: { shape?: string; line?: number; pos?: number };
 };
 export type PageReading = { page: string; staves: number; symbols: Record<string, SymbolReading>; flags: { staff: number; code: string; message: string; region?: string | null }[] };

@@ -683,6 +683,7 @@ def voice_from_pages(project, page_ids: list[str] | None = None) -> dict:
             syms = [{"cls": r.cls, "box": [r.x, r.y, r.w, r.h], "id": r.id,
                      **({"user_pos": auth} if (auth := pitch_position(r.cls, r.pos)) is not None else {}),
                      **({"user_heeded": r.heeded} if r.heeded is not None else {}),
+                     **({"user_key_signature": r.key_signature} if r.key_signature is not None else {}),
                      **({"intent": r.intent} if r.intent in ("reading", "emendation") else {}),
                      **({"lyrics": r.lyrics} if r.lyrics else {}),
                      **({"figured_bass": r.figured_bass} if r.figured_bass else {})} for r in rs]

@@ -209,6 +209,8 @@ def build(data: ProjectData) -> bytes:
                     tokens.append(f"pos:{r.pos}")
                 if r.heeded is not None:
                     tokens.append("heeded:" + ("yes" if r.heeded else "no"))
+                if r.key_signature is not None:
+                    tokens.append("key-signature:" + ("yes" if r.key_signature else "no"))
                 if r.edited:
                     tokens.append(f"edited:{r.edited}")
                 if r.was:
@@ -439,6 +441,8 @@ def facsimile_from_mei(data: bytes) -> dict:
                         reg["pos"] = int(tok[4:])
                     elif tok in ("heeded:yes", "heeded:no"):
                         reg["heeded"] = tok == "heeded:yes"
+                    elif tok in ("key-signature:yes", "key-signature:no"):
+                        reg["key_signature"] = tok == "key-signature:yes"
                     elif tok.startswith("edited:"):
                         reg["edited"] = tok[7:]
                     elif tok.startswith("was:"):

@@ -168,6 +168,8 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .correction { border-top: 1px solid #eee; margin-top: 4px; padding-top: 4px; }
 .correction .reading { margin: 2px 0 4px; }
 .correction .prov { color: #666; display: block; margin-top: 4px; }
+.correction label.toggle { display: inline-flex; align-items: center; gap: 4px; margin: 2px 8px 2px 0; }
+.correction label.toggle input { display: inline-block; width: auto; margin: 0; }
 .suggest-bar select { margin-left: 4px; }
 
 /* Project file (.lodovico): Save as / Open */
