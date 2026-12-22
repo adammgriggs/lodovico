@@ -1,4 +1,8 @@
 // The smaller panes: pages, regions/inspector, jobs, project, shortcuts.
+//
+// The learning-progress drawer is not one of these panes. A button in the
+// Project pane opens it, so the numbers stay one click away without taking
+// space from transcription.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, type Layout, type Region, type Rights, type Source } from "./api";
 import { ACTIONS, assign, bindings, clearBinding, comboFromEvent, resetKeymap, setCapturing } from "./keymap";
@@ -11,6 +15,7 @@ import { getSettings } from "./settings";
 import { getState, setState, showError, toast, useStore } from "./store";
 import { Workspaces } from "./workspace";
 import { openLodovicoFile, LodovicoFileSection } from "./lodovicofile";
+import { ProgressButton } from "./progress";
 
 export { PagesPanel } from "./browser";
 
@@ -503,6 +508,13 @@ export function ProjectPanel() {
       )}
       {h && <ExportSection />}
       {h && <TrainingSection />}
+      {h && (
+        <section data-testid="progress-entry">
+          <h4>Learning progress</h4>
+          <p class="hint">Opens a drawer of recognition counts, accuracy over time, and the symbols the reader still confuses. It stays closed while you transcribe.</p>
+          <ProgressButton />
+        </section>
+      )}
       <WorkspaceSection />
       <AboutSection />
     </div>
