@@ -87,6 +87,33 @@ def test_correcting_a_suggestion_makes_it_the_persons_and_keeps_the_readers_clas
     assert a.status == "confirmed" and a.edited == "" and a.was == ""
 
 
+def test_key_signature_choice_round_trips_and_follows_the_class(proj):
+    """The owner's key-signature choice is saved in the project, comes back
+    on load, and is cleared when the symbol is no longer an accidental."""
+    a = ops.add_region(proj, "p-0001", _box(60, 2), kind="symbol", cls="accid.flat", key_signature=False)
+    assert a.key_signature is False
+    raw = (proj.path / MEI_FILE).read_bytes()
+    assert mei.schema_errors(raw) == []
+    assert b"key-signature:no" in raw
+    back = {x["id"]: x for x in mei.facsimile_from_mei(raw)["regions"]}
+    assert back[a.id]["key_signature"] is False
+    loaded = Project.open(proj.path)
+    kept = next(r for r in loaded.data.regions if r.id == a.id)
+    assert kept.key_signature is False
+    yes = ops.update_region(proj, a.id, key_signature=True)
+    assert yes.key_signature is True
+    again = next(r for r in Project.open(proj.path).data.regions if r.id == a.id)
+    assert again.key_signature is True
+    cleared = ops.update_region(proj, a.id, key_signature=None)
+    assert cleared.key_signature is None
+    ops.update_region(proj, a.id, key_signature=False)
+    assert ops.update_region(proj, a.id, cls="accid.sharp").key_signature is False
+    assert ops.update_region(proj, a.id, cls="dot").key_signature is None
+    n = ops.add_region(proj, "p-0001", _box(100, 2), kind="symbol", cls="note.minima")
+    with pytest.raises(E.BadRegion):
+        ops.update_region(proj, n.id, key_signature=True)
+
+
 def test_pos_and_heeded_follow_the_class(proj):
     n = ops.add_region(proj, "p-0001", _box(100, 2), kind="symbol", cls="note.minima", pos=2)
     r = ops.update_region(proj, n.id, cls="rest.minima")
@@ -163,6 +190,48 @@ def test_corrections_survive_finding_symbols_again(proj):
 
 
 # ------------------------------------------------------------------- the reading
+def test_reading_honours_the_owners_key_signature_choice(proj):
+    """G2, B-flat signature, then a flat on E before the first note. Marking
+    that E-flat not a key signature leaves later E notes natural, except the
+    E the flat belongs to. Marking a later accidental as a key signature
+    makes it apply along the staff."""
+    from lodovico.reading import page_reading
+    # G clef on the second line (position 2). Positions: E5 = 7, B4 = 4.
+    ops.add_region(proj, "p-0001", [20, int(_y(2) - 20), 16, 40], kind="symbol", cls="clef.G", pos=2)
+    ops.add_region(proj, "p-0001", _box(50, 4, w=10, h=22), kind="symbol", cls="accid.flat", pos=4)
+    eflat = ops.add_region(proj, "p-0001", _box(70, 7, w=10, h=22), kind="symbol", cls="accid.flat", pos=7)
+    e1 = ops.add_region(proj, "p-0001", _box(100, 7), kind="symbol", cls="note.semibrevis", pos=7)
+    b = ops.add_region(proj, "p-0001", _box(130, 4), kind="symbol", cls="note.semibrevis", pos=4)
+    e2 = ops.add_region(proj, "p-0001", _box(160, 7), kind="symbol", cls="note.semibrevis", pos=7)
+    rd = page_reading(proj, "p-0001")
+    assert rd["symbols"][e1.id]["pitch"] == "e5" and rd["symbols"][e1.id]["accid_ges"] == "f"
+    assert rd["symbols"][e2.id]["accid_ges"] == "f"
+    assert rd["symbols"][b.id]["accid_ges"] == "f"
+    ops.update_region(proj, eflat.id, key_signature=False)
+    rd2 = page_reading(proj, "p-0001")
+    assert rd2["symbols"][eflat.id]["role"] == "source"
+    assert rd2["symbols"][eflat.id]["user_key_signature"] is False
+    assert rd2["symbols"][e1.id]["accid_ges"] == "f"
+    assert rd2["symbols"][e2.id]["accid_ges"] is None
+    assert rd2["symbols"][b.id]["accid_ges"] == "f"
+    # A sharp on C after the first note is a source accidental. Marked as a
+    # key signature, later C notes are sharp even after the pitch has changed.
+    # On G2, C5 is position 5.
+    sharp = ops.add_region(proj, "p-0001", _box(190, 5, w=8, h=16), kind="symbol", cls="accid.sharp", pos=5)
+    c1 = ops.add_region(proj, "p-0001", _box(210, 5), kind="symbol", cls="note.semibrevis", pos=5)
+    d = ops.add_region(proj, "p-0001", _box(240, 6), kind="symbol", cls="note.semibrevis", pos=6)
+    c2 = ops.add_region(proj, "p-0001", _box(270, 5), kind="symbol", cls="note.semibrevis", pos=5)
+    rd3 = page_reading(proj, "p-0001")
+    assert rd3["symbols"][c1.id]["accid_ges"] == "s"
+    assert rd3["symbols"][c2.id]["accid_ges"] is None
+    ops.update_region(proj, sharp.id, key_signature=True)
+    rd4 = page_reading(proj, "p-0001")
+    assert rd4["symbols"][sharp.id]["role"] == "signature"
+    assert rd4["symbols"][c1.id]["accid_ges"] == "s"
+    assert rd4["symbols"][c2.id]["accid_ges"] == "s"
+    assert rd4["symbols"][d.id]["pname"] == "d"
+
+
 def test_reading_honours_the_persons_position_and_heeded(proj):
     from lodovico.reading import measured_position, page_reading
     clef = ops.add_region(proj, "p-0001", [20, TOP + SP, 14, 2 * SP], kind="symbol", cls="clef.C")

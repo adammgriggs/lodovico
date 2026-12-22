@@ -1031,7 +1031,7 @@ export function FacsimilePanel() {
         </label>
         <button class={showOverlay ? "on" : ""} data-testid="toggle-overlay" title="Show or hide every box and label (H). Note input does not use H."
           onClick={() => setState((s) => ({ showOverlay: !s.showOverlay }))}>{showOverlay ? "Hide boxes" : "Show boxes"}</button>
-        <button class={showScoreOverlay ? "on" : ""} data-testid="toggle-score-overlay" title="Show or hide the semi-transparent notation drawn on the page"
+        <button class={showScoreOverlay ? "on" : ""} data-testid="toggle-score-overlay" title="Show or hide the semi-transparent notation drawn on the page (O)"
           onClick={() => setState((s) => {
             const next = !s.showScoreOverlay;
             updateSettings((st) => { st.showScoreOverlay = next; });

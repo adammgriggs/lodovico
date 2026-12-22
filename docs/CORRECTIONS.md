@@ -18,6 +18,7 @@ again, can be undone, and is exported as training data.
 | Longer / shorter value | Alt+↑ / Alt+↓ | Notes and rests (maxima … semifusa). In note input, 3–9 and ` choose the value directly. |
 | Dot after a note | D | Adds a dot right of the head, or removes the one there. In note input the key is . |
 | Heeded / unheeded | F | Selected accidental (heeded is the default). In note input, F is the pitch F; − = ' are flat, sharp and natural. |
+| Key signature / not | (none) | Selected accidental: follow Lodovico's reading (default), key signature, or not key signature. |
 | Delete a false detection | Delete | Stays rejected when symbols are found again |
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z | Puts provenance back exactly |
 
@@ -62,6 +63,7 @@ A correction is an ordinary symbol region (`Region` in `model.py`) with these fi
 | `was` | The class the model gave, if the person changed it |
 | `pos` | The staff position the person set (0 = bottom line, 8 = top line, −12…20). For a note, accidental or custos this is the pitch. For a clef it is the clef's line. For a rest, dot, fermata or similar sign it is only where the sign is drawn, and it is not a pitch. |
 | `heeded` | Accidentals only: true or false as the person set it; absent = default |
+| `key_signature` | Accidentals only: true = key signature, false = not a key signature; absent = follow Lodovico's reading |
 | `intent` | `reading` (Lodovico misread the page; the whole-staff reader may learn it) or `emendation` (the source is wrong; never used for training). See `docs/STAFF_CTC.md`. |
 
 In project.mei these go into the zone's `@type`, for example
@@ -77,14 +79,15 @@ MEI is checked against the MEI 5.1 schema.
   it (IoU > 0.5) is dropped.
 * The reading (`lodovico.reading.page_reading`, `GET /api/p/{h}/pages/{pid}/reading`)
   puts the page's symbol regions on the staves found. The person's `pos` overrides the
-  measured position, and their `heeded` overrides the settings.
+  measured position, their `heeded` overrides the settings, and their
+  `key_signature` decides whether that accidental belongs to the signature.
 
 ## API
 
 * `POST /api/p/{h}/regions` with `kind: "symbol"`, `cls`, `origin` (`user` /
-  `user-click`), and optionally `pos` and `heeded`: add a symbol.
+  `user-click`), and optionally `pos`, `heeded` and `key_signature`: add a symbol.
 * `PATCH /api/p/{h}/regions/{id}`: change `cls`, `box`, `pos` (null = measured),
-  `heeded` (null = default), or `step` (±1…8 from the current position). Add
+  `heeded` (null = default), `key_signature` (null = follow the reading), or `step` (±1…8 from the current position). Add
   `restore: {status, edited, was}` to put a region back exactly (undo).
 * `DELETE /api/p/{h}/regions/{id}`: delete.
 * `GET /api/p/{h}/pages/{pid}/reading`: the reading now.

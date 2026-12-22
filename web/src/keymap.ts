@@ -39,7 +39,7 @@ export const ACTIONS: Action[] = [
   { id: "layout.detect", label: "Find staves and suggest regions on this page", keys: ["Shift+D"] },
   { id: "view.staves", label: "Show or hide found staff lines", keys: ["L"] },
   { id: "view.overlay", label: "Show or hide every box and label on the page", keys: ["H"] },
-  { id: "view.scoreOverlay", label: "Show or hide the semi-transparent score overlay", keys: [] },
+  { id: "view.scoreOverlay", label: "Show or hide the semi-transparent score overlay", keys: ["O"] },
   { id: "view.underlay", label: "Show or hide lyric underlay and syllable links", keys: [] },
   // correcting the symbol reading
   { id: "tool.add", label: "Add symbol tool (click a spot or drag a box, then the palette type)", keys: ["E"] },

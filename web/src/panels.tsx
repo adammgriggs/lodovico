@@ -89,7 +89,7 @@ function SymbolCorrection({ r }: { r: Region }) {
       <p class="reading" data-testid="symbol-reading">
         {rd == null ? "Reading…" : rd.staff == null ? "Not on a staff that was found." :
           isNote ? <>Reads <b>{rd.pname ? spell(rd.pname, rd.oct, rd.accid_ges, noteLanguage) : (rd.pitch || "?")}</b> · staff {rd.staff}, position {rd.pos}{rd.how === "user" ? " (set by you)" : ""}{rd.unsure ? " · unsure" : ""}</>
-          : isAcc ? <>Staff {rd.staff}, position {rd.pos}{rd.how === "user" ? " (set by you)" : ""} · {rd.role === "signature" ? "key signature" : rd.role === "unlikely" ? "not a key signature" : rd.heeded === false ? "unheeded" : "heeded"}{r.heeded != null ? " (set by you)" : ""}</>
+          : isAcc ? <>Staff {rd.staff}, position {rd.pos}{rd.how === "user" ? " (set by you)" : ""} · {accidentalReading(rd, r)}</>
           : <>Staff {rd.staff}{rd.pitch ? ` · ${rd.pitch}` : ""}</>}
       </p>
       <div class="row">
@@ -106,6 +106,26 @@ function SymbolCorrection({ r }: { r: Region }) {
         {isAcc && <label class="toggle" title="Heeded: it changes the sounding pitch (F)">
           <input type="checkbox" checked={(r.heeded ?? rd?.heeded ?? true) !== false} onChange={() => toggleHeeded(r)} data-testid="heeded" />Heeded</label>}
       </div>
+      {isAcc && (
+        <div class="row" data-testid="key-signature-choice">
+          <span>Key signature</span>
+          <label class="toggle" title="Use Lodovico's automatic reading of this accidental.">
+            <input type="radio" name={`keysig-${r.id}`} checked={r.key_signature == null}
+              onChange={() => correctSymbol(r, { key_signature: null }, "follow Lodovico's reading")}
+              data-testid="keysig-auto" />
+            Follow Lodovico's reading</label>
+          <label class="toggle" title="Treat this accidental as part of the key signature, even if the automatic reading would not.">
+            <input type="radio" name={`keysig-${r.id}`} checked={r.key_signature === true}
+              onChange={() => correctSymbol(r, { key_signature: true }, "mark key signature")}
+              data-testid="keysig-yes" />
+            Key signature</label>
+          <label class="toggle" title="This accidental is not part of the key signature. It applies to the note that follows it.">
+            <input type="radio" name={`keysig-${r.id}`} checked={r.key_signature === false}
+              onChange={() => correctSymbol(r, { key_signature: false }, "mark not key signature")}
+              data-testid="keysig-no" />
+            Not key signature</label>
+        </div>
+      )}
       <div class="row" data-testid="intent-choice">
         <label class="toggle" title="Lodovico read the page wrongly. This correction can teach the staff reader.">
           <input type="radio" name={`intent-${r.id}`} checked={(r.intent || "reading") === "reading" && !!r.edited}
@@ -126,6 +146,18 @@ function SymbolCorrection({ r }: { r: Region }) {
       <ReadingFlags regionId={r.id} />
     </div>
   );
+}
+
+/** What the Regions pane says about a selected accidental: signature, source, and whether the owner set it. */
+function accidentalReading(rd: { role?: string; heeded?: boolean | null }, r: Region): string {
+  const ownerSet = r.key_signature != null || r.heeded != null;
+  let what: string;
+  if (rd.role === "signature") what = "key signature";
+  else if (rd.role === "unlikely" || r.key_signature === false) what = "not a key signature";
+  else what = rd.heeded === false ? "unheeded" : "heeded";
+  // When the owner said it is not a signature, also say whether it is heeded on its note.
+  const heededBit = r.key_signature === false ? ` · ${rd.heeded === false ? "unheeded" : "heeded"}` : "";
+  return `${what}${ownerSet ? " (set by you)" : ""}${heededBit}`;
 }
 
 /** Flags for the selected symbol, so a misread key-signature flat is visible. */
@@ -268,7 +300,7 @@ export function RegionsPanel() {
           </select>
         </label>
       </div>
-      {sel ? <RegionEditor r={sel} /> : <p class="hint">Choose the Draw tool (R) and drag on the page to mark a region. A accepts the symbol in the list and moves to the next; X rejects it and moves on. S goes to the next symbol. H hides the boxes. To add a symbol the reader missed, choose Add symbol (E), pick its type in the palette and click it on the page.</p>}
+      {sel ? <RegionEditor r={sel} /> : <p class="hint">Choose the Draw tool (R) and drag on the page to mark a region. A accepts the symbol in the list and moves to the next; X rejects it and moves on. S goes to the next symbol. H hides the boxes. O shows or hides the score overlay. To add a symbol the reader missed, choose Add symbol (E), pick its type in the palette and click it on the page.</p>}
       <UnderlayEditor />
       <ul class="region-scroll" data-testid="region-list" ref={listRef}>
         {[...readingOrder(regions, layout).filter((r) => r.id === regionId || showSymbol(r, reviewShow, reviewClass)),
