@@ -260,6 +260,8 @@ def _provenance(r) -> dict:
         out["pos"] = r.pos
     if r.heeded is not None:
         out["heeded"] = r.heeded
+    if r.key_signature is not None:
+        out["key_signature"] = r.key_signature
     if r.origin == "user-click":
         out["approx_box"] = True
     intent = getattr(r, "intent", "") or ""

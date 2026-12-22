@@ -26,6 +26,11 @@
   per accidental (`unheeded`: a set of accidental ids) or for all (`heed_accidentals`), and
   the person's own choice on one accidental (`user_heeded` on the symbol, F in the screens)
   wins over both.
+* The owner can also say whether one accidental is part of the key signature
+  (`user_key_signature` on the symbol). True: it enters the signature for its letter, even
+  when the automatic rules would not. False: it is never part of the signature, and it acts
+  as a source accidental on the note that follows, even when it stands before the first
+  note. With no choice, the automatic reading is unchanged.
 * A staff position the person set on a note, accidental or custos (`user_pos`) wins
   over the measured one; the item says so (`how` = "user"). On a clef, `user_pos` is
   the clef's line (0 = the bottom line) and it wins over the ink. A rest, dot or
@@ -196,7 +201,31 @@ def read_staff_pitches(symbols: list[dict], line_ys_at, space: float, gray=None,
                 it["user_heeded"] = s["user_heeded"]
             if s.get("intent") == "emendation":
                 it["editorial"] = True
-            if (sig_open and cur_clef is not None and c != "accid.natural"
+            # The owner's choice for this one accidental. True means "this is a
+            # key signature". False means "this is not". Anything else means
+            # follow the automatic reading below.
+            owner_sig = s.get("user_key_signature")
+            if isinstance(owner_sig, bool):
+                it["user_key_signature"] = owner_sig
+            if owner_sig is True and cur_clef is not None and c != "accid.natural":
+                # Put this accidental into the signature for its letter, even if
+                # the automatic rules would have refused it (wrong order, a sharp
+                # sitting on the next note, or a sign after the first note).
+                d = _step(cur_clef, pos)
+                sig[d] = ACC[c]
+                if c == "accid.flat":
+                    letter = name(d)[0]
+                    if letter not in sig_flats:
+                        sig_flats.append(letter)
+                it["role"] = "signature"
+                it["pitch"] = "".join(map(str, name(d)))
+            elif owner_sig is False:
+                # Never treat it as a signature. It belongs to the note that
+                # follows, even when it stands before the first note of the staff.
+                it["role"] = "source"
+                it["_at"] = (i_k, x + w)
+                pending.append(it)
+            elif (sig_open and cur_clef is not None and c != "accid.natural"
                     and not (c == "accid.sharp" and _sharp_on_next_note(i_k, pos, x + w))
                     and _flat_in_order(c, _step(cur_clef, pos), sig_flats, flags, k)):
                 d = _step(cur_clef, pos)

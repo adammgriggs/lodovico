@@ -2,7 +2,8 @@
 person's corrections) put on the staves found, with the pitch of every note.
 
 This is the bridge between the correction screens and the reader: a staff position the
-person set (``Region.pos``) or an accidental they marked heeded/unheeded (``Region.heeded``)
+person set (``Region.pos``), an accidental they marked heeded/unheeded (``Region.heeded``),
+or an accidental they marked as a key signature or not (``Region.key_signature``)
 wins over what the reader measured, and a symbol they deleted is simply not there. Nothing
 here changes the project.
 """
@@ -88,7 +89,8 @@ def page_reading(project, page_id: str) -> dict:
     Each symbol: staff (1-based, None = on no staff found), pos (staff position, 0 = bottom
     line), how ("user" when the person set it), y (image y of the head); for notes
     pname/oct/pitch, accid, accid_ges, heeded; for accidentals role ("signature"/"source"),
-    user_heeded (the person's setting, None = default) and heeded (in effect now).
+    user_heeded (the person's setting, None = default), user_key_signature (the person's
+    key-signature choice, None = follow the reading) and heeded (in effect now).
     A staff-start flat that is not a signature has role "unlikely"."""
     from .detect import read_layout
     from .pitch import read_staff_pitches
@@ -116,6 +118,7 @@ def page_reading(project, page_id: str) -> dict:
         syms = [{"cls": r.cls, "box": [r.x, r.y, r.w, r.h], "id": r.id,
                  **({"user_pos": auth} if (auth := pitch_position(r.cls, r.pos)) is not None else {}),
                  **({"user_heeded": r.heeded} if r.heeded is not None else {}),
+                 **({"user_key_signature": r.key_signature} if r.key_signature is not None else {}),
                  **({"intent": r.intent} if r.intent in ("reading", "emendation") else {})} for r in rs]
         try:
             p = read_staff_pitches(syms, L["at"], L["space"], gray, clef=clef, signature=sig,
@@ -137,7 +140,8 @@ def page_reading(project, page_id: str) -> dict:
             if it.get("custos"):
                 o["pitch"] = it["custos"]
             if syms[it["symbol"]]["cls"].startswith("accid."):
-                o.update(role=it.get("role"), user_heeded=it.get("user_heeded"))
+                o.update(role=it.get("role"), user_heeded=it.get("user_heeded"),
+                         user_key_signature=it.get("user_key_signature"))
                 if it.get("pitch"):
                     o["pitch"] = it["pitch"]
             if it.get("clef"):

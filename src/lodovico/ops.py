@@ -122,7 +122,7 @@ def add_region(project: Project, page_id: str, box: tuple[int, int, int, int], r
                label: str = "", kind: str = "music", clip: bool = False, region_id: str | None = None,
                *, cls: str = "", status: str = "confirmed", confidence=None, origin: str = "",
                pos=None, heeded=None, edited: str | None = None, was: str = "", intent: str = "",
-               clef_change: bool = False) -> Region:
+               clef_change: bool = False, key_signature=None) -> Region:
     """Add a region. A symbol the person adds (confirmed) is stamped with the time ``edited``
     unless one is given (putting a deleted symbol back exactly, for undo)."""
     x, y, w, h = (_int(n, v) for n, v in zip(("x position", "y position", "width", "height"), box))
@@ -135,6 +135,7 @@ def add_region(project: Project, page_id: str, box: tuple[int, int, int, int], r
     lab = clean_text(label, project.limits.max_label_chars)
     p_ = _check_pos(k, c, pos)
     hd = _check_heeded(k, c, heeded)
+    ks = _check_key_signature(k, c, key_signature)
     wa = _check_was(k, was)
     it = _check_intent(k, intent)
     if edited is None:
@@ -154,7 +155,8 @@ def add_region(project: Project, page_id: str, box: tuple[int, int, int, int], r
             d.counters.region = max(d.counters.region, int(region_id.split("-")[1]))
         reg = Region(id=region_id or d.next_id("region"), page_id=pg.id, x=x, y=y, w=w, h=h, rotate=rot, label=lab,
                      kind=k, cls=c, status=st, confidence=conf, origin=org, pos=p_, heeded=hd, edited=ed, was=wa,
-                     intent=it, clef_change=bool(clef_change) and c.startswith("clef."))
+                     intent=it, clef_change=bool(clef_change) and c.startswith("clef."),
+                     key_signature=ks)
         if st == "suggested" or (region_id is not None and found_by_reader(org)):
             # putting a suggestion or a found symbol back (undo of a rejection or a deletion):
             # it is no longer rejected
@@ -169,7 +171,8 @@ UNSET = object()
 
 def update_region(project: Project, region_id: str, *, box=None, rotate=None, label=None, kind=None,
                   clip: bool = False, cls=None, status=None, pos=UNSET, heeded=UNSET, step=None,
-                  measure=None, restore: dict | None = None, intent=UNSET, clef_change=UNSET) -> Region:
+                  measure=None, restore: dict | None = None, intent=UNSET, clef_change=UNSET,
+                  key_signature=UNSET) -> Region:
     """Change a region. For a symbol, a change by the person is a correction: it is stamped
     with the time (``edited``), a suggestion becomes the person's own (confirmed, so finding
     symbols again never replaces it), and the reader's first class is kept in ``was``.
@@ -232,17 +235,24 @@ def update_region(project: Project, region_id: str, *, box=None, rotate=None, la
         if explicit_intent and new.kind != "symbol":
             _check_intent(new.kind, intent)
         if new.kind != "symbol":
-            upd.update(pos=None, heeded=None, was="", edited="", intent="", clef_change=False)
+            upd.update(pos=None, heeded=None, key_signature=None, was="", edited="", intent="",
+                       clef_change=False)
         else:
             new_pos = r.pos if pos is UNSET else pos
             new_heeded = r.heeded if heeded is UNSET else heeded
+            new_key_signature = r.key_signature if key_signature is UNSET else key_signature
             # a class change drops a position the new class cannot store (a ligature has none)
             if not stores_place(new_cls) and pos is UNSET:
                 new_pos = None
             if not new_cls.startswith("accid.") and heeded is UNSET:
                 new_heeded = None
+            # Changing away from an accidental drops the owner's key-signature choice,
+            # the same way heeded is dropped.
+            if not new_cls.startswith("accid.") and key_signature is UNSET:
+                new_key_signature = None
             upd["pos"] = _check_pos(new.kind, new_cls, new_pos)
             upd["heeded"] = _check_heeded(new.kind, new_cls, new_heeded)
+            upd["key_signature"] = _check_key_signature(new.kind, new_cls, new_key_signature)
             if clef_change is UNSET:
                 upd["clef_change"] = bool(r.clef_change) and new_cls.startswith("clef.")
             else:
@@ -281,7 +291,8 @@ def update_region(project: Project, region_id: str, *, box=None, rotate=None, la
 
 def _corrected(old: Region, new: Region) -> bool:
     """Did the person change what the symbol *is* (not only accept it or rename it)?"""
-    return any(getattr(old, k) != getattr(new, k) for k in ("cls", "pos", "heeded", "x", "y", "w", "h", "kind"))
+    return any(getattr(old, k) != getattr(new, k)
+               for k in ("cls", "pos", "heeded", "key_signature", "x", "y", "w", "h", "kind"))
 
 
 def _check_pos(kind: str, cls: str, pos):
@@ -314,6 +325,17 @@ def _check_heeded(kind: str, cls: str, heeded):
     if kind != "symbol" or not cls.startswith("accid."):
         raise E.BadRegion("Only accidentals can be heeded or unheeded.")
     return heeded
+
+
+def _check_key_signature(kind: str, cls: str, key_signature):
+    """The owner's choice: True = key signature, False = not, None = follow the reading."""
+    if key_signature is None:
+        return None
+    if not isinstance(key_signature, bool):
+        raise E.BadRegion("Say whether this accidental is a key signature: true, false, or leave it unset.")
+    if kind != "symbol" or not cls.startswith("accid."):
+        raise E.BadRegion("Only accidentals can be marked as a key signature or not.")
+    return key_signature
 
 
 def _check_was(kind: str, was) -> str:

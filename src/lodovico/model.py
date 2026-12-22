@@ -225,6 +225,10 @@ class Region(_Strict):
     # Corrections by the person (kind "symbol" only; see docs/CORRECTIONS.md):
     pos: int | None = Field(default=None, ge=POS_MIN, le=POS_MAX)  # staff position set by hand (0 = bottom line)
     heeded: bool | None = None                       # accidental heeded / unheeded, set by hand (None = default)
+    # The owner's say on whether this accidental belongs to the key signature.
+    # None = follow Lodovico's reading. True = it is part of the signature.
+    # False = it is not; it is a source accidental on the note that follows.
+    key_signature: bool | None = None
     edited: str = Field(default="", max_length=40)   # when the person last corrected this symbol (UTC, ...Z)
     was: str = Field(default="", max_length=40)      # the class the reader gave, before the person changed it
     # "reading": Lodovico misread the page (may train the staff reader).
@@ -272,9 +276,12 @@ class Region(_Strict):
                 raise ValueError("this symbol cannot record a staff position")
             if self.heeded is not None and not self.cls.startswith("accid."):
                 raise ValueError("only accidentals are heeded or unheeded")
+            if self.key_signature is not None and not self.cls.startswith("accid."):
+                raise ValueError("only accidentals can be marked as a key signature or not")
             if self.intent not in ("", "reading", "emendation"):
                 raise ValueError("intent must be reading or emendation")
-        elif (self.cls or self.was or self.pos is not None or self.heeded is not None or self.intent
+        elif (self.cls or self.was or self.pos is not None or self.heeded is not None
+              or self.key_signature is not None or self.intent
               or self.clef_change or self.lyrics or self.figured_bass):
             raise ValueError("only symbol regions have a symbol class, position or accidental setting")
         if self.clef_change and not (self.kind == "symbol" and str(self.cls).startswith("clef.")):

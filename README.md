@@ -411,8 +411,8 @@ carry it. If you restart Lodovico, use the new link.
   The Regions pane edits label, kind, direction and exact position.
 * **Find staves**: the toolbar button (Shift+D) or the Regions pane finds the
   staves of the page (or **All pages**). Found staff lines are drawn in red
-  (**Lines** or L shows or hides them), and suggested regions appear dashed with
-  their confidence. Select one and press **A** to accept or **X** to reject (the
+  (**Lines** or L shows or hides them; **O** shows or hides the score overlay),
+  and suggested regions appear dashed with their confidence. Select one and press **A** to accept or **X** to reject (the
   next suggestion is then selected; **S** jumps to the next one), or accept
   everything above a confidence in one step. Accepting and rejecting can be undone.
   Rejected suggestions stay rejected when you find staves again; the Regions pane
@@ -430,7 +430,8 @@ carry it. If you restart Lodovico, use the new link.
   * With a symbol selected, a palette button changes its type. ↑ / ↓ move a note,
     accidental or custos a step, **M** goes back to the measured position,
     Alt+↑ / Alt+↓ give the next longer or shorter value, **D** adds or removes a dot
-    after a note, **F** marks an accidental heeded or unheeded, and Delete removes a
+    after a note, **F** marks an accidental heeded or unheeded, the Regions pane
+    can say whether an accidental is part of the key signature, and Delete removes a
     false detection.
   * The Regions pane shows what Lodovico reads for the symbol now (for example
     "Reads d3 · staff 9, position 0") and where it came from.

@@ -172,6 +172,10 @@ start. An old bookmark will not get you in.
    * **H** hides every box and label on the page, so you can see the
      scan. Press H again to put them back. The button **Hide boxes**
      does the same thing. H is not used for entering notes.
+   * **O** shows or hides the semi-transparent score overlay, the same
+     as the **Show score** / **Hide score** button and the right-click
+     menu. The setting is remembered. O does nothing while you are
+     typing in a text field.
    * **A** and **X** walk the symbols in reading order: staff by staff,
      and left to right along each staff. Click a symbol in the list to
      start there, or press A with nothing chosen and Lodovico starts at
@@ -210,6 +214,14 @@ start. An old bookmark will not get you in.
      “the source is wrong”, the accidental can continue through the rest.
      An accidental you add and mark the same way supplies one the print
      does not have.
+   * When an accidental is selected, the Regions pane lets you say whether
+     it is part of the key signature. The default is to follow Lodovico’s
+     reading. **Key signature** puts it in the signature for that letter,
+     even if the automatic reading would not. **Not key signature** keeps
+     it off the signature: it then applies to the note that follows, even
+     when it stands before the first note of the staff. The pane says when
+     you set this. The choice is saved with the project and can be undone.
+     Changing the symbol to something other than an accidental clears it.
    The Regions pane says what Lodovico reads now, and whether you
    changed it. Your correction is kept if symbols are found again.
    The fuller account is in [CORRECTIONS.md](CORRECTIONS.md).
@@ -250,6 +262,7 @@ one, and you can change them there.
 | X | Reject the symbol (this is remembered) and go to the next one |
 | S | Go to the next symbol without accepting or rejecting |
 | H | Hide or show every box and label |
+| O | Hide or show the score overlay |
 | L | Hide or show the staff lines |
 | N | Note input on or off |
 | Escape | Leave note input, or clear the selection |
