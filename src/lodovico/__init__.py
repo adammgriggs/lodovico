@@ -11,6 +11,8 @@ __version__ = "0.1.0.dev0"
 #: pieces and a working set. Older projects open as one print containing one
 #: book, with every page in the working set. The adapted reader, if there is
 #: one, stays with that source. The file is rewritten on the next save.
-PROJECT_SCHEMA_VERSION = 8
+#: 9 stores which recognition profile the project, and each source, uses.
+#: Older projects open on the read-only base profile.
+PROJECT_SCHEMA_VERSION = 9
 #: Oldest project format this version can open (and upgrade on the next save).
 PROJECT_SCHEMA_MIN = 1

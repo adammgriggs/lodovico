@@ -1,14 +1,18 @@
-"""An adapted copy of the staff reader, kept per source in the project folder.
+"""Continuous learning for the whole-staff reader, stored on the active profile.
 
-The packaged model is never modified. Adaptation is off unless the project asks
-for it. When it is on, a correction of a misreading (not an editorial change to
-a wrong source) starts a short fine-tune on that staff plus a few earlier
-examples and a handful of the original synthetic staves, so the copy does not
-forget everything else. Staves the person has checked or corrected are not
-read again afterwards.
+The packaged model and the read-only ``base`` profile are never modified.
+Adaptation is off unless the project asks for it. When it is on, a correction
+of a misreading (not an editorial change to a wrong source) starts a short
+fine-tune on that staff plus a few earlier examples and a handful of the
+original synthetic staves, so the copy does not forget everything else.
+Staves the person has checked or corrected are not read again afterwards.
+
+If the project is still pointed at ``base``, adaptation refuses unless the
+caller asked to branch a new profile first. Weights are read from and written
+to the selected mutable profile folder.
 
 A damaged adapted file is ignored and the original model is used, with a plain
-message. Reset deletes the copy.
+message. Reset puts a mutable profile back to the base weights.
 """
 from __future__ import annotations
 
@@ -50,11 +54,19 @@ def _source_id(project, source_id: str | None) -> str:
 
 
 def models_dir(project, source_id: str | None = None) -> Path:
-    """Folder for one source's adapted reader. The id is a fixed shape, so it cannot escape the folder."""
-    sid = _source_id(project, source_id)
-    if "/" in sid or "\\" in sid or sid.startswith("."):
-        raise E.UsageError("That source id is not valid.")
-    d = project.path / "models" / sid
+    """Folder that holds the active profile's weights.
+
+    Older projects kept an adapted copy under ``models/<source id>/``. New
+    adaptations write to the named profile instead, so two projects can share
+    one Italian-print reader without sharing a manuscript reader.
+    """
+    from .profiles import profile_dir, resolve_profile_id
+    if project.data.holdings:
+        sid = _source_id(project, source_id)
+        if "/" in sid or "\\" in sid or sid.startswith("."):
+            raise E.UsageError("That source id is not valid.")
+    pid = resolve_profile_id(project, source_id)
+    d = profile_dir(pid)
     try:
         d.mkdir(parents=True, exist_ok=True)
     except OSError as e:
@@ -62,22 +74,42 @@ def models_dir(project, source_id: str | None = None) -> Path:
     return d
 
 
-def _reader_file(project, source_id: str) -> Path:
-    """The adapted reader file that belongs to this source."""
+def _legacy_reader_file(project, source_id: str) -> Path:
+    """Week 2 stored an adapted copy inside the project. Still read if present."""
     return project.path / "models" / source_id / ADAPTED_ONNX
+
+
+def _reader_file(project, source_id: str) -> Path:
+    """The adapted reader file for this source's profile, or the older project copy."""
+    from .profiles import resolve_profile_id, staff_weights
+    pid = resolve_profile_id(project, source_id)
+    found = staff_weights(pid)
+    if found is not None:
+        return found
+    return models_dir(project, source_id) / ADAPTED_ONNX
 
 
 def _check_adapted(path: Path) -> tuple[bool, str]:
     if not path.is_file():
         return False, ""
     card_path = path.with_suffix(".json")
-    damaged = ("The adapted staff reader for this source is damaged, so Lodovico is using "
+    damaged = ("The adapted staff reader for this profile is damaged, so Lodovico is using "
                "the original. You can reset it.")
     try:
         card = json.loads(card_path.read_text(encoding="utf-8"))
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        if not isinstance(card, dict) or card.get("sha256") != digest or card.get("base") != "staff-ctc-1":
+        if not isinstance(card, dict) or card.get("sha256") != digest:
             return False, damaged
+        base = card.get("base")
+        # Adapted copies name staff-ctc-1. Blank profiles name "blank".
+        if base not in ("staff-ctc-1", "blank", None) and card.get("name") not in (
+                "staff-ctc-adapted", "staff-ctc-blank", "staff-ctc-1"):
+            return False, damaged
+        if base == "staff-ctc-1" or card.get("name") == "staff-ctc-adapted" or base == "blank":
+            return True, ""
+        # A copied shipped file is not an "adapted" copy.
+        if card.get("name") == "staff-ctc-1" or card.get("version") == "staff-ctc-1":
+            return False, ""
         return True, ""
     except (OSError, ValueError, TypeError):
         return False, damaged
@@ -89,41 +121,96 @@ def reader_status(project, source_id: str | None = None) -> dict:
     ``adapted`` is about one source (the first, unless another is named). Each
     source is also listed, so a print and a manuscript can be told apart.
     """
+    from .profiles import get_profile, resolve_profile_id
     d = project.data
     sid = _source_id(project, source_id) if d.holdings else ""
     ok, fallback = (False, "")
     if sid:
-        ok, fallback = _check_adapted(_reader_file(project, sid))
+        path = _reader_file(project, sid)
+        ok, fallback = _check_adapted(path)
+        if not ok:
+            legacy = _legacy_reader_file(project, sid)
+            if legacy.is_file():
+                ok, fallback = _check_adapted(legacy)
     per = []
     for h in d.holdings:
-        good, note = _check_adapted(_reader_file(project, h.id))
-        per.append({"id": h.id, "name": h.name, "kind": h.kind, "adapted": good, "fallback": note})
+        path = _reader_file(project, h.id)
+        good, note = _check_adapted(path)
+        pid = resolve_profile_id(project, h.id)
+        try:
+            pname = get_profile(pid)["name"]
+        except E.LodovicoError:
+            pname = pid
+        per.append({"id": h.id, "name": h.name, "kind": h.kind, "adapted": good, "fallback": note,
+                    "profile_id": pid, "profile_name": pname})
+    pid = resolve_profile_id(project, sid or None)
+    try:
+        profile = get_profile(pid)
+    except E.LodovicoError:
+        profile = {"id": pid, "name": pid, "read_only": pid == "base"}
     return {"recogniser": d.recogniser, "learn": bool(d.learn_recogniser), "adapted": ok,
-            "fallback": fallback, "source": sid, "sources": per}
+            "fallback": fallback, "source": sid, "sources": per,
+            "profile_id": profile.get("id"), "profile_name": profile.get("name"),
+            "profile_read_only": bool(profile.get("read_only"))}
 
 
 def resolved_model(project, source_id: str | None = None) -> tuple[Path | None, str]:
-    """The adapted file for this source, or None for the packaged model. A bad copy is not returned."""
+    """The adapted file for this source's profile, or None for the packaged model.
+
+    A bad copy is not returned. The read-only base profile always uses the
+    packaged files.
+    """
+    from .profiles import resolve_profile_id
     if not project.data.holdings:
         return None, ""
     sid = _source_id(project, source_id)
+    pid = resolve_profile_id(project, sid)
+    if pid == "base":
+        return None, ""
     path = _reader_file(project, sid)
     ok, fallback = _check_adapted(path)
     if ok:
         return path, ""
-    return None, fallback
+    # A freshly branched profile still holds a copy of the parent weights.
+    if path.is_file() and not fallback:
+        card = path.with_suffix(".json")
+        if card.is_file():
+            return path, ""
+    legacy = _legacy_reader_file(project, sid)
+    ok_legacy, legacy_note = _check_adapted(legacy)
+    if ok_legacy:
+        return legacy, ""
+    return None, fallback or legacy_note
 
 
 def reset_adapted(project, source_id: str | None = None) -> dict:
-    """Delete one source's copy, or every source's copy. The packaged model is not touched."""
+    """Put the active mutable profile back to the base weights. Base itself is not touched."""
+    from .profiles import get_profile, reset_profile, resolve_profile_id
+    sid = _source_id(project, source_id) if project.data.holdings else None
+    pid = resolve_profile_id(project, sid)
+    rec = get_profile(pid)
+    if rec.get("read_only") or pid == "base":
+        # Also clear any leftover Week 2 copy in the project folder.
+        removed = _clear_legacy(project, sid)
+        if removed:
+            return {"reset": True, "removed": removed, "source": sid or "",
+                    "message": "The old project copy was removed. The base profile is unchanged."}
+        return {"reset": True, "removed": [], "source": sid or "",
+                "message": "This project is using the read-only base profile. There is nothing to reset."}
+    reset_profile(pid)
+    removed = [ADAPTED_ONNX, ADAPTED_PT, ADAPTED_JSON]
+    _clear_legacy(project, sid)
+    return {"reset": True, "removed": removed, "source": sid or "", "profile_id": pid,
+            "message": "The profile was reset to the base readers. The shipped files are unchanged."}
+
+
+def _clear_legacy(project, source_id: str | None) -> list[str]:
     removed = []
-    if source_id:
-        ids = [_source_id(project, source_id)]
-        bases = [project.path / "models" / ids[0]]
-    else:
-        ids = [h.id for h in project.data.holdings]
-        bases = [project.path / "models" / i for i in ids]
-    for base in bases:
+    ids = [source_id] if source_id else [h.id for h in project.data.holdings]
+    for sid in ids:
+        if not sid:
+            continue
+        base = project.path / "models" / sid
         for name in (ADAPTED_ONNX, ADAPTED_PT, ADAPTED_JSON):
             f = base / name
             try:
@@ -132,11 +219,7 @@ def reset_adapted(project, source_id: str | None = None) -> dict:
                     removed.append(name)
             except OSError as e:
                 raise E.storage_error_from_oserror(e, "reset the adapted reader") from None
-    if removed:
-        message = "The adapted staff reader was removed. The original reader is being used again."
-    else:
-        message = "This was already using the original staff reader."
-    return {"reset": True, "removed": removed, "message": message, "source": source_id or (ids[0] if ids else "")}
+    return removed
 
 
 def set_reader(project, *, recogniser: str | None = None, learn: bool | None = None) -> dict:
@@ -171,6 +254,13 @@ def set_staff_checked(project, page_id: str, staff_1based: int, checked: bool) -
         d.staff_checks = [c for c in d.staff_checks if not (c.page_id == page_id and c.staff == index)]
         if checked:
             d.staff_checks.append(StaffCheck(page_id=page_id, staff=index, checked=edit_time()))
+    if checked:
+        try:
+            from .metrics import record_snapshot
+            from ..collation import holding_of_page
+            record_snapshot(project, reason="page-check", source_id=holding_of_page(project.data, page_id))
+        except E.LodovicoError:
+            pass
     return {"page": page_id, "staff": staff_1based, "checked": checked}
 
 
@@ -376,12 +466,21 @@ def collect_examples(project, *, source_id: str | None = None, limit: int = MAX_
 
 def _write_adapted(project, source_id: str, onnx_bytes: bytes, pt_bytes: bytes, steps: int, examples: int) -> None:
     from ..fsio import atomic_write_bytes
+    from .profiles import get_profile, resolve_profile_id
+    pid = resolve_profile_id(project, source_id)
+    rec = get_profile(pid)
+    if rec.get("read_only") or pid == "base":
+        raise E.UsageError("The base profile cannot be overwritten.",
+                           "Branch a new profile from base, then adapt that copy.")
     d = models_dir(project, source_id)
     digest = hashlib.sha256(onnx_bytes).hexdigest()
-    card = {"name": "staff-ctc-adapted", "version": "staff-ctc-adapted", "base": "staff-ctc-1",
-            "sha256": digest, "steps": int(steps), "examples": int(examples),
-            "note": "A copy for this project only. The packaged staff-ctc-1 model is unchanged. "
-                    "Trained from reading corrections and staves marked checked, never from editorial emendations."}
+    blank = rec.get("source_kind") == "blank"
+    card = {"name": "staff-ctc-adapted", "version": "staff-ctc-adapted",
+            "base": "blank" if blank else "staff-ctc-1",
+            "profile_id": pid, "sha256": digest, "steps": int(steps), "examples": int(examples),
+            "note": "A copy for this profile only. The packaged staff-ctc-1 model and the base profile "
+                    "are unchanged. Trained from reading corrections and staves marked checked, never "
+                    "from editorial emendations."}
     atomic_write_bytes(d / ADAPTED_PT, pt_bytes, "save the adapted reader")
     atomic_write_bytes(d / ADAPTED_ONNX, onnx_bytes, "save the adapted reader")
     atomic_write_bytes(d / ADAPTED_JSON, json.dumps(card, indent=1).encode(), "save the adapted reader")
@@ -486,14 +585,37 @@ def tune_worker(*, emit, examples: list, init_pt: bytes, steps: int, seed: int,
 
 
 def _initial_weights(project, source_id: str) -> bytes:
-    """This source's weights, or the packaged ones. Another source's reader is never used."""
+    """This profile's weights, or the packaged ones. Another profile is never used.
+
+    A blank profile starts from its own untrained weights when they exist, so
+    printed-music training does not leak in.
+    """
+    from .profiles import get_profile, resolve_profile_id, staff_train_weights
+    pid = resolve_profile_id(project, source_id)
+    rec = get_profile(pid)
+    profile_pt = staff_train_weights(pid)
+    if profile_pt is not None:
+        try:
+            return profile_pt.read_bytes()
+        except OSError:
+            pass
     adapted = project.path / "models" / source_id / ADAPTED_PT
-    base = MODEL_DIR / "staff-ctc-1.pt"
     if adapted.is_file():
         try:
             return adapted.read_bytes()
         except OSError:
             pass
+    if rec.get("source_kind") == "blank":
+        try:
+            from .crnn_torch import build, save_bytes
+            return save_bytes(build())
+        except E.UsageError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise E.UsageError("The blank profile has no starting weights yet.",
+                               'Install the training libraries with: pip install -e ".[train]"',
+                               detail=repr(e)[:200]) from None
+    base = MODEL_DIR / "staff-ctc-1.pt"
     if not base.is_file():
         raise E.UsageError("The staff reader's training weights are not installed.",
                            "Reinstall Lodovico. The symbol-box reader is unaffected.")
@@ -504,9 +626,27 @@ def _initial_weights(project, source_id: str) -> bytes:
                            detail=repr(e)[:200]) from None
 
 
-def _replay() -> tuple[bytes, list]:
+def _replay(project=None, source_id: str | None = None) -> tuple[bytes, list]:
+    """Reminder strips so a short adaptation does not forget the alphabet.
+
+    A profile may keep its own replay buffer. Otherwise the packaged one is used.
+    A blank profile starts with no printed-music replay.
+    """
     npz = MODEL_DIR / REPLAY_NPZ
     js = MODEL_DIR / REPLAY_JSON
+    if project is not None:
+        try:
+            from .profiles import get_profile, resolve_profile_id
+            pid = resolve_profile_id(project, source_id)
+            rec = get_profile(pid)
+            folder = models_dir(project, source_id)
+            local_npz, local_js = folder / REPLAY_NPZ, folder / REPLAY_JSON
+            if rec.get("source_kind") == "blank" and not local_npz.is_file():
+                return b"", []
+            if local_npz.is_file() and local_js.is_file():
+                npz, js = local_npz, local_js
+        except E.LodovicoError:
+            pass
     if not npz.is_file() or not js.is_file():
         return b"", []
     try:
@@ -518,11 +658,13 @@ def _replay() -> tuple[bytes, list]:
         return b"", []
 
 
-def adapt(project, *, source_id: str | None = None, steps: int = 6, cancel=None, on_message=None) -> dict:
-    """Fine-tune one source's copy, then re-read its open staves.
+def adapt(project, *, source_id: str | None = None, steps: int = 6, cancel=None, on_message=None,
+          auto_branch: bool = False) -> dict:
+    """Fine-tune the active mutable profile, then re-read its open staves.
 
     Runs the training in a helper process with a time limit. Safe to call when
     there is nothing to learn from: that is a plain message, not a new file.
+    The read-only base profile is never written.
     """
     from ..worker import run_isolated
     if not _LOCK.acquire(timeout=0.01):
@@ -533,12 +675,15 @@ def adapt(project, *, source_id: str | None = None, steps: int = 6, cancel=None,
                 raise Cancelled("Cancelled.")
     try:
         return _adapt_locked(project, source_id=source_id, steps=steps, cancel=cancel,
-                             on_message=on_message, run_isolated=run_isolated)
+                             on_message=on_message, run_isolated=run_isolated,
+                             auto_branch=auto_branch)
     finally:
         _LOCK.release()
 
 
-def _adapt_locked(project, *, source_id, steps, cancel, on_message, run_isolated) -> dict:
+def _adapt_locked(project, *, source_id, steps, cancel, on_message, run_isolated,
+                  auto_branch=False) -> dict:
+    from .profiles import require_mutable, resolve_profile_id
     if project.data.holdings:
         source_id = _source_id(project, source_id)
     examples = collect_examples(project, source_id=source_id)
@@ -546,8 +691,12 @@ def _adapt_locked(project, *, source_id, steps, cancel, on_message, run_isolated
         return {"tuned": False, "message":
                 "Nothing to adapt from yet. Mark a staff as checked, or correct a misreading. "
                 "A change you mark as 'the source is wrong' is not used."}
+    # Only refuse base once there is something to learn, so an empty project
+    # still gets the familiar "nothing to adapt" message.
+    profile = require_mutable(project, source_id, auto_branch=auto_branch)
+    pid = profile["id"]
     base_before = hashlib.sha256((MODEL_DIR / BASE_NAME).read_bytes()).hexdigest()
-    replay_npz, replay_tokens = _replay()
+    replay_npz, replay_tokens = _replay(project, source_id)
     init = _initial_weights(project, source_id) if source_id else _initial_weights(project, project.data.holdings[0].id)
     # If the adapted weights are damaged, start again from the packaged ones.
     try:
@@ -573,11 +722,27 @@ def _adapt_locked(project, *, source_id, steps, cancel, on_message, run_isolated
     if base_after != base_before:
         raise E.LodovicoError("The original staff reader was changed, which should not happen.",
                              "Reinstall Lodovico.")
+    from ..model import now_iso
+    from .profiles import append_training_log, resolve_profile_id
+    pid = resolve_profile_id(project, source_id)
+    append_training_log(pid, {
+        "at": now_iso(),
+        "steps": int(outcome.get("steps") or steps),
+        "examples": len(examples),
+        "summary": f"Fine-tuned on {len(examples)} checked or corrected staff"
+                   f"{'' if len(examples) == 1 else 's'}. Editorial emendations were not used.",
+    })
     reread = _reread_open(project, source_id=source_id, cancel=cancel)
+    try:
+        from .metrics import record_snapshot
+        record_snapshot(project, reason="adapt", source_id=source_id)
+    except E.LodovicoError:
+        pass
     loss = outcome.get("loss")
     return {"tuned": True, "examples": len(examples), "steps": int(outcome.get("steps") or steps),
             "loss": None if loss is None else round(float(loss), 4), "reread": reread,
-            "message": f"Adapted this source's staff reader on {len(examples)} staff"
+            "profile_id": pid,
+            "message": f"Adapted this profile's staff reader on {len(examples)} staff"
                        f"{'' if len(examples) == 1 else 's'}, then read the staves you have not checked."}
 
 
@@ -599,6 +764,8 @@ def _reread_open(project, *, source_id=None, cancel=None) -> list[dict]:
         if not staves:
             continue
         try:
+            # The whole-staff reader is what just learned. Checked and corrected
+            # staves are skipped inside detect_symbols.
             rows.append(detect_symbols(project, pg.id, recogniser="staff-ctc", cancel=cancel))
         except E.LodovicoError as e:
             rows.append({"page": pg.id, "error": e.message})

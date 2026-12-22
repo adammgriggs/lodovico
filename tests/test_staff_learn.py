@@ -87,8 +87,12 @@ def test_checked_and_corrected_staves_are_protected(project):
 
 
 def test_reset_and_corrupt_adapted_model(project, tmp_path):
+    from lodovico.symbols import profiles
     assert learn.reader_status(project)["adapted"] is False
+    # Base is read-only: reset does not invent an adapted copy to delete.
     assert learn.reset_adapted(project)["removed"] == []
+    branched = profiles.create_profile(name="Trial print")
+    profiles.select_profile(project, branched["id"])
     d = learn.models_dir(project)
     (d / learn.ADAPTED_ONNX).write_bytes(b"not a model")
     (d / learn.ADAPTED_JSON).write_text("{", encoding="utf-8")
@@ -97,7 +101,7 @@ def test_reset_and_corrupt_adapted_model(project, tmp_path):
     path, note = learn.resolved_model(project)
     assert path is None and note
     gone = learn.reset_adapted(project)
-    assert learn.ADAPTED_ONNX in gone["removed"]
+    assert gone["reset"] is True
     assert not (d / learn.ADAPTED_ONNX).exists()
     # the packaged file, if present, is not the thing we deleted
     base = learn.MODEL_DIR / "staff-ctc-1.onnx"

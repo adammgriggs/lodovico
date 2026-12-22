@@ -5,6 +5,11 @@ The page needs its staves first (``lodovico detect``): the detector reads the sa
 analysis and looks only along the staves found there. Suggestions from the symbol model
 have their own origin, so finding symbols again never removes the staff finder's
 suggestions, and the staff finder never removes symbol suggestions.
+
+The symbol-box reader is the default. The whole-staff reader can be chosen instead.
+Both read weights from the project's active profile when that profile has its own
+copy; the shipped ``base`` profile uses the packaged files. Checked or corrected
+staves are left alone.
 """
 from __future__ import annotations
 
@@ -64,12 +69,17 @@ def detect_symbols(project, page_id: str, *, replace: bool = True, threshold: fl
     lim = project.limits
     budget = float(deadline_s if deadline_s is not None else min(120.0, lim.worker_page_timeout_s))
     t0 = time.monotonic()
+    from ..collation import holding_of_page
+    from .learn import protected_indexes
+    from .profiles import detector_weights, resolve_profile_id
+    holding = holding_of_page(project.data, page_id)
+    profile_id = resolve_profile_id(project, holding)
+    skip = sorted(protected_indexes(project, page_id, staves))
+    note = ""
     if which == "staff-ctc":
-        from .learn import protected_indexes, resolved_model
+        from .learn import resolved_model
         from .ctc import MODEL_DIR, BASE_NAME
-        skip = sorted(protected_indexes(project, page_id, staves))
-        from ..collation import holding_of_page
-        adapted, note = resolved_model(project, holding_of_page(project.data, page_id))
+        adapted, note = resolved_model(project, holding)
         payload = {"src": str(src), "staves": staves, "limits": lim.to_dict(), "threshold": float(threshold),
                    "deadline_s": budget, "skip": skip,
                    "fallback": str(MODEL_DIR / BASE_NAME)}
@@ -77,9 +87,11 @@ def detect_symbols(project, page_id: str, *, replace: bool = True, threshold: fl
             payload["model"] = str(adapted)
         entry = "lodovico.symbols.ctc:recognise_file"
     else:
-        skip = []
         payload = {"src": str(src), "staves": staves, "limits": lim.to_dict(), "threshold": float(threshold),
                    "deadline_s": budget}
+        weights = detector_weights(profile_id)
+        if weights is not None:
+            payload["model"] = str(weights)
         entry = "lodovico.symbols.detector:detect_symbols_file"
     res = run_isolated(entry, payload,
                        total_timeout=budget + 30, idle_timeout=min(budget + 20, 60.0),
@@ -107,7 +119,7 @@ def detect_symbols(project, page_id: str, *, replace: bool = True, threshold: fl
             origin = ORIGIN
         sugg = [{"kind": "symbol", "cls": s["cls"], "box": s["box"], "confidence": s["score"]}
                 for s in res["symbols"]]
-        zones = _protect_zones(staves, set(skip)) if which == "staff-ctc" else None
+        zones = _protect_zones(staves, set(skip))
         suggested = ops.replace_suggestions(project, page_id, sugg, origin=origin, protect=zones)
     out = {"page": pg.id, "label": pg.label, "found": len(res["symbols"]), "suggested": len(suggested),
            "staves": len(staves), "model": res.get("model"), "recogniser": which,

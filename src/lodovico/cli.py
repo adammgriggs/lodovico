@@ -2,6 +2,9 @@
 
 Every command catches every error: people see a short message (and a hint),
 the log gets the details, and the exit code says what kind of problem it was.
+
+``lodovico profiles`` manages named recognition models. ``lodovico metrics``
+prints how often the reader was accepted, corrected, or missed.
 """
 
 from __future__ import annotations
@@ -286,6 +289,101 @@ def cmd_symbols(args) -> int:
     return E.ExitCode.PARTIAL if failed else 0
 
 
+def cmd_profiles(args) -> int:
+    """Named recognition profiles: list, create, rename, reset, delete, or choose one."""
+    from .symbols import profiles as P
+    action = args.action
+    if action == "list":
+        rows = P.list_profiles()
+        if args.json:
+            _out(args, {"profiles": rows}, "")
+        else:
+            for rec in rows:
+                flag = " (read-only)" if rec.get("read_only") else ""
+                print(f"{rec['id']}  {rec['name']}{flag}  [{rec.get('source_kind')}]")
+        return 0
+    if action == "show":
+        if not args.profile:
+            raise E.UsageError("Say which profile, for example: lodovico profiles show base")
+        rec = P.get_profile(args.profile)
+        _out(args, rec, f"{rec['id']}: {rec['name']}\n{rec.get('description') or ''}")
+        return 0
+    if action == "create":
+        if not args.name:
+            raise E.UsageError("Give the new profile a name, for example: "
+                               "lodovico profiles create --name \"Italian prints\"")
+        rec = P.create_profile(name=args.name, description=args.description or "",
+                               parent_id=args.parent or "base", blank=bool(args.blank))
+        _out(args, rec, f"Created profile {rec['id']} ({rec['name']}).")
+        return 0
+    if action == "rename":
+        if not args.profile or not args.name:
+            raise E.UsageError("Say the profile id and the new name.")
+        rec = P.rename_profile(args.profile, args.name, args.description)
+        _out(args, rec, f"Profile {rec['id']} is now called '{rec['name']}'. Links to this id are unchanged.")
+        return 0
+    if action == "reset":
+        if not args.profile:
+            raise E.UsageError("Say which profile to reset.")
+        rec = P.reset_profile(args.profile)
+        _out(args, rec, f"Profile {rec['id']} was reset to the base readers.")
+        return 0
+    if action == "delete":
+        if not args.profile:
+            raise E.UsageError("Say which profile to delete.")
+        rec = P.delete_profile(args.profile)
+        _out(args, rec, rec["message"])
+        return 0
+    if action == "use":
+        # Accept "use PROJECT pr-0001" (project first, like the other commands)
+        # and "use pr-0001 PROJECT".
+        first, second = args.profile, args.project
+        if first and Path(first).exists():
+            project_path, profile_id = first, second
+        else:
+            profile_id, project_path = first, second
+        if not project_path or not profile_id:
+            raise E.UsageError("Say the project and the profile, for example: "
+                               "lodovico profiles use PROJECT pr-0001")
+        proj = _open(project_path)
+        rec = P.select_profile(proj, profile_id, source_id=args.holding)
+        where = f"source {args.holding}" if args.holding else "this project"
+        _out(args, rec, f"{where} now uses profile {rec['profile_id']} ({rec['name']}).")
+        return 0
+    raise E.UsageError(f"Unknown profiles action '{action}'.")
+
+
+def cmd_metrics(args) -> int:
+    """Show recognition counts for a project or a profile."""
+    from .symbols import metrics as M
+    if args.profile:
+        rec = M.profile_metrics(args.profile)
+        counts = (rec.get("current") or {}).get("counts") or {}
+        text = (f"Profile {rec['profile_id']} ({rec['name']}): "
+                f"{counts.get('accepted', 0)} accepted, {counts.get('corrected', 0)} corrected, "
+                f"{counts.get('rejected', 0)} rejected, {counts.get('missed', 0)} missed, "
+                f"{counts.get('emendations', 0)} emendations. "
+                f"{len(rec.get('snapshots') or [])} snapshot(s).")
+        _out(args, rec, text)
+        return 0
+    if args.project:
+        proj = _open(args.project)
+        rec = M.project_metrics(proj)
+        c = rec["counts"]
+        text = (f"Accepted {c['accepted']}, corrected {c['corrected']}, rejected {c['rejected']}, "
+                f"missed {c['missed']}, emendations {c['emendations']} "
+                f"(accuracy {rec['rates']['accuracy']}).")
+        _out(args, rec, text)
+        return 0
+    rec = M.overview()
+    if args.json:
+        _out(args, rec, "")
+    else:
+        for row in rec["profiles"]:
+            print(f"{row['profile_id']}  {row['name']}  {row['snapshots']} snapshot(s)")
+    return 0
+
+
 def cmd_staff_ctc(args) -> int:
     """The whole-staff reader: choose it, turn adaptation on or off, reset, or mark a staff checked."""
     from .symbols import learn
@@ -293,8 +391,9 @@ def cmd_staff_ctc(args) -> int:
     action = args.action
     if action == "status":
         st = learn.reader_status(proj)
+        profile = st.get("profile_name") or st.get("profile_id") or "base"
         _out(args, st, f"Reader: {st['recogniser']}. Adaptation: {'on' if st['learn'] else 'off'}. "
-                       f"Adapted copy: {'yes' if st['adapted'] else 'no'}. {st['fallback']}")
+                       f"Profile: {profile}. Adapted copy: {'yes' if st['adapted'] else 'no'}. {st['fallback']}")
         return 0
     if action == "use":
         st = learn.set_reader(proj, recogniser=args.value)
@@ -313,7 +412,7 @@ def cmd_staff_ctc(args) -> int:
         _out(args, st, st["message"])
         return 0
     if action == "tune":
-        st = learn.adapt(proj, steps=args.steps or 6)
+        st = learn.adapt(proj, steps=args.steps or 6, auto_branch=bool(getattr(args, "auto_branch", False)))
         _out(args, {k: v for k, v in st.items() if k != "reread"}, st["message"])
         return 0
     if action in ("check", "uncheck"):
@@ -324,7 +423,8 @@ def cmd_staff_ctc(args) -> int:
         word = "checked" if action == "check" else "no longer marked checked"
         _out(args, st, f"Staff {st['staff']} on {st['page']} is {word}.")
         if action == "check" and proj.data.learn_recogniser:
-            tuned = learn.adapt(proj, steps=args.steps or 6)
+            tuned = learn.adapt(proj, steps=args.steps or 6,
+                                auto_branch=bool(getattr(args, "auto_branch", False)))
             if not args.json:
                 print(tuned["message"])
         return 0
@@ -746,7 +846,25 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--page", help="for check/uncheck: page id, e.g. p-0001")
     sp.add_argument("--staff", type=int, help="for check/uncheck: staff number, 1 is the first on the page")
     sp.add_argument("--steps", type=int, default=6, help="for tune/check: adaptation steps (1-30, default 6)")
+    sp.add_argument("--auto-branch", action="store_true",
+                    help="if the project is still on the read-only base profile, branch a new profile first")
     sp.set_defaults(func=cmd_staff_ctc)
+
+    sp = common(sub.add_parser("profiles", help="named recognition profiles: list, create, rename, reset, delete, use"))
+    sp.add_argument("action", choices=["list", "show", "create", "rename", "reset", "delete", "use"])
+    sp.add_argument("profile", nargs="?", help="profile id, e.g. base or pr-0001")
+    sp.add_argument("project", nargs="?", help="for 'use': the project folder")
+    sp.add_argument("--name", help="display name (create or rename)")
+    sp.add_argument("--description", help="short note about the profile")
+    sp.add_argument("--from", dest="parent", default="base", help="for create: profile to branch from (default base)")
+    sp.add_argument("--blank", action="store_true", help="for create: start from untrained weights")
+    sp.add_argument("--holding", help="for use: point one source (so-0001) at the profile")
+    sp.set_defaults(func=cmd_profiles)
+
+    sp = common(sub.add_parser("metrics", help="recognition quality for a project or a profile"))
+    sp.add_argument("project", nargs="?", help="project folder (omit to list every profile)")
+    sp.add_argument("--profile", help="show stored metrics for this profile id")
+    sp.set_defaults(func=cmd_metrics)
 
     sp = common(sub.add_parser("suggestions", help="list, accept or reject suggested regions"))
     sp.add_argument("action", choices=["list", "accept", "reject", "rejected", "forget-rejected"],

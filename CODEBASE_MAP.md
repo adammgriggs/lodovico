@@ -30,6 +30,9 @@ A one-page index of where things live. Lodovico is a work in progress
 | `symbols/runner.py` | Run an ONNX model: ONNX Runtime if installed, otherwise the NumPy runner |
 | `symbols/numpy_onnx.py` | Built-in CPU runner used when ONNX Runtime is missing |
 | `symbols/run.py` | Find symbols on a project page and store suggestions |
+| `symbols/profiles.py` | Named recognition profiles: read-only `base`, branch, blank, rename |
+| `symbols/learn.py` | Continuous learning on the active mutable profile |
+| `symbols/metrics.py` | Recognition counts, confused pairs, and timestamped snapshots |
 | `pitch/` | Staff position, clef, key signature, accidentals |
 | `rhythm/` | Mensural durations, ligatures, triple-metre rules |
 | `voice.py` | Join rhythm and pitch into one voice reading |

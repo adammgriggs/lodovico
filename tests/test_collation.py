@@ -35,7 +35,7 @@ def _old_manifest(project):
 
 
 def test_new_project_has_one_print(project):
-    assert project.data.schema_version == 8
+    assert project.data.schema_version == 9
     assert len(project.data.holdings) == 1
     assert project.data.holdings[0].kind == "print"
     assert project.data.holdings[0].name == "Test project"
