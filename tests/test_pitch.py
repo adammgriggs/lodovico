@@ -337,6 +337,60 @@ def test_g2_signature_b_flat_does_not_flatten_the_next_e():
     assert stepped == ["f5", "e5", "d5", "c5", "b4f"]
 
 
+def test_owner_can_mark_staff_start_e_flat_as_not_key_signature():
+    """G2, signature B-flat, then a flat on E before the first note.
+
+    Automatically the E-flat is the next signature flat, so every E on the
+    staff is E-flat. Marked not a key signature, it flats only the E that
+    follows it; a later E after another pitch stays natural. B stays B-flat.
+    """
+    clef = {"cls": "clef.G", "box": [0, 90, 16, 30], "user_pos": 2}
+    bflat = {"cls": "accid.flat", "box": [16, 80, 10, 22], "user_pos": 4, "id": "sigb"}
+    eflat = {"cls": "accid.flat", "box": [28, 70, 10, 22], "user_pos": 7, "id": "srce"}
+
+    def note(x, pos):
+        y = 140 - pos * SP / 2
+        return {"cls": "note.semibrevis", "box": [x, y - 4, 8, 8], "user_pos": pos}
+
+    notes = [note(40, 7), note(60, 4), note(80, 7)]
+    auto = read_staff_pitches([clef, bflat, eflat, *notes], at, SP)
+    assert pitches(auto) == ["e5f", "b4f", "e5f"]
+    assert [i.get("role") for i in auto["items"] if i.get("cls") == "accid.flat"] == ["signature", "signature"]
+
+    eflat = {**eflat, "user_key_signature": False}
+    r = read_staff_pitches([clef, bflat, eflat, *notes], at, SP)
+    assert pitches(r) == ["e5f", "b4f", "e5"]
+    assert [i.get("role") for i in r["items"] if i.get("cls") == "accid.flat"] == ["signature", "source"]
+    # B-flat is still the signature; the E-flat is not in it.
+    assert any(v == "f" for v in r["signature"].values())
+    assert all(k % 7 != 2 for k in r["signature"])          # 2 is the letter E
+
+
+def test_owner_can_mark_an_accidental_as_key_signature():
+    """A sharp that sits on the next note is normally a source accidental.
+    Marked as a key signature, that letter stays sharp along the staff,
+    including a later note of the same letter after the pitch has changed.
+    """
+    clef = {"cls": "clef.C", "box": [0, 100, 14, 30], "user_pos": 0}
+    sharp = {"cls": "accid.sharp", "box": [16, 80, 10, 16], "user_pos": 7, "id": "sh"}
+
+    def note(x, pos):
+        y = 140 - pos * SP / 2
+        return {"cls": "note.semibrevis", "box": [x, y - 4, 8, 8], "user_pos": pos}
+
+    notes = [note(28, 7), note(48, 0), note(68, 7)]
+    auto = read_staff_pitches([clef, sharp, *notes], at, SP)
+    assert pitches(auto) == ["c5s", "c4", "c5"]
+    assert [i.get("role") for i in auto["items"] if i.get("cls") == "accid.sharp"] == ["source"]
+
+    sharp = {**sharp, "user_key_signature": True}
+    r = read_staff_pitches([clef, sharp, *notes], at, SP)
+    # A signature sharp holds for that letter in every octave.
+    assert pitches(r) == ["c5s", "c4s", "c5s"]
+    assert [i.get("role") for i in r["items"] if i.get("cls") == "accid.sharp"] == ["signature"]
+    assert r["signature"]
+
+
 def test_misread_signature_flat_does_not_flatten_the_next_note():
     """A staff-start flat read on D is not a one-flat signature. It is flagged,
     and it must not act as a local accidental on the E or the B."""

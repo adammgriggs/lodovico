@@ -173,6 +173,7 @@ class RegionCreate(BaseModel):
     origin: str = Field(default="", max_length=40)
     pos: int | None = Field(default=None, ge=-12, le=20)
     heeded: bool | None = None
+    key_signature: bool | None = None                         # null = follow Lodovico's reading
     edited: str | None = Field(default=None, max_length=40)
     was: str = Field(default="", max_length=60)
     intent: str = Field(default="", max_length=20)
@@ -197,6 +198,7 @@ class RegionUpdate(BaseModel):
     status: str | None = Field(default=None, max_length=20)
     pos: int | None = Field(default=None, ge=-12, le=20)      # null = back to the measured position
     heeded: bool | None = None                                # null = back to the default
+    key_signature: bool | None = None                         # true / false / null = follow the reading
     step: int | None = Field(default=None, ge=-8, le=8)       # pitch step from the current position
     restore: RestoreFields | None = None                      # undo: put provenance back exactly
     intent: str | None = Field(default=None, max_length=20)   # reading (misread) or emendation (source is wrong)
@@ -853,7 +855,8 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
         r = ops.add_region(proj, req.page, tuple(req.box), rotate=req.rotate, label=req.label, kind=req.kind,
                            clip=req.clip, region_id=req.id, cls=req.cls, status=req.status,
                            confidence=req.confidence, origin=req.origin, pos=req.pos, heeded=req.heeded,
-                           edited=req.edited, was=req.was, intent=req.intent or "", clef_change=req.clef_change)
+                           edited=req.edited, was=req.was, intent=req.intent or "", clef_change=req.clef_change,
+                           key_signature=req.key_signature)
         _changed(h, proj)
         return r.model_dump()
 
@@ -869,6 +872,8 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
             extra["pos"] = req.pos
         if "heeded" in given:
             extra["heeded"] = req.heeded
+        if "key_signature" in given:
+            extra["key_signature"] = req.key_signature
         if "intent" in given and req.intent is not None:
             extra["intent"] = req.intent
         if "clef_change" in given:
