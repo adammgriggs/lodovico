@@ -22,6 +22,8 @@ export const PALETTE: PaletteItem[] = [
   { cls: "accid.flat", short: "♭", label: "Flat", group: "Signs" },
   { cls: "accid.sharp", short: "♯", label: "Sharp", group: "Signs" },
   { cls: "accid.natural", short: "♮", label: "Natural", group: "Signs" },
+  { cls: "accid.dblsharp", short: "𝄪", label: "Double sharp", group: "Signs" },
+  { cls: "accid.dblflat", short: "𝄫", label: "Double flat", group: "Signs" },
   { cls: "dot", short: "·", label: "Dot", group: "Signs" },
   { cls: "custos", short: "w", label: "Custos", group: "Signs" },
   { cls: "fermata", short: "Fe", label: "Fermata", group: "Signs" },

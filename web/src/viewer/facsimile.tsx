@@ -13,7 +13,7 @@ import { onAction } from "../keymap";
 import { spell } from "../notenames";
 import { nextSymbol, readingOrder, showSymbol } from "../review";
 import { acceptRegion, addSymbol, changeRegion, correctSymbol, createRegion, deleteRegion, detectLayout, detectSymbols, KIND_COLOURS, KINDS, loadLayout, loadReading, loadVocabulary, pageRegions, refresh, rejectRegion, stepPage, stepPitch, stepSymbolValue, toggleDot, toggleHeeded, turnPage, vocabulary } from "../project";
-import { cycleMensuration, durationLabel, enterLetter, enterMensuration, enterRest, leaveNoteInput, octaveSelected, setDuration, setNoteLayout, stepSelected, toggleAccidental, toggleColourKey, toggleDotKey, toggleNoteInput, cursorSpot } from "../noteinput";
+import { cycleEnharmonic, cycleMensuration, durationLabel, enterLetter, enterMensuration, enterRest, leaveNoteInput, octaveSelected, setDuration, setNoteLayout, stepSelected, toggleAccidental, toggleColourKey, toggleDotKey, toggleNoteInput, cursorSpot } from "../noteinput";
 import { boxAround, hasPosition, isTimeSign, PALETTE } from "../palette";
 import { placeAt, staffAt, storesPlace, yForPos } from "../snap";
 import { getState, setState, showError, toast, useStore } from "../store";
@@ -388,7 +388,7 @@ export function FacsimilePanel() {
         const rs = pageRegions(getState().pageId);
         if (!rs.length) return;
         const i = rs.findIndex((r) => r.id === getState().regionId);
-        setState({ regionId: rs[(i + 1) % rs.length].id });
+        setState({ regionId: rs[(i + 1) % rs.length].id, followSymbol: true });
       }),
       onAction("region.deselect", () => {
         if (menuRef.current) { setMenu(null); return; }
@@ -479,6 +479,7 @@ export function FacsimilePanel() {
         const r = sel();
         return r ? stepPitch(r, -7) : false;
       }),
+      onAction("symbol.enharmonic", () => cycleEnharmonic()),
       ...([
         ["region.nudgeLeft", -NUDGE, 0],
         ["region.nudgeRight", NUDGE, 0],
@@ -564,10 +565,12 @@ export function FacsimilePanel() {
   // Horizontal: keep the 60% centring band. Vertical: follow the staff, not pitch leaps.
   useEffect(() => {
     if (!getState().followSymbol) return;
-    setState({ followSymbol: false });
     const v = viewerRef.current;
-    const r = getState().project?.regions.find((x) => x.id === regionId);
+    const id = regionId || getState().noteAfter;
+    const r = getState().project?.regions.find((x) => x.id === id);
+    // A box being carried stays where the pointer is. Follow once it is put down.
     if (!v || !r || !page || dragRef.current || carryRef.current) return;
+    setState({ followSymbol: false });
     try {
       const vp = v.viewport;
       if (!vp || !v.world?.getItemAt(0)) return;
@@ -597,7 +600,7 @@ export function FacsimilePanel() {
     } catch {
       /* the page image is not open yet */
     }
-  }, [regionId, page?.id]);
+  }, [regionId, page?.id, carry]);
 
   // ------------------------------------------------------------ pointer work
   const svgRef = useRef<SVGSVGElement>(null);
@@ -782,7 +785,10 @@ export function FacsimilePanel() {
       if (chosen) target = chosen;
       pickRef.current = { x: e.clientX, y: e.clientY };
     }
+    const already = getState().regionId === target.id;
     setState({ regionId: target.id });
+    // The first click only selects. A second click on that same box picks it up.
+    if (!already) return;
     svgRef.current!.setPointerCapture(e.pointerId);
     const p = toImage(e);
     if (handle === "rotate") setDrag({ mode: "rotate", region: target, rotate: target.rotate });
@@ -1166,7 +1172,7 @@ export function FacsimilePanel() {
             return <rect class="draft" x={s.x} y={s.y} width={s.w} height={s.h} style={{ stroke: KIND_COLOURS[drag.mode === "add" ? "symbol" : newKind] }} />;
           })()}
         </svg>
-        {menu && <ContextMenu menu={menu} onClose={closeMenu} />}
+        {menu && <ContextMenu menu={menu} onClose={closeMenu} pane={wrapRef.current} />}
         {status && (
           <div class={`status${status.error ? " error" : ""}`} data-testid="facsimile-status">
             <p>{status.text}</p>

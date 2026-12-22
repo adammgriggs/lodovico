@@ -309,10 +309,88 @@ def _flat(x, pos):
     return f
 
 
+def test_g2_signature_b_flat_does_not_flatten_the_next_e():
+    """G clef on the second line, one signature flat on B (position 4).
+
+    The following E stays E. A later B is B-flat. A sharp before that B raises
+    it to B-natural. Stepping the same note down from F gives F, E, D, C, B-flat.
+    """
+    clef = {"cls": "clef.G", "box": [0, 90, 16, 30], "user_pos": 2}
+    flat = {"cls": "accid.flat", "box": [16, 80, 10, 22], "user_pos": 4, "id": "sig"}
+
+    def note(x, pos):
+        y = 140 - pos * SP / 2
+        return {"cls": "note.semibrevis", "box": [x, y - 4, 8, 8], "user_pos": pos}
+
+    r = read_staff_pitches([clef, flat, note(40, 7), note(60, 4)], at, SP)
+    assert pitches(r) == ["e5", "b4f"]
+    assert r["signature"]
+
+    sharp = {"cls": "accid.sharp", "box": [50, 80, 10, 16], "user_pos": 4, "id": "sh"}
+    r = read_staff_pitches([clef, flat, note(36, 7), sharp, note(70, 4)], at, SP)
+    assert pitches(r) == ["e5", "b4"]
+
+    stepped = []
+    for pos in (8, 7, 6, 5, 4):
+        one = read_staff_pitches([clef, flat, note(40, pos)], at, SP)
+        stepped.append(pitches(one)[0])
+    assert stepped == ["f5", "e5", "d5", "c5", "b4f"]
+
+
+def test_misread_signature_flat_does_not_flatten_the_next_note():
+    """A staff-start flat read on D is not a one-flat signature. It is flagged,
+    and it must not act as a local accidental on the E or the B."""
+    clef = {"cls": "clef.G", "box": [0, 90, 16, 30], "user_pos": 2}
+    flat = {"cls": "accid.flat", "box": [16, 70, 10, 22], "user_pos": 6, "id": "sig"}
+    e = {"cls": "note.semibrevis", "box": [40, 100, 8, 8], "user_pos": 7}
+    b = {"cls": "note.semibrevis", "box": [60, 116, 8, 8], "user_pos": 4}
+    r = read_staff_pitches([clef, flat, e, b], at, SP)
+    assert r["signature"] == {}
+    assert pitches(r) == ["e5", "b4"]
+    assert any(f["code"] == "SIGNATURE_UNLIKELY" for f in r["flags"])
+    assert [i.get("role") for i in r["items"] if i.get("cls") == "accid.flat"] == ["unlikely"]
+
+
+def test_flat_bowl_is_read_from_the_ink_when_the_box_sits_high():
+    """A detector box can sit high on the stem. The bowl, not a fraction of the
+    box, names the staff step."""
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+    from pathlib import Path
+    font = ImageFont.truetype(str(Path(__file__).resolve().parents[1] / "tools/symbols/assets/Bravura.otf"), 36)
+    canvas = np.full((180, 120), 250, np.uint8)
+    for ly in LINES:
+        canvas[int(ly), :] = 40
+    tmp = Image.new("L", (80, 80), 255)
+    ImageDraw.Draw(tmp).text((10, 60), chr(0xE9E0), font=font, fill=0, anchor="ls")
+    glyph = np.asarray(tmp)
+    ys, xs = np.where(glyph < 200)
+    glyph = glyph[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    # Place the bowl on B under a G clef on the second line: position 4, y = 120.
+    bowl_rows = [r for r in range(glyph.shape[0])
+                 if (glyph[r] < 200).any() and np.where(glyph[r] < 200)[0][-1] >= glyph.shape[1] * 0.4]
+    bowl_c = (bowl_rows[0] + bowl_rows[-1]) / 2
+    top = int(round(120 - bowl_c))
+    left = 40
+    for r in range(glyph.shape[0]):
+        for c in range(glyph.shape[1]):
+            if glyph[r, c] < 200:
+                canvas[top + r, left + c] = min(int(canvas[top + r, left + c]), int(glyph[r, c]))
+    # The box starts well above the bowl, as a loose detection can.
+    box = [left - 2, top - 12, glyph.shape[1] + 6, glyph.shape[0] + 8]
+    clef = {"cls": "clef.G", "box": [4, 90, 16, 30], "user_pos": 2}
+    flat = {"cls": "accid.flat", "box": box, "id": "sig"}
+    note = {"cls": "note.semibrevis", "box": [80, 116, 8, 8], "user_pos": 4}
+    r = read_staff_pitches([clef, flat, note], at, SP, gray=canvas)
+    flat_it = next(i for i in r["items"] if i.get("cls") == "accid.flat")
+    assert flat_it["pos"] == 4 and flat_it["role"] == "signature"
+    assert pitches(r) == ["b4f"]
+
+
 def test_signature_flats_out_of_order_are_no_signature():
     """Iubilemus Tenor staff 9: a semiminim at the staff start read as a flat on a made every a an
-    a-flat for two staves. Signature flats come b, e, a...; one out of order is flagged and kept as
-    a source accidental."""
+    a-flat for two staves. Signature flats come b, e, a...; one out of order is flagged and is
+    not treated as a local accidental on the next note."""
     r = read_staff_pitches([clef_c(1), _flat(10, 5), sym("note.semibrevis", 40, 0), sym("note.semibrevis", 60, 5)],
                            at, SP)
     assert r["signature"] == {} and pitches(r) == ["c4", "a4"]

@@ -1,6 +1,8 @@
 // Geometry of placement snap. Run through web/run-snap-test.mjs (one case name on argv).
 import assert from "node:assert/strict";
+import { chooseSpelling, nextSpelling, spellingsOf } from "./midi";
 import { spell } from "./notenames";
+import { clampMenu } from "./viewer/contextmenu";
 import { noteHead } from "./noteplace";
 import { readingOrder, showSymbol } from "./review";
 import { ledgerPositions, placeAt, storesPlace } from "./snap";
@@ -169,6 +171,8 @@ const tests: Record<string, () => void> = {
     assert.equal(spell("b", 3, "f", "deutsch"), "b3");
     assert.equal(spell("b", 4, null, "deutsch"), "h4");
     assert.equal(spell("e", 4, "f", "nederlands"), "es4");
+    assert.equal(spell("c", 4, "ss"), "C𝄪4");
+    assert.equal(spell("b", 3, "ff"), "B𝄫3");
     const layoutNow = layout();
     const a = { id: "a", kind: "symbol", x: 100, y: yOf(4) - 8, w: 20, h: 16 };
     const b = { id: "b", kind: "symbol", x: 300, y: yOf(4) - 8, w: 20, h: 16 };
@@ -178,6 +182,20 @@ const tests: Record<string, () => void> = {
     assert.equal(showSymbol({ kind: "symbol", status: "suggested", origin: "symbols-1" }, "unreviewed", ""), true);
     assert.equal(showSymbol({ kind: "symbol", status: "confirmed", origin: "symbols-1" }, "unreviewed", ""), false);
     assert.equal(showSymbol({ kind: "symbol", status: "confirmed", origin: "symbols-1", cls: "note.minima" }, "class", "note.minima"), true);
+  },
+  midi_spelling_and_menu() {
+    const flatKey = chooseSpelling(63, { b: -1 }, { letter: "e", oct: 4, alter: 0 });
+    assert.equal(flatKey?.letter, "e");
+    assert.equal(flatKey?.alter, -1);
+    const names = spellingsOf(67).map((s) => `${s.letter}${s.alter}:${s.oct}`);
+    assert.ok(names.some((n) => n.startsWith("g0")));
+    assert.ok(names.some((n) => n.startsWith("f2")));
+    assert.ok(names.some((n) => n.startsWith("a-2")));
+    const cycled = nextSpelling({ letter: "g", oct: 4, alter: 0 });
+    assert.ok(cycled && !(cycled.letter === "g" && cycled.alter === 0));
+    const placed = clampMenu(500, 40, 200, 120, { left: 360, top: 20, right: 900, bottom: 700 });
+    assert.ok(placed.x >= 368 && placed.x + 200 <= 892);
+    assert.ok(placed.y >= 28);
   },
   bad_input() {
     assert.doesNotThrow(() => placeAt("note.minima", Number.NaN, Number.NaN, null, null));

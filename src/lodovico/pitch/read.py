@@ -5,7 +5,8 @@
 * The key signature is the accidentals between the clef and the first note, rest or sign of
   the staff. A flat in the signature holds for that letter in every octave by default
   (setting `signature_octaves`: "all" or "written"). Signature flats come in order (b, e, a...):
-  a flat out of order is read as a source accidental and flagged SIGNATURE_UNLIKELY.
+  a flat out of order is flagged SIGNATURE_UNLIKELY and does not flatten the next note.
+  The bowl of a flat is read from the ink when the page image is available.
 * A source accidental stands before the note it belongs to, on the same staff position (one
   step either way allowed), with at most one other symbol in between. It holds for that note
   and, by default, for immediate repetitions of the same pitch (setting `accidental_scope`:
@@ -49,7 +50,8 @@ from .staffpos import c_clef_line, head_y, staff_position
 
 LETTERS = "cdefgab"
 CLEF_REF = {"clef.C": ("c", 4), "clef.F": ("f", 3), "clef.G": ("g", 4)}
-ACC = {"accid.flat": "f", "accid.sharp": "s", "accid.natural": "n"}
+ACC = {"accid.flat": "f", "accid.sharp": "s", "accid.natural": "n",
+       "accid.dblsharp": "ss", "accid.dblflat": "ff"}
 SIGN = ("mensur.", "proport.")
 
 
@@ -201,6 +203,12 @@ def read_staff_pitches(symbols: list[dict], line_ys_at, space: float, gray=None,
                 sig[d] = ACC[c]
                 it["role"] = "signature"
                 it["pitch"] = "".join(map(str, name(d)))
+            elif sig_open and c == "accid.flat":
+                # A flat between the clef and the first note is a signature
+                # candidate. If it is not a signature, it must not flatten the
+                # next note as though it were a local accidental. The flag from
+                # the order check stays, so the owner can see the problem.
+                it["role"] = "unlikely"
             else:
                 it["role"] = "source"
                 it["_at"] = (i_k, x + w)
@@ -354,9 +362,23 @@ def _resolved_heeded(st: PitchSettings, acc: dict) -> bool:
     return heeded
 
 
+_ALTER = {None: 0, "": 0, "n": 0, "s": 1, "f": -1, "ss": 2, "x": 2, "ff": -2}
+_FROM_ALTER = {0: None, 1: "s", -1: "f", 2: "ss", -2: "ff"}
+
+
 def _apply(acc: str, sounding: str | None) -> str | None:
-    if acc == "s":
-        return None if sounding == "f" else "s"
-    if acc == "f":
+    """Move the sounding pitch by the written sign.
+
+    A sharp raises one semitone from the key-signature pitch, and a flat lowers
+    one. A double sharp or double flat moves two. A natural cancels. A sharp on
+    a signature flat therefore sounds natural, which is the older practice.
+    """
+    if acc == "n":
+        return None
+    if acc in ("s", "f"):
+        if acc == "s":
+            return None if sounding == "f" else "s"
         return None if sounding == "s" else "f"
-    return None          # natural
+    base = _ALTER.get(sounding or "", 0)
+    step = _ALTER.get(acc, 0)
+    return _FROM_ALTER.get(max(-2, min(2, base + step)))

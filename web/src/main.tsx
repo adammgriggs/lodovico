@@ -7,6 +7,8 @@ import { render } from "preact";
 import { connectEvents, type Job } from "./api";
 import { FacsimilePanel } from "./facsimile";
 import { installKeyboard } from "./keymap";
+import { installMidi } from "./midi";
+import { enterMidi } from "./noteinput";
 import { JobsPanel, PagesPanel, ProjectPanel, RegionsPanel, ShortcutsPanel } from "./panels";
 import { ProgressDrawer } from "./progress";
 import { forgetLayout, loadVocabulary, openProject, refresh } from "./project";
@@ -70,6 +72,11 @@ async function start() {
   if (typeof getSettings().showScoreOverlay === "boolean") setState({ showScoreOverlay: !!getSettings().showScoreOverlay });
   if (typeof getSettings().showUnderlay === "boolean") setState({ showUnderlay: !!getSettings().showUnderlay });
   installKeyboard();
+  installMidi((midi) => {
+    const t = document.activeElement as HTMLElement | null;
+    if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;
+    enterMidi(midi);
+  });
   const toastHost = document.getElementById("toasts")!;
   render(<Toasts />, toastHost);
   let progressHost = document.getElementById("progress");

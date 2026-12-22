@@ -120,6 +120,9 @@ start. An old bookmark will not get you in.
      and it needs its own way of being placed. That is still to do.
    * Putting a sign down, or moving one, is a correction of the reading.
      It is not a claim that the print itself is wrong.
+   * Click a box once to select it. Click that same box again to pick it
+     up. Move the pointer, then click to put it down. Clicking a different
+     box selects that one instead. No dragging is required.
    * **N** turns note input on and off. A blue bar appears while it is
      on, and it lists the keys. Escape leaves note input. Tab moves to
      the next region (that used to be N).
@@ -144,6 +147,15 @@ start. An old bookmark will not get you in.
      T enters the time sign (cut C, unless you have chosen another one
      in the palette). Shift+T moves to the next time sign. The blue bar
      names the one T will enter.
+   * A MIDI keyboard can be used with no extra driver. With a note
+     selected, a played key sets that note’s pitch, including the octave.
+     In note input, played keys enter pitches one after another, and the
+     number keys still choose the note values. A black key is spelled
+     from the key signature and the note before it. **J** cycles the
+     other spellings of the same sounding pitch, including double sharps
+     and double flats. Those accidentals are your correction, not a
+     printed sign. If no keyboard is found, or the browser refuses it,
+     Lodovico says so and keeps working.
    * Outside note input, the older keys are unchanged. Up and down still
      move a note, accidental or custos by one staff step. **M** puts it
      back to the measured position. Alt+up and Alt+down make a note or
@@ -244,6 +256,7 @@ one, and you can change them there.
 | . | In note input: dot on or off. The note stays selected |
 | D | Outside note input: add or remove the dot on the selected note |
 | E | Add a symbol (then click it on the page) |
+| J | Cycle the spelling of the selected note |
 | V | Select and move |
 | R | Draw a region |
 | Tab | Next region |

@@ -88,7 +88,8 @@ def page_reading(project, page_id: str) -> dict:
     Each symbol: staff (1-based, None = on no staff found), pos (staff position, 0 = bottom
     line), how ("user" when the person set it), y (image y of the head); for notes
     pname/oct/pitch, accid, accid_ges, heeded; for accidentals role ("signature"/"source"),
-    user_heeded (the person's setting, None = default) and heeded (in effect now)."""
+    user_heeded (the person's setting, None = default) and heeded (in effect now).
+    A staff-start flat that is not a signature has role "unlikely"."""
     from .detect import read_layout
     from .pitch import read_staff_pitches
     pg = project.data.page(page_id)
@@ -137,6 +138,8 @@ def page_reading(project, page_id: str) -> dict:
                 o["pitch"] = it["custos"]
             if syms[it["symbol"]]["cls"].startswith("accid."):
                 o.update(role=it.get("role"), user_heeded=it.get("user_heeded"))
+                if it.get("pitch"):
+                    o["pitch"] = it["pitch"]
             if it.get("clef"):
                 o["clef"] = it["clef"]
         for f in p["flags"]:
