@@ -3,14 +3,19 @@
 //
 // The left-hand group holds Pages, Project and Palette as tabs. A layout saved
 // before the Palette tab existed still gains that tab, next to Pages.
+// The staff pane sits under the facsimile. Its title lives in staff.ts so it
+// can be renamed in one place. A layout saved before that pane existed still
+// gains it, below the facsimile.
 import { createDockview, themeLight, type DockviewApi, type IContentRenderer } from "dockview-core";
 import { h, render, type ComponentType } from "preact";
 import { getSettings, updateSettings } from "./settings";
+import { STAFF_PANE_TITLE } from "./staff";
 import { toast } from "./store";
 
 const PANES: Record<string, { title: string; renderer?: "always" }> = {
   pages: { title: "Pages" },
   facsimile: { title: "Facsimile", renderer: "always" },
+  staff: { title: STAFF_PANE_TITLE, renderer: "always" },
   regions: { title: "Regions" },
   jobs: { title: "Jobs" },
   project: { title: "Project" },
@@ -46,10 +51,11 @@ function defaultLayout(api: DockviewApi) {
   const narrow = s.endsWith("phone");
   api.addPanel({ id: "facsimile", component: "facsimile", title: "Facsimile", renderer: "always" });
   if (narrow) {
-    for (const id of ["pages", "palette", "regions", "project", "jobs", "shortcuts"])
+    for (const id of ["staff", "pages", "palette", "regions", "project", "jobs", "shortcuts"])
       api.addPanel({ id, component: id, title: PANES[id].title, position: { referencePanel: "facsimile", direction: "within" }, inactive: true });
     return;
   }
+  api.addPanel({ id: "staff", component: "staff", title: PANES.staff.title, renderer: "always", position: { referencePanel: "facsimile", direction: "below" }, initialHeight: 148 });
   api.addPanel({ id: "pages", component: "pages", title: "Pages", position: { referencePanel: "facsimile", direction: "left" }, initialWidth: 360 });
   api.addPanel({ id: "project", component: "project", title: "Project", position: { referencePanel: "pages", direction: "within" }, inactive: true });
   api.addPanel({ id: "palette", component: "palette", title: "Palette", position: { referencePanel: "pages", direction: "within" }, inactive: true });
@@ -71,6 +77,16 @@ function ensureAllPanes(api: DockviewApi) {
         id, component: id, title: PANES[id].title,
         position: ref ? { referencePanel: ref.id, direction: "within" } : undefined,
         inactive: true,
+      });
+      continue;
+    }
+    // An older saved layout has no staff pane. Put it under the facsimile.
+    if (id === "staff") {
+      const facsimile = api.getPanel("facsimile");
+      api.addPanel({
+        id, component: id, title: PANES[id].title, renderer: "always",
+        position: facsimile ? { referencePanel: facsimile.id, direction: "below" } : undefined,
+        initialHeight: 148,
       });
       continue;
     }
