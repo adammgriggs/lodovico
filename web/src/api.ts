@@ -80,7 +80,7 @@ export type ReaderState = {
 export type SymbolReading = {
   staff: number | null; pos?: number; how?: string; y?: number; unsure?: boolean; pitch?: string; pname?: string; oct?: number;
   accid?: string | null; accid_ges?: string | null; heeded?: boolean | null; user_heeded?: boolean | null;
-  user_key_signature?: boolean | null; role?: string; note?: string | null;
+  user_key_signature?: boolean | null; role?: string; note?: string | null; editorial?: boolean;
   clef?: { shape?: string; line?: number; pos?: number };
 };
 export type PageReading = { page: string; staves: number; symbols: Record<string, SymbolReading>; flags: { staff: number; code: string; message: string; region?: string | null }[] };
