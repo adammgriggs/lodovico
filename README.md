@@ -422,9 +422,9 @@ carry it. If you restart Lodovico, use the new link.
   by 180°** button.
 * **Symbols**: choose kind *symbol* and a class before drawing, or change a
   region's class in the Regions pane.
-* **Correcting the reading** (see `docs/CORRECTIONS.md`). The palette under the
-  toolbar has notes and rests by value, accidentals, dot, custos, clefs and
-  ligatures.
+* **Correcting the reading** (see `docs/CORRECTIONS.md`). The Palette tab,
+  beside Pages and Project, has notes and rests by value, accidentals, dot,
+  custos, clefs and ligatures.
   * **Add symbol** (E): pick the type, then click the symbol on the page (a note,
     accidental or custos gets the staff position you clicked) or drag a box round it.
   * With a symbol selected, a palette button changes its type. ↑ / ↓ move a note,

@@ -1,5 +1,9 @@
 // The symbol palette of the correction tools: what can be added, and the value ladders
 // used by "longer" / "shorter".
+//
+// Notes and rests are listed separately here, but the Palette tab draws them as
+// one grid: each note sits above the rest of the same value. The longa is the
+// exception, because it has both a perfect rest and an imperfect rest.
 export type PaletteItem = { cls: string; short: string; label: string; group: string; keys?: string[] };
 
 export const PALETTE: PaletteItem[] = [
@@ -19,6 +23,7 @@ export const PALETTE: PaletteItem[] = [
   { cls: "rest.minima", short: "M", label: "Minim rest", group: "Rests" },
   { cls: "rest.semiminima", short: "sM", label: "Semiminim rest", group: "Rests" },
   { cls: "rest.fusa", short: "F", label: "Fusa rest", group: "Rests" },
+  { cls: "rest.semifusa", short: "sF", label: "Semifusa rest", group: "Rests" },
   { cls: "accid.flat", short: "♭", label: "Flat", group: "Signs" },
   { cls: "accid.sharp", short: "♯", label: "Sharp", group: "Signs" },
   { cls: "accid.natural", short: "♮", label: "Natural", group: "Signs" },
@@ -56,7 +61,19 @@ export const PALETTE: PaletteItem[] = [
 ];
 
 export const NOTE_VALUES = ["note.maxima", "note.longa", "note.brevis", "note.semibrevis", "note.minima", "note.semiminima", "note.fusa", "note.semifusa"];
-export const REST_VALUES = ["rest.maxima", "rest.longa.perfecta", "rest.longa.imperfecta", "rest.brevis", "rest.semibrevis", "rest.minima", "rest.semiminima", "rest.fusa"];
+export const REST_VALUES = ["rest.maxima", "rest.longa.perfecta", "rest.longa.imperfecta", "rest.brevis", "rest.semibrevis", "rest.minima", "rest.semiminima", "rest.fusa", "rest.semifusa"];
+
+/** One palette column: a note value, and the rest or rests of that same value. */
+export const VALUE_COLUMNS: { note: string; rests: string[] }[] = [
+  { note: "note.maxima", rests: ["rest.maxima"] },
+  { note: "note.longa", rests: ["rest.longa.perfecta", "rest.longa.imperfecta"] },
+  { note: "note.brevis", rests: ["rest.brevis"] },
+  { note: "note.semibrevis", rests: ["rest.semibrevis"] },
+  { note: "note.minima", rests: ["rest.minima"] },
+  { note: "note.semiminima", rests: ["rest.semiminima"] },
+  { note: "note.fusa", rests: ["rest.fusa"] },
+  { note: "note.semifusa", rests: ["rest.semifusa"] },
+];
 
 /** The next longer (delta -1) or shorter (+1) value of a note or rest class, or null. */
 export function stepValue(cls: string, delta: number): string | null {
@@ -91,8 +108,9 @@ export function boxAround(cls: string, x: number, y: number, space: number): [nu
   else if (cls === "fermata" || cls === "signum.congruentiae") [w, h] = [1.4, 1.2];
   else if (cls.startsWith("mensur.")) [w, h] = [1.7, 2.6];
   else if (cls.startsWith("proport.")) [w, h] = [1.1, 1.6];
-  else if (cls.startsWith("rest.longa.perfecta")) [w, h] = [0.6, 3];
+  else if (cls.startsWith("rest.longa.perfecta") || cls.startsWith("rest.maxima")) [w, h] = [0.6, 3];
   else if (cls.startsWith("rest.longa")) [w, h] = [0.6, 2];
+  else if (cls.startsWith("rest.semifusa")) [w, h] = [0.8, 1.2];
   else if (cls.startsWith("rest.")) [w, h] = [0.7, 1];
   else if (cls.startsWith("ligature")) [w, h] = [3, 2];
   const W = Math.max(3, w * space), H = Math.max(3, h * space);

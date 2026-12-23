@@ -1,0 +1,28 @@
+Emmentaler / Parmesan font licence
+=================================
+
+The outlines shipped next to this file were taken from LilyPond's Emmentaler
+font (emmentaler-20.otf, version 2.24.4). That font is built from the Metafont
+sources in LilyPond's mf/ directory, including the parmesan-*.mf files.
+
+LilyPond states:
+
+  The files under mf/ form a font, and this font is dual-licensed
+  under the GPL+Font exception and the SIL Open Font License (OFL).
+  A copy of the OFL is in the file LICENSE.OFL.
+
+  The font exception for the GPL stipulates the following exception:
+
+    If you create a document which uses fonts included in LilyPond,
+    and embed this font or unaltered portions of this font into the
+    document, then this font does not by itself cause the resulting
+    document to be covered by the GNU General Public License.  This
+    exception does not however invalidate any other reasons why the
+    document might be covered by the GNU General Public License.
+    If you modify one or more of the fonts, you may extend this
+    exception to your version of the fonts but you are not obliged
+    to do so.  If you do not wish to do so, delete this exception
+    statement from your version.
+
+The SIL Open Font License 1.1 is in Emmentaler-OFL.txt.
+Lodovico itself stays all rights reserved; this note records only the font.
