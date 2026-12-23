@@ -4,7 +4,7 @@
 // symbol all go through here, so every pane uses the same undo steps.
 // The right-click menu adds a rest or a clef change with the same addSymbol
 // path as a click on the page.
-import { api, type Layout, type Page, type PageReading, type ProjectState, type Region, type Rights } from "./api";
+import { api, createProfileCopy, fetchProfiles, selectProjectProfile, type Layout, type Page, type PageReading, type ProfileRecord, type ProjectState, type Region, type Rights } from "./api";
 import { hasPosition, stepValue, storesPlace } from "./palette";
 import { getState, setState, showError, toast } from "./store";
 import { clearHistory, grouped, perform } from "./undo";
@@ -443,6 +443,81 @@ export async function setReader(patch: { recogniser?: "detector" | "staff-ctc"; 
   } catch (e) {
     showError(e);
   }
+}
+
+/** The profile this project is pointed at. Missing means the shipped base profile. */
+export function currentProfileId(): string {
+  const p = getState().project;
+  return p?.profile_id || p?.reader?.profile_id || "base";
+}
+
+function unusedProfileName(wanted: string, taken: ProfileRecord[]): string {
+  const names = new Set(taken.map((p) => p.name.toLocaleLowerCase()));
+  const base = wanted.trim() || "This project's reader";
+  if (!names.has(base.toLocaleLowerCase())) return base;
+  let n = 2;
+  while (names.has(`${base} (${n})`.toLocaleLowerCase())) n += 1;
+  return `${base} (${n})`;
+}
+
+/** Point this project at another recognition profile. The profile itself is not copied. */
+export async function useProfile(profileId: string) {
+  const h = handle();
+  try {
+    await selectProjectProfile(h, profileId);
+    await refresh();
+  } catch (e) {
+    showError(e);
+  }
+}
+
+/**
+ * Copy the profile this project uses, under the name the owner typed, and
+ * point the project at the copy. Later adaptation writes only to that copy.
+ */
+export async function copyAndUseProfile(name: string): Promise<boolean> {
+  const h = handle();
+  const wanted = name.trim();
+  if (!wanted) {
+    toast("Type a name for the new profile.", "", "info");
+    return false;
+  }
+  try {
+    const parent = currentProfileId();
+    const made = await createProfileCopy(wanted, parent);
+    await selectProjectProfile(h, made.id);
+    await refresh();
+    toast(`This project now uses ${made.name}.`, "The shipped base profile was not changed.", "info");
+    return true;
+  } catch (e) {
+    showError(e);
+    return false;
+  }
+}
+
+/**
+ * Turn adaptation on or off. If the project is still on the read-only base
+ * profile, first make a copy and switch to it, so later corrections can be learned.
+ */
+export async function setAdapt(learn: boolean) {
+  if (learn) {
+    const p = getState().project;
+    const pid = currentProfileId();
+    const readOnly = pid === "base" || !!p?.reader?.profile_read_only;
+    if (readOnly) {
+      try {
+        const list = await fetchProfiles();
+        const title = (p?.summary?.title || "This project").trim() || "This project";
+        const name = unusedProfileName(`${title} reader`, list);
+        const made = await createProfileCopy(name, pid === "base" ? "base" : pid);
+        await selectProjectProfile(handle(), made.id);
+      } catch (e) {
+        showError(e);
+        return;
+      }
+    }
+  }
+  await setReader({ learn });
 }
 
 export async function resetReader() {

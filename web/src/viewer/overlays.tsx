@@ -6,7 +6,7 @@
 // lyric underlay with dashed links from each syllable to its note.
 import type { Layout, Region, SymbolReading, UnderlaySyllable } from "../api";
 import { KIND_COLOURS } from "../project";
-import { spell } from "../notenames";
+import { spell, spellLetter } from "../notenames";
 import { showSymbol } from "../review";
 import { ledgerPositions, staffAt, yForPos } from "../snap";
 import { getState } from "../store";
@@ -226,12 +226,17 @@ export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp }: { cls
   );
 }
 
+/** Extra words on a facsimile label: a note's spelled pitch, or an accidental's letter. */
 function symbolNote(r: Region, rd?: SymbolReading): string {
   if (r.kind !== "symbol") return "";
   let t = "";
   if ((r.cls || "").startsWith("note.") && rd?.pname) {
     t += ` ${spell(rd.pname, rd.oct, rd.accid_ges, getState().noteLanguage)}${rd.how === "user" ? "*" : ""}`;
   } else if (rd?.pitch && (r.cls || "").startsWith("note.")) t += ` ${rd.pitch}${rd.how === "user" ? "*" : ""}`;
+  // An accidental is tagged with the letter of the staff step it sits on, without an octave.
+  if ((r.cls || "").startsWith("accid.") && rd?.pname) {
+    t += ` ${spellLetter(rd.pname, getState().noteLanguage)}${rd.how === "user" ? "*" : ""}`;
+  }
   if ((r.cls || "").startsWith("accid.") && (r.heeded === false || rd?.heeded === false)) t += " unheeded";
   if (r.edited) t += " ✎";
   return t;
