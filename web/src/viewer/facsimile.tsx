@@ -15,7 +15,7 @@ import { nextSymbol, readingOrder, showSymbol } from "../review";
 import { acceptRegion, addSymbol, changeRegion, correctSymbol, createRegion, deleteRegion, detectLayout, detectSymbols, KIND_COLOURS, KINDS, loadLayout, loadReading, loadVocabulary, pageRegions, refresh, rejectRegion, stepPage, stepPitch, stepSymbolValue, toggleDot, toggleHeeded, turnPage, vocabulary } from "../project";
 import { cycleEnharmonic, cycleMensuration, durationLabel, enterLetter, enterMensuration, enterRest, leaveNoteInput, octaveSelected, setDuration, setNoteLayout, stepSelected, toggleAccidental, toggleColourKey, toggleDotKey, toggleNoteInput, cursorSpot } from "../noteinput";
 import { boxAround, hasPosition, isTimeSign, PALETTE } from "../palette";
-import { placeAt, staffAt, storesPlace, yForPos } from "../snap";
+import { placeAt, staffAt, staffBandY, storesPlace, yForPos } from "../snap";
 import { getState, setState, showError, toast, useStore } from "../store";
 import { redo, undo } from "../undo";
 import { applyResize, clampBox, cycleStack, HANDLES, machineRead, MIN_SIZE, norm, nudgeBox, NUDGE, NUDGE_FAR, stackAtPoint, largestFirst, type Box, type Carry, type Drag, type UnderlayLink } from "./interaction";
@@ -562,6 +562,7 @@ export function FacsimilePanel() {
   }, []);
 
   const lastStaff = useRef<number | null>(null);
+  const lastPage = useRef<string | null>(null);
   // Horizontal: keep the 60% centring band. Vertical: follow the staff, not pitch leaps.
   useEffect(() => {
     if (!getState().followSymbol) return;
@@ -581,9 +582,16 @@ export function FacsimilePanel() {
       const xTarget = recenterHorizontal(bounds, center, p);
       const st = staffAt(layoutRef.current, cx, cy);
       let yTarget: number | null = null;
+      // A new page is a new set of staves, even when the staff numbers match.
+      if (page.id !== lastPage.current) {
+        lastStaff.current = null;
+        lastPage.current = page.id;
+      }
       if (st && lastStaff.current !== st.index) {
-        const top = vp.imageToViewportCoordinates(cx, st.snapY - st.space * 4);
-        const bot = vp.imageToViewportCoordinates(cx, st.snapY);
+        // Use the five-line staff, not the snapped height of this one symbol.
+        const band = staffBandY(st);
+        const top = vp.imageToViewportCoordinates(cx, band.top);
+        const bot = vp.imageToViewportCoordinates(cx, band.bottom);
         yTarget = staffVerticalTarget(bounds, center, top.y, bot.y);
         lastStaff.current = st.index;
       }

@@ -77,9 +77,13 @@ From the command line: `lodovico export-mscz "My project" voice.mscz`.
 ## 8. The screens
 
 `web/src/viewer/facsimile.tsx` is the page viewer. Zoom and the mini inset
-are in `viewport.ts`. Moving and resizing boxes — including click to pick up
-and click to put down — are in `interaction.ts`. Boxes and the Add-Symbol
-shadow are overlay layers in `overlays.tsx`.
+are in `viewport.ts`. The click mapping for that inset, and the staff-band
+maths used when the view follows a staff, are in `inset.ts`. Moving and
+resizing boxes — including click to pick up and click to put down — are in
+`interaction.ts`. Boxes and the Add-Symbol shadow are overlay layers in
+`overlays.tsx`. The Regions pane in `web/src/panels.tsx` shows the reading
+of the selected symbol and lets you choose the reader and the recognition
+profile.
 
 ## 9. Suggested reading order
 

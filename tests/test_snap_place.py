@@ -21,6 +21,9 @@ CASES = [
     "ligature_unchanged",
     "note_names_and_review_order",
     "midi_spelling_and_menu",
+    "staff_band_from_any_step",
+    "staff_follow_centres_the_real_band",
+    "inset_click_uses_the_page_not_the_margins",
     "bad_input",
 ]
 

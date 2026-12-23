@@ -4,10 +4,10 @@
 // Project pane opens it, so the numbers stay one click away without taking
 // space from transcription.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, type Layout, type Region, type Rights, type Source } from "./api";
+import { api, fetchProfiles, type Layout, type ProfileRecord, type Region, type Rights, type Source } from "./api";
 import { ACTIONS, assign, bindings, clearBinding, comboFromEvent, resetKeymap, setCapturing } from "./keymap";
-import { acceptRegion, bulkSuggestions, changeRegion, checkStaff, correctSymbol, deleteRegion, detectLayout, detectSymbols, exportMscz, exportTraining, forgetRejections, KIND_COLOURS, KINDS, loadLayout, loadVocabulary, openProject, pageSuggestions, refresh, rejectRegion, resetReader, savePiece, saveRights, setReader, stepPitch, stepSymbolValue, toggleDot, toggleHeeded, vocabulary } from "./project";
-import { NOTE_LANGUAGES, spell } from "./notenames";
+import { acceptRegion, bulkSuggestions, changeRegion, checkStaff, copyAndUseProfile, correctSymbol, deleteRegion, detectLayout, detectSymbols, exportMscz, exportTraining, forgetRejections, KIND_COLOURS, KINDS, loadLayout, loadVocabulary, openProject, pageSuggestions, refresh, rejectRegion, resetReader, savePiece, saveRights, setAdapt, setReader, stepPitch, stepSymbolValue, toggleDot, toggleHeeded, useProfile, vocabulary } from "./project";
+import { NOTE_LANGUAGES, spell, spellLetter } from "./notenames";
 import { readingOrder, showSymbol } from "./review";
 import { updateSettings } from "./settings";
 import { hasPosition } from "./palette";
@@ -89,7 +89,7 @@ function SymbolCorrection({ r }: { r: Region }) {
       <p class="reading" data-testid="symbol-reading">
         {rd == null ? "Reading…" : rd.staff == null ? "Not on a staff that was found." :
           isNote ? <>Reads <b>{rd.pname ? spell(rd.pname, rd.oct, rd.accid_ges, noteLanguage) : (rd.pitch || "?")}</b> · staff {rd.staff}, position {rd.pos}{rd.how === "user" ? " (set by you)" : ""}{rd.unsure ? " · unsure" : ""}</>
-          : isAcc ? <>Staff {rd.staff}, position {rd.pos}{rd.how === "user" ? " (set by you)" : ""} · {accidentalReading(rd, r)}</>
+          : isAcc ? <>{rd.pname ? <><b>{spellLetter(rd.pname, noteLanguage)}</b> · </> : null}Staff {rd.staff}, position {rd.pos}{rd.how === "user" ? " (set by you)" : ""} · {accidentalReading(rd, r)}</>
           : <>Staff {rd.staff}{rd.pitch ? ` · ${rd.pitch}` : ""}</>}
       </p>
       <div class="row">
@@ -231,8 +231,15 @@ export function RegionsPanel() {
   const [minConf, setMinConf] = useState(0.8);
   const [layout, setLayout] = useState<Layout | null>(null);
   const [, setVocabReady] = useState(0);
+  const [profiles, setProfiles] = useState<ProfileRecord[]>([]);
+  const [newProfileName, setNewProfileName] = useState("");
   const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => void loadVocabulary().then(() => setVocabReady(1)).catch(() => undefined), []);
+  useEffect(() => {
+    let stop = false;
+    fetchProfiles().then((list) => { if (!stop) setProfiles(list); }).catch(() => { if (!stop) setProfiles([]); });
+    return () => { stop = true; };
+  }, [project?.handle, project?.profile_id]);
   useEffect(() => {
     const page = project?.pages.find((p) => p.id === pageId);
     if (!page) { setLayout(null); return; }
@@ -262,9 +269,33 @@ export function RegionsPanel() {
             <option value="staff-ctc">Whole staff</option>
           </select>
         </label>
-        <label class="toggle" title="Off unless you turn it on. After you correct a misreading, Lodovico adapts a private copy of the whole-staff reader. The original is never changed. A change you mark as 'the source is wrong' is not used.">
+        <label class="toggle" title="The recognition weights this project uses. Switching does not copy or train anything.">
+          Profile
+          <select data-testid="project-profile" value={project.profile_id || "base"}
+            onChange={(e) => useProfile((e.target as HTMLSelectElement).value)}>
+            {(profiles.length ? profiles : [{ id: "base", name: "Base (shipped readers)", read_only: true }]).map((p) => (
+              <option value={p.id}>{p.name}{p.read_only ? " (read only)" : ""}</option>
+            ))}
+          </select>
+        </label>
+        <label class="toggle" title="Make a new profile as a copy of the current one, then point this project at the copy.">
+          New profile
+          <input data-testid="new-profile-name" value={newProfileName} maxLength={200}
+            placeholder="Name"
+            onInput={(e) => setNewProfileName((e.target as HTMLInputElement).value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void copyAndUseProfile(newProfileName).then((ok) => { if (ok) setNewProfileName(""); });
+              }
+            }} />
+        </label>
+        <button type="button" data-testid="copy-profile" title="Copy the current profile under that name and use the copy"
+          onClick={() => void copyAndUseProfile(newProfileName).then((ok) => { if (ok) setNewProfileName(""); })}>
+          Copy profile</button>
+        <label class="toggle" title="Off unless you turn it on. After you correct a misreading, Lodovico adapts a private copy of the whole-staff reader. The original is never changed. A change you mark as 'the source is wrong' is not used. If this project is still on the base profile, a copy is made first.">
           <input type="checkbox" data-testid="learn-recogniser" checked={!!project.reader?.learn}
-            onChange={(e) => setReader({ learn: (e.target as HTMLInputElement).checked })} />
+            onChange={(e) => setAdapt((e.target as HTMLInputElement).checked)} />
           Adapt this project</label>
         {project.reader?.adapted && <button type="button" class="quiet" data-testid="reset-recogniser" onClick={() => resetReader()}>Reset reader</button>}
         {project.reader?.fallback && <p class="hint" data-testid="reader-fallback">{project.reader.fallback}</p>}

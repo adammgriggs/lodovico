@@ -72,7 +72,10 @@ export type UnderlaySyllable = {
   word_end?: boolean; editorial?: boolean; status?: "confirmed" | "suggested";
   confidence?: number | null; origin?: string; language?: string; edited?: string;
 };
-export type ReaderState = { recogniser: "detector" | "staff-ctc"; learn: boolean; adapted: boolean; fallback: string };
+export type ReaderState = {
+  recogniser: "detector" | "staff-ctc"; learn: boolean; adapted: boolean; fallback: string;
+  profile_id?: string; profile_name?: string; profile_read_only?: boolean;
+};
 // What the reader reads now for one symbol region (with the person's corrections applied).
 export type SymbolReading = {
   staff: number | null; pos?: number; how?: string; y?: number; unsure?: boolean; pitch?: string; pname?: string; oct?: number;
@@ -222,6 +225,16 @@ export function fetchMetricsOverview(): Promise<MetricsOverview> {
 export async function fetchProfiles(): Promise<ProfileRecord[]> {
   const data = await api<{ profiles: ProfileRecord[] }>("GET", "/api/profiles");
   return Array.isArray(data?.profiles) ? data.profiles : [];
+}
+
+/** POST /api/profiles — a new profile copied from parent_id (the current one, unless named). */
+export function createProfileCopy(name: string, parentId: string): Promise<ProfileRecord> {
+  return api<ProfileRecord>("POST", "/api/profiles", { name, parent_id: parentId, blank: false });
+}
+
+/** POST /api/p/{h}/profile — point this project at an existing profile. */
+export function selectProjectProfile(handle: string, profileId: string): Promise<{ profile_id: string; name: string }> {
+  return api("POST", `/api/p/${handle}/profile`, { profile_id: profileId });
 }
 
 /** GET /api/profiles/{id}/metrics — snapshots and the training log for one profile. */
