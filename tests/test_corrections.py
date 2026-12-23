@@ -190,6 +190,28 @@ def test_corrections_survive_finding_symbols_again(proj):
 
 
 # ------------------------------------------------------------------- the reading
+def test_reading_names_the_letter_of_an_accidental(proj):
+    """An accidental is tagged with the letter of the staff step it sits on,
+    using the clef in force, the same way a note on that step gets its letter.
+    The accidental's role and the note's sounding pitch stay as they were."""
+    from lodovico.reading import page_reading
+    ops.add_region(proj, "p-0001", [20, int(_y(2) - 20), 16, 40], kind="symbol", cls="clef.G", pos=2)
+    flat = ops.add_region(proj, "p-0001", _box(50, 4, w=10, h=22), kind="symbol", cls="accid.flat", pos=4)
+    note = ops.add_region(proj, "p-0001", _box(80, 4), kind="symbol", cls="note.semibrevis", pos=4)
+    rd = page_reading(proj, "p-0001")
+    assert rd["symbols"][flat.id]["pname"] == "b" and rd["symbols"][flat.id]["oct"] == 4
+    assert rd["symbols"][flat.id]["role"] == "signature"
+    assert rd["symbols"][note.id]["pname"] == "b" and rd["symbols"][note.id]["pitch"] == "b4"
+    assert rd["symbols"][note.id]["accid_ges"] == "f"
+    # A later sharp on E5 (position 7) is a source accidental on that letter.
+    sharp = ops.add_region(proj, "p-0001", _box(120, 7, w=8, h=16), kind="symbol", cls="accid.sharp", pos=7)
+    e = ops.add_region(proj, "p-0001", _box(140, 7), kind="symbol", cls="note.semibrevis", pos=7)
+    rd2 = page_reading(proj, "p-0001")
+    assert rd2["symbols"][sharp.id]["pname"] == "e" and rd2["symbols"][sharp.id]["oct"] == 5
+    assert rd2["symbols"][sharp.id]["role"] == "source"
+    assert rd2["symbols"][e.id]["accid_ges"] == "s"
+
+
 def test_reading_honours_the_owners_key_signature_choice(proj):
     """G2, B-flat signature, then a flat on E before the first note. Marking
     that E-flat not a key signature leaves later E notes natural, except the

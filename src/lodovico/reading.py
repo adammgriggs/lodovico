@@ -88,10 +88,13 @@ def page_reading(project, page_id: str) -> dict:
 
     Each symbol: staff (1-based, None = on no staff found), pos (staff position, 0 = bottom
     line), how ("user" when the person set it), y (image y of the head); for notes
-    pname/oct/pitch, accid, accid_ges, heeded; for accidentals role ("signature"/"source"),
-    user_heeded (the person's setting, None = default), user_key_signature (the person's
-    key-signature choice, None = follow the reading) and heeded (in effect now).
-    A staff-start flat that is not a signature has role "unlikely"."""
+    pname/oct/pitch, accid, accid_ges, heeded; for accidentals pname/oct of the staff
+    step they sit on (the letter the clef in force gives that step, the same way a note
+    gets its letter), role ("signature"/"source"), user_heeded (the person's setting,
+    None = default), user_key_signature (the person's key-signature choice, None =
+    follow the reading) and heeded (in effect now).
+    A staff-start flat that is not a signature has role "unlikely".
+    Naming the letter of an accidental does not change how that accidental is read."""
     from .detect import read_layout
     from .pitch import read_staff_pitches
     pg = project.data.page(page_id)
@@ -126,13 +129,21 @@ def page_reading(project, page_id: str) -> dict:
         except (E.LodovicoError, ValueError, IndexError, TypeError, FloatingPointError) as e:
             flags.append({"staff": si + 1, "code": "READ_FAILED", "message": f"This staff could not be read ({e})."[:300]})
             continue
+        # Keep the clef that entered this staff. After the read, p["clef"] is the
+        # clef at the end, which would mis-letter an accidental before a change.
+        incoming_clef = dict(clef) if isinstance(clef, dict) else None
         clef, sig = p["clef"], p["signature"]
         active, suspended = p.get("active"), p.get("suspended")
+        # The clef in force starts as the one carried from the staff before, then
+        # changes when this staff shows a new clef. Accidentals use that clef.
+        clef_now = incoming_clef
         for it in p["items"]:
             rid = syms[it["symbol"]]["id"]
             o = out[rid]
             o.update(staff=si + 1, pos=it.get("pos"), how=it.get("how"), y=it.get("y"),
                      unsure=bool(it.get("unsure")))
+            if isinstance(it.get("clef"), dict):
+                clef_now = it["clef"]
             if "pname" in it:
                 o.update(pname=it["pname"], oct=it["oct"], pitch=f"{it['pname']}{it['oct']}",
                          accid=it.get("accid"), accid_ges=it.get("accid_ges"), heeded=it.get("heeded"),
@@ -144,6 +155,9 @@ def page_reading(project, page_id: str) -> dict:
                          user_key_signature=it.get("user_key_signature"))
                 if it.get("pitch"):
                     o["pitch"] = it["pitch"]
+                named = _letter_of_step(clef_now, it.get("pos"))
+                if named:
+                    o["pname"], o["oct"] = named
             if it.get("clef"):
                 o["clef"] = it["clef"]
         for f in p["flags"]:
@@ -157,6 +171,24 @@ def page_reading(project, page_id: str) -> dict:
             out[a]["heeded"] = o.get("heeded")
             out[a]["note"] = next((k for k, v in out.items() if v is o), None)
     return {"page": page_id, "staves": len(lines), "symbols": out, "flags": flags}
+
+
+def _letter_of_step(clef, pos) -> tuple[str, int] | None:
+    """The letter and octave a staff step names under the clef in force.
+
+    Notes already get this letter from the pitch reader. An accidental sits on
+    a staff step too, so the same clef and the same counting give its letter.
+    Returns None when there is no clef yet, or the step is not a whole number.
+    """
+    if not isinstance(clef, dict) or isinstance(pos, bool) or not isinstance(pos, int):
+        return None
+    from .pitch.read import CLEF_REF, diatonic, name
+    shape = clef.get("shape")
+    cpos = clef.get("pos")
+    if shape not in ("C", "F", "G") or isinstance(cpos, bool) or not isinstance(cpos, int):
+        return None
+    letter, octave = CLEF_REF["clef." + shape]
+    return name(diatonic(letter, octave) + (pos - cpos))
 
 
 def measured_position(project, region) -> int | None:

@@ -3,13 +3,16 @@
 //
 // Deep zoom goes to eight screen pixels per image pixel, so a single note
 // head can fill the view. A click on the mini inset jumps the main view to
-// that spot; the inset itself is never dragged. When the reader walks from
-// symbol to symbol, the page follows sideways inside a middle band, and
-// follows up or down only when the staff changes.
+// that spot on the page, even near the left or right edge; a click in the
+// empty margin beside the miniature page goes to the nearest page edge.
+// The inset itself is never dragged. When the reader walks from symbol to
+// symbol, the page follows sideways inside a middle band, and follows up
+// or down only when the staff changes.
 import OpenSeadragon from "openseadragon";
 
-export type ViewRect = { x: number; y: number; width: number; height: number };
-export type ViewPoint = { x: number; y: number };
+export type { ViewRect, ViewPoint } from "./inset";
+export { fittedPageInInset, insetClickOnPage, staffVerticalTarget } from "./inset";
+import { fittedPageInInset, insetClickOnPage, type ViewPoint, type ViewRect } from "./inset";
 export type Xf = { ox: number; oy: number; s: number };
 
 /** Deep zoom: eight screen pixels per image pixel. */
@@ -91,28 +94,40 @@ export function recenterHorizontal(bounds: ViewRect, center: ViewPoint, point: V
   return xOut ? point.x : null;
 }
 
-/** Keep a staff in view. Returns a new centre y, or null when the staff is already visible. */
-export function staffVerticalTarget(bounds: ViewRect, center: ViewPoint, staffTop: number, staffBottom: number): number | null {
-  if (!(bounds.height > 0)) return null;
-  const pad = bounds.height * 0.08;
-  const top = Math.min(staffTop, staffBottom);
-  const bottom = Math.max(staffTop, staffBottom);
-  if (top >= bounds.y + pad && bottom <= bounds.y + bounds.height - pad) return null;
-  return (top + bottom) / 2;
-}
-
 /** Map a click on the mini inset to a point on the page image, then recentre the main view. */
 export function jumpFromInset(v: any, clientX: number, clientY: number) {
-  const nav = v?.navigator?.element as HTMLElement | undefined;
-  if (!nav || !v?.viewport || !v.world?.getItemAt(0)) return;
-  const r = nav.getBoundingClientRect();
+  const nav = v?.navigator;
+  const el = nav?.element as HTMLElement | undefined;
+  if (!el || !v?.viewport || !v.world?.getItemAt(0)) return;
+  const r = el.getBoundingClientRect();
   if (!(r.width > 1) || !(r.height > 1)) return;
-  const fx = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
-  const fy = Math.min(1, Math.max(0, (clientY - r.top) / r.height));
   const item = v.world.getItemAt(0);
   const size = item.getContentSize();
-  const imgX = fx * size.x;
-  const imgY = fy * size.y;
+  let page: { left: number; top: number; width: number; height: number } | null = null;
+  // Prefer the inset's own viewport: it knows where the miniature page sits,
+  // including the empty margins beside a portrait page.
+  try {
+    const navItem = nav.world?.getItemAt?.(0) || item;
+    const bounds = navItem.getBounds?.();
+    if (bounds && nav.viewport?.pixelFromPoint) {
+      const tl = nav.viewport.pixelFromPoint(bounds.getTopLeft(), true);
+      const br = nav.viewport.pixelFromPoint(bounds.getBottomRight(), true);
+      const width = br.x - tl.x;
+      const height = br.y - tl.y;
+      if (width > 1 && height > 1) page = { left: r.left + tl.x, top: r.top + tl.y, width, height };
+    }
+  } catch {
+    page = null;
+  }
+  if (!page) {
+    const fitted = fittedPageInInset(r.width, r.height, size.x, size.y);
+    if (!fitted) return;
+    page = { left: r.left + fitted.left, top: r.top + fitted.top, width: fitted.width, height: fitted.height };
+  }
+  const hit = insetClickOnPage(clientX, clientY, page);
+  if (!hit) return;
+  const imgX = hit.fx * size.x;
+  const imgY = hit.fy * size.y;
   const vpPoint = v.viewport.imageToViewportCoordinates(imgX, imgY);
   v.viewport.panTo(vpPoint, false);
   v.viewport.applyConstraints(true);

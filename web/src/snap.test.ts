@@ -1,11 +1,12 @@
 // Geometry of placement snap. Run through web/run-snap-test.mjs (one case name on argv).
 import assert from "node:assert/strict";
 import { chooseSpelling, nextSpelling, spellingsOf } from "./midi";
-import { spell } from "./notenames";
+import { spell, spellLetter } from "./notenames";
 import { clampMenu } from "./viewer/contextmenu";
+import { fittedPageInInset, insetClickOnPage, staffVerticalTarget } from "./viewer/inset";
 import { noteHead } from "./noteplace";
 import { readingOrder, showSymbol } from "./review";
-import { ledgerPositions, placeAt, storesPlace } from "./snap";
+import { ledgerPositions, placeAt, staffAt, staffBandY, storesPlace } from "./snap";
 
 const SPACE = 20;
 const X0 = 50;
@@ -173,6 +174,9 @@ const tests: Record<string, () => void> = {
     assert.equal(spell("e", 4, "f", "nederlands"), "es4");
     assert.equal(spell("c", 4, "ss"), "C𝄪4");
     assert.equal(spell("b", 3, "ff"), "B𝄫3");
+    assert.equal(spellLetter("b"), "B");
+    assert.equal(spellLetter("b", "deutsch"), "h");
+    assert.equal(spellLetter("e", "italiano"), "mi");
     const layoutNow = layout();
     const a = { id: "a", kind: "symbol", x: 100, y: yOf(4) - 8, w: 20, h: 16 };
     const b = { id: "b", kind: "symbol", x: 300, y: yOf(4) - 8, w: 20, h: 16 };
@@ -196,6 +200,50 @@ const tests: Record<string, () => void> = {
     const placed = clampMenu(500, 40, 200, 120, { left: 360, top: 20, right: 900, bottom: 700 });
     assert.ok(placed.x >= 368 && placed.x + 200 <= 892);
     assert.ok(placed.y >= 28);
+  },
+  staff_band_from_any_step() {
+    // A note on the top line used to make the follow band sit above the staff,
+    // because snapY is the snapped height of that note, not the bottom line.
+    const topNote = staffAt(layout(), 200, yOf(8));
+    assert.ok(topNote);
+    const band = staffBandY(topNote!);
+    assert.ok(Math.abs(band.top - yOf(8)) < 1e-6);
+    assert.ok(Math.abs(band.bottom - yOf(0)) < 1e-6);
+    const mid = staffAt(layout(), 200, yOf(4));
+    assert.ok(mid);
+    const midBand = staffBandY(mid!);
+    assert.ok(Math.abs(midBand.top - yOf(8)) < 1e-6);
+    assert.ok(Math.abs(midBand.bottom - yOf(0)) < 1e-6);
+    // The old formula (snapY - 4 spaces .. snapY) is the staff only on the bottom line.
+    assert.ok(Math.abs((topNote!.snapY - topNote!.space * 4) - yOf(8)) > SPACE);
+  },
+  staff_follow_centres_the_real_band() {
+    const view = { x: 0, y: 0, width: 1, height: 0.4 };
+    const centre = { x: 0.5, y: 0.2 };
+    // Staff sitting below the view: follow should aim at the staff middle.
+    const y = staffVerticalTarget(view, centre, 0.7, 0.85);
+    assert.ok(y != null && Math.abs(y - 0.775) < 1e-9);
+    // Staff already fully in view: leave the centre alone.
+    assert.equal(staffVerticalTarget(view, centre, 0.1, 0.25), null);
+  },
+  inset_click_uses_the_page_not_the_margins() {
+    // Portrait page in a landscape inset: empty margins on left and right.
+    const page = fittedPageInInset(200, 150, 1000, 2000);
+    assert.ok(page);
+    assert.ok(Math.abs(page!.width - 75) < 1e-6);
+    assert.ok(Math.abs(page!.left - 62.5) < 1e-6);
+    // Click on the left edge of the miniature page goes to the page's left edge.
+    const left = insetClickOnPage(62.5, 75, page!);
+    assert.ok(left && Math.abs(left.fx) < 1e-9);
+    // The old mapping treated that click as a fraction of the whole inset.
+    assert.ok(Math.abs(62.5 / 200 - 0.3125) < 1e-9);
+    // Click in the empty left margin goes to the nearest page edge.
+    const margin = insetClickOnPage(10, 75, page!);
+    assert.ok(margin && margin.fx === 0);
+    const right = insetClickOnPage(190, 75, page!);
+    assert.ok(right && right.fx === 1);
+    const mid = insetClickOnPage(100, 75, page!);
+    assert.ok(mid && Math.abs(mid.fx - 0.5) < 1e-9);
   },
   bad_input() {
     assert.doesNotThrow(() => placeAt("note.minima", Number.NaN, Number.NaN, null, null));
