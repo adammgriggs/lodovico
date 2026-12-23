@@ -1,5 +1,6 @@
 // Keyboard note entry. Letters choose a pitch, number keys a mensural value.
 // Every change is a reading correction (the page was misread), and undo puts it back.
+// A rest uses the same value as the current note, including the semifusa.
 import type { Region } from "./api";
 import { noteHead } from "./noteplace";
 import { boxAround, hasPosition, isTimeSign, TIME_SIGNS } from "./palette";
@@ -170,7 +171,8 @@ function referencePitch(staffIndex: number | null, x: number, exclude: string | 
 }
 
 function restClass(dur: string): string | null {
-  if (dur === "semifusa") return null;
+  // A longa rest entered from the keyboard is the imperfect (two-space) rest.
+  // The perfect longa rest can still be chosen from the palette.
   if (dur === "longa") return "rest.longa.imperfecta";
   return `rest.${dur}`;
 }
@@ -300,11 +302,7 @@ export function setDuration(id: string) {
     if (cls !== next) correctSymbol(sel, { cls: next }, "duration");
   } else if (cls.startsWith("rest.")) {
     const rest = restClass(id);
-    if (!rest) {
-      toast("There is no semifusa rest.", "The shortest rest is a fusa.", "info");
-      return;
-    }
-    if (cls !== rest) correctSymbol(sel, { cls: rest }, "duration");
+    if (rest && cls !== rest) correctSymbol(sel, { cls: rest }, "duration");
   }
 }
 
@@ -390,11 +388,7 @@ export function enterRest() {
 
 async function enterRestNow() {
   const dur = getState().noteDur;
-  let cls = restClass(dur);
-  if (!cls) {
-    toast("There is no semifusa rest. A fusa rest was entered instead.", "", "info");
-    cls = "rest.fusa";
-  }
+  const cls = restClass(dur) || "rest.fusa";
   const sel = selected();
   if (sel && ((sel.cls || "").startsWith("note.") || (sel.cls || "").startsWith("rest."))) {
     if (sel.cls !== cls) correctSymbol(sel, { cls }, "rest");

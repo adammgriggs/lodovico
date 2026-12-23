@@ -90,11 +90,11 @@ start. An old bookmark will not get you in.
    staff**, which reads each staff as one line. That choice, and the
    optional adaptation, are described in
    [STAFF_CTC.md](STAFF_CTC.md).
-6. Correct what is wrong. The palette under the toolbar has note and
-   rest values, accidentals, the dot, custos, the fermata, the signum,
-   clefs, ligatures, and the time signs (C, cut C, O, cut O, the dotted
-   and reversed signs, and the figures 3, 3/2 and 2, including C3 and
-   cut C 3).
+6. Correct what is wrong. The Palette tab, beside Pages and Project,
+   has note and rest values, accidentals, the dot, custos, the fermata,
+   the signum, clefs, ligatures, and the time signs (C, cut C, O, cut O,
+   the dotted and reversed signs, and the figures 3, 3/2 and 2, including
+   C3 and cut C 3). Notes sit above the rests of the same value.
    * **E** adds a symbol. Pick a sign in the palette. A light-blue
      shadow follows the pointer over a staff and sits on the nearest
      line or space. Above or below the staff it draws ledger lines.

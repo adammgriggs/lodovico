@@ -1,11 +1,17 @@
-"""Turn the recognised symbols of one staff (classes from lodovico.vocab) into rhythm tokens."""
+"""Turn the recognised symbols of one staff into rhythm tokens.
+
+Each stored class, such as note.minima or rest.semifusa, becomes the short
+name the duration reader already understands. A semifusa rest is read as a
+semifusa, the same length as a semifusa note. Symbols that have no duration
+of their own, such as a clef or a custos, are skipped here.
+"""
 from __future__ import annotations
 
 NOTE = {"maxima": "Mx", "longa": "L", "brevis": "B", "semibrevis": "S", "minima": "M", "semiminima": "Sm",
         "fusa": "F", "semifusa": "Sf"}
 REST = {"rest.maxima": ("Mx", None), "rest.longa.perfecta": ("L", 3), "rest.longa.imperfecta": ("L", 2),
         "rest.brevis": ("B", None), "rest.semibrevis": ("S", None), "rest.minima": ("M", None),
-        "rest.semiminima": ("Sm", None), "rest.fusa": ("F", None)}
+        "rest.semiminima": ("Sm", None), "rest.fusa": ("F", None), "rest.semifusa": ("Sf", None)}
 from .signs import near_sign, parse_class
 # no duration of their own (pitch, layout or editorial matters)
 SILENT = {"clef.C", "clef.F", "clef.G", "accid.flat", "accid.sharp", "accid.natural",

@@ -60,12 +60,15 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `viewer/viewport.ts` | Zoom, pan, mini inset, staff-anchored follow |
 | `viewer/inset.ts` | Mini-inset click mapping and staff-band centring, without the page viewer |
 | `viewer/interaction.ts` | Drag, Xfig-style carry, nudge, machine-read test |
-| `viewer/overlays.tsx` | Boxes, hover shadow, score overlay, underlay syllables and links |
+| `viewer/overlays.tsx` | Boxes, hover shadow, score overlay, underlay syllables and links; Parmesan glyphs |
 | `viewer/contextmenu.tsx` | Right-click menu on the facsimile and on symbol boxes |
 | `panels.tsx` | Regions pane: reader, profile choice, and symbol corrections |
 | `progress.tsx` | Tucked-away learning-progress drawer (metrics and profiles) |
-| `keymap.ts`, `palette.ts` | Shortcuts and the left-hand symbol palette with notation glyphs |
-| `noteinput.ts` | Keyboard note entry |
+| `keymap.ts`, `palette.ts` | Shortcuts and the list of palette symbols, including the semifusa rest |
+| `paletteui.tsx` | Palette tab: notes and rests lined up by value, other signs in groups |
+| `glyphs/` | Parmesan outlines from LilyPond's Emmentaler font, with source and licence |
+| `workspace.ts` | Pane layout; Pages, Project and Palette share the left-hand tabs |
+| `noteinput.ts` | Keyboard note entry, including a semifusa rest |
 | `lodovicofile.tsx` | Save and open a `.lodovico` file |
 | `snap.ts` | Staff snap and free placement with Alt |
 
@@ -76,6 +79,7 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `tests/` | Default pytest suite (stress, live and browser tests are extra) |
 | `tests/fixtures/` | Public sample pages and ground truth |
 | `tools/` | Evaluation and training helpers, not needed to run the app |
+| `tools/extract_parmesan.py` | Rebuild the shipped Parmesan outlines from Emmentaler; not needed to run the app |
 | `tools/symbols/synth.py` | Draw synthetic staff strips, including the hard cases for the line reader |
 | `tools/symbols/train_ctc.py` | Train `staff-ctc-1` with a step cap and early stopping |
 | `tools/symbols/real_strips.py` | Cut labelled strips from stored prints; output stays outside git |

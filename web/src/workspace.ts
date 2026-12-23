@@ -1,5 +1,8 @@
 // Pane layout: dockview (drag, resize, stack as tabs, split). Layouts are
 // remembered per screen setup (phone, tablet, laptop, desktop, several screens).
+//
+// The left-hand group holds Pages, Project and Palette as tabs. A layout saved
+// before the Palette tab existed still gains that tab, next to Pages.
 import { createDockview, themeLight, type DockviewApi, type IContentRenderer } from "dockview-core";
 import { h, render, type ComponentType } from "preact";
 import { getSettings, updateSettings } from "./settings";
@@ -11,6 +14,7 @@ const PANES: Record<string, { title: string; renderer?: "always" }> = {
   regions: { title: "Regions" },
   jobs: { title: "Jobs" },
   project: { title: "Project" },
+  palette: { title: "Palette" },
   shortcuts: { title: "Shortcuts" },
 };
 
@@ -42,12 +46,13 @@ function defaultLayout(api: DockviewApi) {
   const narrow = s.endsWith("phone");
   api.addPanel({ id: "facsimile", component: "facsimile", title: "Facsimile", renderer: "always" });
   if (narrow) {
-    for (const id of ["pages", "regions", "project", "jobs", "shortcuts"])
+    for (const id of ["pages", "palette", "regions", "project", "jobs", "shortcuts"])
       api.addPanel({ id, component: id, title: PANES[id].title, position: { referencePanel: "facsimile", direction: "within" }, inactive: true });
     return;
   }
   api.addPanel({ id: "pages", component: "pages", title: "Pages", position: { referencePanel: "facsimile", direction: "left" }, initialWidth: 360 });
   api.addPanel({ id: "project", component: "project", title: "Project", position: { referencePanel: "pages", direction: "within" }, inactive: true });
+  api.addPanel({ id: "palette", component: "palette", title: "Palette", position: { referencePanel: "pages", direction: "within" }, inactive: true });
   api.addPanel({ id: "regions", component: "regions", title: "Regions", position: { referencePanel: "facsimile", direction: "right" }, initialWidth: 300 });
   api.addPanel({ id: "jobs", component: "jobs", title: "Jobs", position: { referencePanel: "regions", direction: "below" }, initialHeight: 200 });
   api.addPanel({ id: "shortcuts", component: "shortcuts", title: "Shortcuts", position: { referencePanel: "jobs", direction: "within" }, inactive: true });
@@ -55,7 +60,21 @@ function defaultLayout(api: DockviewApi) {
 
 function ensureAllPanes(api: DockviewApi) {
   for (const id of Object.keys(PANES)) {
-    if (!api.getPanel(id)) api.addPanel({ id, component: id, title: PANES[id].title, renderer: PANES[id].renderer });
+    if (api.getPanel(id)) continue;
+    // An older saved layout has no Palette tab. Put the new tab in the same
+    // group as Pages, so it appears where the owner already looks for tools.
+    if (id === "palette") {
+      const pages = api.getPanel("pages");
+      const facsimile = api.getPanel("facsimile");
+      const ref = pages || facsimile;
+      api.addPanel({
+        id, component: id, title: PANES[id].title,
+        position: ref ? { referencePanel: ref.id, direction: "within" } : undefined,
+        inactive: true,
+      });
+      continue;
+    }
+    api.addPanel({ id, component: id, title: PANES[id].title, renderer: PANES[id].renderer });
   }
 }
 

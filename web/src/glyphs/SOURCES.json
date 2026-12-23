@@ -1,0 +1,23 @@
+{
+  "parmesan.ts": {
+    "what": "SVG outlines of Parmesan glyphs (LilyPond's ancient-notation subset of Emmentaler), used by the score overlay, the Add-symbol shadow, and the Palette tab",
+    "font": "emmentaler-20.otf",
+    "font_version": "2.24.4",
+    "url": "https://gitlab.com/lilypond/lilypond/-/releases/v2.24.4",
+    "source_archive": "https://lilypond.org/download/sources/v2.24/lilypond-2.24.4.tar.gz",
+    "metafont": [
+      "mf/parmesan-noteheads.mf",
+      "mf/parmesan-rests.mf",
+      "mf/parmesan-flags.mf",
+      "mf/parmesan-clefs.mf",
+      "mf/parmesan-accidentals.mf",
+      "mf/parmesan-custodes.mf",
+      "mf/parmesan-dots.mf",
+      "mf/parmesan-timesignatures.mf"
+    ],
+    "sha256_font": "382fc55f81e4a92cd0c8c42899ab122d3b7954882d809f6bb5a3223b99f30731",
+    "licence": "Dual-licensed: GPL with font exception, and SIL Open Font License 1.1 (Emmentaler-OFL.txt, Emmentaler-FONT-LICENSE.txt). Reserved Font Names Emmentaler and Feta.",
+    "extracted": "2026-12-23",
+    "note": "The outlines are unaltered portions of the font, scaled to staff spaces. Lodovico itself remains all rights reserved."
+  }
+}

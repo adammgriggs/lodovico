@@ -14,7 +14,8 @@ import { spell } from "../notenames";
 import { nextSymbol, readingOrder, showSymbol } from "../review";
 import { acceptRegion, addSymbol, changeRegion, correctSymbol, createRegion, deleteRegion, detectLayout, detectSymbols, KIND_COLOURS, KINDS, loadLayout, loadReading, loadVocabulary, pageRegions, refresh, rejectRegion, stepPage, stepPitch, stepSymbolValue, toggleDot, toggleHeeded, turnPage, vocabulary } from "../project";
 import { cycleEnharmonic, cycleMensuration, durationLabel, enterLetter, enterMensuration, enterRest, leaveNoteInput, octaveSelected, setDuration, setNoteLayout, stepSelected, toggleAccidental, toggleColourKey, toggleDotKey, toggleNoteInput, cursorSpot } from "../noteinput";
-import { boxAround, hasPosition, isTimeSign, PALETTE } from "../palette";
+import { boxAround, hasPosition, PALETTE } from "../palette";
+import { pickPalette } from "../paletteui";
 import { placeAt, staffAt, staffBandY, storesPlace, yForPos } from "../snap";
 import { getState, setState, showError, toast, useStore } from "../store";
 import { redo, undo } from "../undo";
@@ -40,55 +41,7 @@ function pageLabel(project: { holdings?: { id: string; name: string }[]; books?:
 /** A second click this close to the last one, in screen pixels, picks the next box underneath. */
 const CYCLE_PX = 8;
 
-/** Palette click / shortcut: change the selected symbol's type, or choose what the Add tool puts down. */
-function pickPalette(cls: string) {
-  const s = getState();
-  const r = s.project?.regions.find((x) => x.id === s.regionId);
-  if (isTimeSign(cls)) setState({ noteMens: cls });
-  if (r && r.kind === "symbol" && s.tool !== "add") {
-    if (r.cls !== cls) correctSymbol(r, { cls }, "change symbol type");
-    return;
-  }
-  setState({ paletteCls: cls, tool: "add" });
-}
-
-/** A small notation drawing for one palette button, so the eye can match the print. */
-function PaletteGlyph({ cls }: { cls: string }) {
-  const sp = 9;
-  return (
-    <svg class="pglyph" viewBox="-14 -16 28 32" width="22" height="24" aria-hidden="true">
-      <ShadowMark cls={cls} pos={4} sp={sp} sx={0} sy={0} free={true} ix={0} iy={0} />
-    </svg>
-  );
-}
-
-export function Palette() {
-  const paletteCls = useStore((s) => s.paletteCls);
-  const tool = useStore((s) => s.tool);
-  const sel = useStore((s) => s.project?.regions.find((x) => x.id === s.regionId) || null);
-  const editing = sel && sel.kind === "symbol" && tool !== "add";
-  const groups = [...new Set(PALETTE.map((p) => p.group))];
-  return (
-    <div class="palette" role="toolbar" aria-label="Symbol palette" data-testid="palette">
-      <span class="ptitle">{editing ? "Change to:" : tool === "add" ? "Add:" : "Palette:"}</span>
-      {groups.map((g) => (
-        <span class="pgroup" title={g}>
-          <small>{g}</small>
-          {PALETTE.filter((p) => p.group === g).map((p) => {
-            const on = editing ? sel!.cls === p.cls : tool === "add" && paletteCls === p.cls;
-            return (
-              <button class={on ? "on" : ""} title={`${p.label} (${p.short})`} data-testid={`palette-${p.cls}`} onClick={() => pickPalette(p.cls)}>
-                <PaletteGlyph cls={p.cls} />
-                <span class="tag">{p.short}</span>
-              </button>
-            );
-          })}
-        </span>
-      ))}
-    </div>
-  );
-}
-
+export { Palette } from "../paletteui";
 export { staffAt };
 
 
@@ -1079,7 +1032,6 @@ export function FacsimilePanel() {
         </div>
       )}
       <div class="facsimile-body">
-      <Palette />
       <div
         class="viewer-wrap"
         ref={wrapRef}
