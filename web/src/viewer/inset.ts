@@ -1,0 +1,51 @@
+// Pure geometry for the mini inset and for bringing a staff into view.
+// These helpers do not talk to OpenSeadragon, so the placement tests can
+// check them without opening a page viewer.
+
+export type ViewRect = { x: number; y: number; width: number; height: number };
+export type ViewPoint = { x: number; y: number };
+
+/** Keep a staff in view. Returns a new centre y, or null when the staff is already visible. */
+export function staffVerticalTarget(bounds: ViewRect, center: ViewPoint, staffTop: number, staffBottom: number): number | null {
+  if (!(bounds.height > 0)) return null;
+  const pad = bounds.height * 0.08;
+  const top = Math.min(staffTop, staffBottom);
+  const bottom = Math.max(staffTop, staffBottom);
+  if (top >= bounds.y + pad && bottom <= bounds.y + bounds.height - pad) return null;
+  return (top + bottom) / 2;
+}
+
+/**
+ * Where a fitted page sits inside the mini inset.
+ * The inset is sized from the main viewer, so a portrait page is centred
+ * with empty margins on the left and right.
+ */
+export function fittedPageInInset(navW: number, navH: number, imgW: number, imgH: number): { left: number; top: number; width: number; height: number } | null {
+  if (!(navW > 0) || !(navH > 0) || !(imgW > 0) || !(imgH > 0)) return null;
+  const imgAspect = imgW / imgH;
+  const navAspect = navW / navH;
+  if (navAspect > imgAspect) {
+    const height = navH;
+    const width = navH * imgAspect;
+    return { left: (navW - width) / 2, top: 0, width, height };
+  }
+  const width = navW;
+  const height = navW / imgAspect;
+  return { left: 0, top: (navH - height) / 2, width, height };
+}
+
+/**
+ * A click on the mini inset as a fraction of the page (0 = left or top edge,
+ * 1 = right or bottom edge). A click in an empty margin goes to the nearest
+ * page edge.
+ */
+export function insetClickOnPage(
+  clickX: number,
+  clickY: number,
+  page: { left: number; top: number; width: number; height: number },
+): { fx: number; fy: number } | null {
+  if (!(page.width > 0) || !(page.height > 0)) return null;
+  const fx = Math.min(1, Math.max(0, (clickX - page.left) / page.width));
+  const fy = Math.min(1, Math.max(0, (clickY - page.top) / page.height));
+  return { fx, fy };
+}

@@ -58,9 +58,11 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `facsimile.tsx` | Re-exports the page viewer |
 | `viewer/facsimile.tsx` | Coordinator: tools, keyboard, page image |
 | `viewer/viewport.ts` | Zoom, pan, mini inset, staff-anchored follow |
+| `viewer/inset.ts` | Mini-inset click mapping and staff-band centring, without the page viewer |
 | `viewer/interaction.ts` | Drag, Xfig-style carry, nudge, machine-read test |
 | `viewer/overlays.tsx` | Boxes, hover shadow, score overlay, underlay syllables and links |
 | `viewer/contextmenu.tsx` | Right-click menu on the facsimile and on symbol boxes |
+| `panels.tsx` | Regions pane: reader, profile choice, and symbol corrections |
 | `progress.tsx` | Tucked-away learning-progress drawer (metrics and profiles) |
 | `keymap.ts`, `palette.ts` | Shortcuts and the left-hand symbol palette with notation glyphs |
 | `noteinput.ts` | Keyboard note entry |

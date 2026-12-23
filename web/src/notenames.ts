@@ -20,6 +20,11 @@ export const NOTE_LANGUAGES: { id: string; label: string }[] = [
 const LETTERS = "cdefgab";
 const STEPS: Record<string, number> = { n: 0, s: 1, f: -1, ss: 2, x: 2, ff: -2 };
 
+/** The letter alone, with no octave: B, or the same letter in the chosen language. */
+export function spellLetter(pname: string | null | undefined, language?: string): string {
+  return spell(pname, 4, null, language).replace(/\d+$/, "");
+}
+
 export function spell(pname: string | null | undefined, oct: number | null | undefined, accid: string | null | undefined, language?: string): string {
   const letter = (pname || "c").toLowerCase().slice(0, 1);
   const L = LETTERS.includes(letter) ? letter : "c";

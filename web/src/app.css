@@ -58,6 +58,9 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .badge.nc { background: #fdeaea; color: #8a1f1f; }
 .badge.unknown { background: #f1f1f1; color: #666; }
 .suggest-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 0 8px; font-size: 12px; }
+.suggest-bar label.toggle { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.suggest-bar label.toggle select, .suggest-bar label.toggle input { display: inline-block; width: auto; margin: 0; }
+.suggest-bar input[data-testid="new-profile-name"] { width: 9em; }
 .regions li.suggested { font-style: italic; opacity: .85; }
 .regions li.suggested i { outline: 1px dashed #666; }
 .rights { font-size: 12px; }

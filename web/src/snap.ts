@@ -146,6 +146,17 @@ export function yForPos(st: StaffHit, pos: number): number {
   return st.snapY + ((st.pos - pos) * st.space) / 2;
 }
 
+/**
+ * The five-line staff itself, in image pixels: the top line and the bottom line.
+ * staffAt's snapY is the snapped height of the queried point, not the bottom
+ * line, so the staff band is rebuilt from that point's staff position.
+ */
+export function staffBandY(st: StaffHit): { top: number; bottom: number } {
+  const bottom = yForPos(st, 0);
+  const top = yForPos(st, 8);
+  return { top, bottom };
+}
+
 /** Ledger lines outside the staff. The space just beyond the staff has none. */
 export function ledgerPositions(pos: number): number[] {
   const out: number[] = [];
