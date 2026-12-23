@@ -1,6 +1,7 @@
 // Palette ladders and the notes-over-rests grid. Run through web/run-palette-test.mjs.
 import assert from "node:assert/strict";
 import { NOTE_VALUES, PALETTE, REST_VALUES, VALUE_COLUMNS, stepValue } from "./palette";
+import { paletteClefFits, paletteClefNudge } from "./paletteui";
 
 const tests: Record<string, () => void> = {
   semifusa_rest_is_on_the_palette() {
@@ -11,6 +12,13 @@ const tests: Record<string, () => void> = {
     assert.equal(stepValue("rest.fusa", 1), "rest.semifusa");
     assert.equal(stepValue("rest.semifusa", -1), "rest.fusa");
     assert.equal(stepValue("rest.semifusa", 1), null);
+  },
+  palette_g_and_f_clefs_fit_their_buttons() {
+    assert.ok(paletteClefNudge("clef.G") > 0);
+    assert.ok(paletteClefNudge("clef.F") < 0);
+    assert.equal(paletteClefNudge("clef.C"), 0);
+    assert.ok(paletteClefFits("clef.G"));
+    assert.ok(paletteClefFits("clef.F"));
   },
   notes_sit_over_rests_of_the_same_value() {
     assert.equal(VALUE_COLUMNS.length, NOTE_VALUES.length);
