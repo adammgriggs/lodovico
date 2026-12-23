@@ -8,6 +8,7 @@
 import { PALETTE, VALUE_COLUMNS } from "./palette";
 import { correctSymbol } from "./project";
 import { getState, setState, useStore } from "./store";
+import { PARMESAN } from "./glyphs/parmesan";
 import { ShadowMark } from "./viewer/overlays";
 
 /** Palette click: change the selected symbol's type, or choose what the Add tool puts down. */
@@ -22,12 +23,44 @@ export function pickPalette(cls: string) {
   setState({ paletteCls: cls, tool: "add" });
 }
 
+/** Staff space used by the small palette drawings, in SVG units. */
+export const PALETTE_SP = 8;
+
+/**
+ * How far the palette drawing of a G or F clef is moved, in SVG units.
+ * Positive is down. The score overlay and the Add-symbol shadow do not use this.
+ */
+export function paletteClefNudge(cls: string): number {
+  if (cls === "clef.G") return 5;
+  if (cls === "clef.F") return -8;
+  return 0;
+}
+
+/** The palette square for one symbol. F needs a little extra height so the glyph can sit with a margin. */
+export function paletteGlyphViewBox(cls: string): string {
+  return cls === "clef.F" ? "-18 -30 36 60" : "-18 -28 36 56";
+}
+
+/** True when the palette drawing of this clef sits inside its button, with a small margin. */
+export function paletteClefFits(cls: string, margin = 1.5): boolean {
+  const name = cls === "clef.G" ? "clefs.petrucci.g" : cls === "clef.F" ? "clefs.petrucci.f" : "";
+  const g = PARMESAN[name];
+  if (!g) return false;
+  const top = g.y * PALETTE_SP + paletteClefNudge(cls);
+  const bottom = (g.y + g.h) * PALETTE_SP + paletteClefNudge(cls);
+  const box = paletteGlyphViewBox(cls).split(" ").map(Number);
+  const boxTop = box[1], boxBottom = box[1] + box[3];
+  return top >= boxTop + margin && bottom <= boxBottom - margin;
+}
+
 /** A small notation drawing for one palette button, so the eye can match the print. */
 function PaletteGlyph({ cls }: { cls: string }) {
-  const sp = 8;
+  const dy = paletteClefNudge(cls);
   return (
-    <svg class="pglyph" viewBox="-18 -28 36 56" width="28" height="36" aria-hidden="true">
-      <ShadowMark cls={cls} pos={4} sp={sp} sx={0} sy={0} free={true} ix={0} iy={0} />
+    <svg class="pglyph" viewBox={paletteGlyphViewBox(cls)} width="28" height="36" aria-hidden="true">
+      <g transform={dy ? `translate(0,${dy})` : undefined}>
+        <ShadowMark cls={cls} pos={4} sp={PALETTE_SP} sx={0} sy={0} free={true} ix={0} iy={0} />
+      </g>
     </svg>
   );
 }
