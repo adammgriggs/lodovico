@@ -34,6 +34,7 @@ export const REST_PICKS: { cls: string; label: string }[] = [
   { cls: "rest.minima", label: "Minim rest" },
   { cls: "rest.semiminima", label: "Semiminim rest" },
   { cls: "rest.fusa", label: "Fusa rest" },
+  { cls: "rest.semifusa", label: "Semifusa rest" },
 ];
 
 /**

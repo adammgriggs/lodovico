@@ -10,6 +10,7 @@ import { installKeyboard } from "./keymap";
 import { installMidi } from "./midi";
 import { enterMidi } from "./noteinput";
 import { JobsPanel, PagesPanel, ProjectPanel, RegionsPanel, ShortcutsPanel } from "./panels";
+import { PalettePanel } from "./paletteui";
 import { ProgressDrawer } from "./progress";
 import { forgetLayout, loadVocabulary, openProject, refresh } from "./project";
 import { getSettings, loadSettings } from "./settings";
@@ -93,6 +94,7 @@ async function start() {
     regions: RegionsPanel,
     jobs: JobsPanel,
     project: ProjectPanel,
+    palette: PalettePanel,
     shortcuts: ShortcutsPanel,
   });
   connectEvents(onEvent, (c) => {

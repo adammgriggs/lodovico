@@ -1,6 +1,9 @@
 """Vocabularies: region kinds, the mensural symbol classes used for tagging
 training data, and known image licences.
 
+A class listed here can be stored on a project even when the reader has not
+been trained to find it. The owner can still add that symbol by hand.
+
 The symbol classes follow the MEI mensural module (MEI 5): each class names
 the MEI element and attributes it corresponds to, so tagged symbols can later
 be turned into MEI directly. Class names are stable identifiers; never rename
@@ -49,6 +52,7 @@ _S: list[tuple[str, str, str]] = [
     ("rest.minima", "Minim rest", "rest[@dur='minima']"),
     ("rest.semiminima", "Semiminim rest", "rest[@dur='semiminima']"),
     ("rest.fusa", "Fusa rest", "rest[@dur='fusa']"),
+    ("rest.semifusa", "Semifusa rest", "rest[@dur='semifusa']"),
     # ligatures: tag the whole ligature, and optionally each note inside it
     ("ligature.recta", "Ligature (square notes)", "ligature[@form='recta']"),
     ("ligature.obliqua", "Ligature with oblique part", "ligature[@form='obliqua']"),

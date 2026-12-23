@@ -4,6 +4,14 @@
 // draw itself. The boxes layer and the Add-Symbol hover shadow sit beside
 // two later layers: a persistent semi-transparent score overlay, and the
 // lyric underlay with dashed links from each syllable to its note.
+//
+// Notes, rests and most signs are drawn from Parmesan outlines (LilyPond's
+// ancient-notation glyphs). The same drawings are used for the score overlay,
+// the Add-symbol shadow, and the Palette tab, so the three stay in step.
+// Confirmed symbols stay darker ink; suggestions stay softer and dashed.
+// A few signs have no Parmesan drawing (natural, double sharp, double flat,
+// fermata, signum, ligatures, bar lines, and proportion figures). Those keep
+// the earlier simple shapes.
 import type { Layout, Region, SymbolReading, UnderlaySyllable } from "../api";
 import { KIND_COLOURS } from "../project";
 import { spell, spellLetter } from "../notenames";
@@ -12,6 +20,7 @@ import { ledgerPositions, staffAt, yForPos } from "../snap";
 import { getState } from "../store";
 import { HANDLES, largestFirst, type Box, type Carry, type Drag, type UnderlayLink } from "./interaction";
 import type { Xf } from "./viewport";
+import { PARMESAN } from "../glyphs/parmesan";
 
 export type OverlayContext = {
   xf: Xf;
@@ -48,8 +57,38 @@ export type OverlayLayer = {
   draw: (ctx: OverlayContext) => any;
 };
 
+/** Draw one Parmesan outline, scaled to the staff space. The path is already in staff spaces. */
+function ParmesanPath({ name, sp, dx = 0, dy = 0, centerX = false }: { name: string; sp: number; dx?: number; dy?: number; centerX?: boolean }) {
+  const g = PARMESAN[name];
+  if (!g) return null;
+  const x = (centerX ? -g.width / 2 : 0) + dx;
+  return <path class="shadow-head" transform={`translate(${x * sp},${dy * sp}) scale(${sp})`} d={g.d} />;
+}
+
+function headGlyph(base: string, coloured: boolean, up: boolean): string | null {
+  // LilyPond's Petrucci style: diamond heads for the semibreve and shorter,
+  // mensural heads for breve, longa and maxima, because Parmesan has no
+  // separate Petrucci drawings of those longer values.
+  if (base === "note.maxima") {
+    if (coloured) return up ? "noteheads.uM3blackmensural" : "noteheads.dM3blackmensural";
+    return up ? "noteheads.uM3mensural" : "noteheads.dM3mensural";
+  }
+  if (base === "note.longa") {
+    if (coloured) return up ? "noteheads.uM2blackmensural" : "noteheads.dM2blackmensural";
+    return up ? "noteheads.uM2mensural" : "noteheads.dM2mensural";
+  }
+  if (base === "note.brevis") return coloured ? "noteheads.sM1blackmensural" : "noteheads.sM1mensural";
+  if (base === "note.semibrevis") return coloured ? "noteheads.s0blackpetrucci" : "noteheads.s0petrucci";
+  if (base === "note.minima") return coloured ? "noteheads.s1blackpetrucci" : "noteheads.s1petrucci";
+  if (base === "note.semiminima" || base === "note.fusa" || base === "note.semifusa") {
+    return coloured ? "noteheads.s2blackpetrucci" : "noteheads.s2petrucci";
+  }
+  return null;
+}
+
 function NoteGlyph({ cls, pos, sp, stemUp }: { cls: string; pos: number; sp: number; stemUp?: boolean }) {
-  const base = cls.endsWith(".colored") ? cls.slice(0, -8) : cls;
+  const coloured = cls.endsWith(".colored");
+  const base = coloured ? cls.slice(0, -8) : cls;
   const stemmed = base === "note.minima" || base === "note.semiminima" || base === "note.fusa" || base === "note.semifusa";
   const diamond = base === "note.semibrevis" || stemmed;
   const hw = sp * (base === "note.maxima" ? 0.95 : base === "note.longa" ? 0.75 : 0.55);
@@ -58,6 +97,25 @@ function NoteGlyph({ cls, pos, sp, stemUp }: { cls: string; pos: number; sp: num
   // middle line and below usually have the stem up.
   const up = stemUp ?? pos <= 4;
   const nFlags = base === "note.fusa" ? 1 : base === "note.semifusa" ? 2 : 0;
+  const glyph = headGlyph(base, coloured, up);
+  const head = glyph ? PARMESAN[glyph] : null;
+  if (head && glyph) {
+    const headW = head.width * sp;
+    const xStem = up ? headW * 0.42 : -headW * 0.42;
+    const yTip = up ? -sp * 2.3 : sp * 2.3;
+    const flag = nFlags === 2 ? (up ? "flags.mensuralu24" : "flags.mensurald24")
+      : nFlags === 1 ? (up ? "flags.mensuralu23" : "flags.mensurald23") : null;
+    // Longa and maxima heads already include their stem. Shorter stemmed notes
+    // use the Petrucci head, a plain stem, and Parmesan mensural flags.
+    const longaOrMaxima = base === "note.longa" || base === "note.maxima";
+    return (
+      <g>
+        <ParmesanPath name={glyph} sp={sp} centerX={true} />
+        {stemmed && !longaOrMaxima && <line class="shadow-ink" x1={xStem} y1={0} x2={xStem} y2={yTip} />}
+        {flag && <ParmesanPath name={flag} sp={sp} dx={xStem / sp} dy={yTip / sp} />}
+      </g>
+    );
+  }
   const xStem = up ? hw * 0.82 : -hw * 0.82;
   const yTip = up ? -sp * 2.3 : sp * 2.3;
   const dir = up ? 1 : -1;
@@ -75,22 +133,53 @@ function NoteGlyph({ cls, pos, sp, stemUp }: { cls: string; pos: number; sp: num
   );
 }
 
+function restGlyphName(cls: string): string | null {
+  if (cls.startsWith("rest.maxima") || cls.startsWith("rest.longa.perfecta")) return "rests.M3mensural";
+  if (cls.startsWith("rest.longa")) return "rests.M2mensural";
+  if (cls.startsWith("rest.brevis")) return "rests.M1mensural";
+  if (cls.startsWith("rest.semibrevis")) return "rests.0mensural";
+  if (cls.startsWith("rest.minima")) return "rests.1mensural";
+  if (cls.startsWith("rest.semiminima")) return "rests.2mensural";
+  if (cls.startsWith("rest.semifusa")) return "rests.4mensural";
+  if (cls.startsWith("rest.fusa")) return "rests.3mensural";
+  return null;
+}
+
 function RestGlyph({ cls, sp }: { cls: string; sp: number }) {
+  const name = restGlyphName(cls);
+  if (name && PARMESAN[name]) return <ParmesanPath name={name} sp={sp} centerX={true} />;
   const w = sp * 0.42;
   if (cls.startsWith("rest.longa.perfecta")) return <rect class="shadow-head" x={-w} y={-sp * 1.5} width={w * 2} height={sp * 3} />;
   if (cls.startsWith("rest.longa")) return <rect class="shadow-head" x={-w} y={-sp} width={w * 2} height={sp * 2} />;
   if (cls.startsWith("rest.brevis")) return <rect class="shadow-head" x={-w} y={-sp * 0.5} width={w * 2} height={sp} />;
   if (cls.startsWith("rest.semibrevis")) return <rect class="shadow-head" x={-w} y={-sp * 0.5} width={w * 2} height={sp * 0.72} />;
   if (cls.startsWith("rest.maxima")) return <rect class="shadow-head" x={-w * 1.3} y={-sp * 0.5} width={w * 2.6} height={sp} />;
-  const top = -sp * 0.55, foot = sp * 0.5, left = cls.startsWith("rest.fusa");
+  const top = -sp * 0.55, foot = sp * 0.5, left = cls.startsWith("rest.fusa") || cls.startsWith("rest.semifusa");
   const s = left ? -1 : 1;
-  const flagged = cls.startsWith("rest.semiminima") || cls.startsWith("rest.fusa");
+  const flagged = cls.startsWith("rest.semiminima") || cls.startsWith("rest.fusa") || cls.startsWith("rest.semifusa");
   return (
     <g>
       <line class="shadow-ink" x1={0} y1={foot} x2={0} y2={top} />
       {flagged && <path class="shadow-ink" d={`M 0 ${top} c ${s * sp * 0.15} ${sp * 0.2}, ${s * sp * 0.55} ${sp * 0.45}, ${s * sp * 0.1} ${sp * 0.7}`} />}
+      {cls.startsWith("rest.semifusa") && <path class="shadow-ink" d={`M 0 ${top + sp * 0.28} c ${s * sp * 0.15} ${sp * 0.2}, ${s * sp * 0.55} ${sp * 0.45}, ${s * sp * 0.1} ${sp * 0.7}`} />}
     </g>
   );
+}
+
+function mensurGlyphName(cls: string): string | null {
+  if (!cls.startsWith("mensur.")) return null;
+  const reversed = cls.includes("reversed");
+  const cut = cls.includes("slash");
+  const dotted = cls.includes(".dot");
+  const circle = cls.startsWith("mensur.O");
+  if (reversed && cut) return "timesig.mensural24";
+  if (reversed) return "timesig.mensural48";
+  if (circle && dotted) return "timesig.mensural94";
+  if (circle && cut) return "timesig.mensural34";
+  if (circle) return "timesig.mensural32";
+  if (dotted) return "timesig.mensural64";
+  if (cut) return "timesig.mensural22";
+  return "timesig.mensural44";
 }
 
 function TimeGlyph({ cls, sp }: { cls: string; sp: number }) {
@@ -101,19 +190,36 @@ function TimeGlyph({ cls, sp }: { cls: string; sp: number }) {
   const figure = cls.startsWith("proport.") ? (cls === "proport.3_2" ? "3/2" : cls.endsWith("2") ? "2" : "3")
     : cls.endsWith(".3") ? "3" : cls.endsWith("_2") ? "3/2" : cls.endsWith(".2") ? "2" : "";
   const flip = reversed ? -1 : 1;
+  const mens = mensurGlyphName(cls);
+  const drawn = mens && PARMESAN[mens];
   return (
     <g>
-      {cls.startsWith("mensur.") && (circle
+      {drawn ? <ParmesanPath name={mens!} sp={sp} centerX={true} />
+        : cls.startsWith("mensur.") && (circle
         ? <circle class="shadow-ink" cx="0" cy="0" r={sp * 0.55} />
         : <path class="shadow-ink" d={`M ${flip * sp * 0.35} ${-sp * 0.7} c ${flip * -sp * 0.95} ${sp * 0.15}, ${flip * -sp * 0.95} ${sp * 1.25}, 0 ${sp * 1.4}`} />)}
-      {cut && <line class="shadow-ink" x1="0" y1={-sp * 0.85} x2="0" y2={sp * 0.85} />}
-      {dot && <circle class="shadow-head" cx="0" cy="0" r={sp * 0.08} />}
-      {figure && <text class="shadow-ink" x={cls.startsWith("mensur.") ? sp * 0.7 : 0} y={sp * 0.28} text-anchor="middle" font-size={sp * 0.9}>{figure}</text>}
+      {!drawn && cut && <line class="shadow-ink" x1="0" y1={-sp * 0.85} x2="0" y2={sp * 0.85} />}
+      {!drawn && dot && <circle class="shadow-head" cx="0" cy="0" r={sp * 0.08} />}
+      {figure && <text class="shadow-ink" x={cls.startsWith("mensur.") ? sp * 0.85 : 0} y={sp * 0.28} text-anchor="middle" font-size={sp * 0.9}>{figure}</text>}
     </g>
   );
 }
 
-function SignGlyph({ cls, sp }: { cls: string; sp: number }) {
+function cClefGlyph(pos: number): string {
+  if (pos <= 0) return "clefs.petrucci.c1";
+  if (pos <= 2) return "clefs.petrucci.c2";
+  if (pos <= 4) return "clefs.petrucci.c3";
+  if (pos <= 6) return "clefs.petrucci.c4";
+  return "clefs.petrucci.c5";
+}
+
+function SignGlyph({ cls, sp, pos }: { cls: string; sp: number; pos: number }) {
+  if (cls === "accid.flat" && PARMESAN["accidentals.mensuralM1"]) {
+    return <ParmesanPath name="accidentals.mensuralM1" sp={sp} centerX={true} />;
+  }
+  if (cls === "accid.sharp" && PARMESAN["accidentals.mensural1"]) {
+    return <ParmesanPath name="accidentals.mensural1" sp={sp} centerX={true} />;
+  }
   if (cls === "accid.flat") {
     return (
       <g>
@@ -151,9 +257,16 @@ function SignGlyph({ cls, sp }: { cls: string; sp: number }) {
       </g>
     );
   }
-  if (cls === "dot") return <circle class="shadow-head" cx="0" cy="0" r={sp * 0.16} />;
+  if (cls === "dot") {
+    return PARMESAN["dots.dotvaticana"]
+      ? <ParmesanPath name="dots.dotvaticana" sp={sp} centerX={true} />
+      : <circle class="shadow-head" cx="0" cy="0" r={sp * 0.16} />;
+  }
   if (cls === "custos") {
-    return <path class="shadow-ink" d={`M ${-sp * 0.35} ${sp * 0.15} l ${sp * 0.55} ${-sp * 0.35} l ${sp * 0.15} ${sp * 0.45} l ${-sp * 0.35} ${-sp * 0.05} z`} />;
+    const name = pos <= 4 ? "custodes.mensural.u2" : "custodes.mensural.d2";
+    return PARMESAN[name]
+      ? <ParmesanPath name={name} sp={sp} centerX={true} />
+      : <path class="shadow-ink" d={`M ${-sp * 0.35} ${sp * 0.15} l ${sp * 0.55} ${-sp * 0.35} l ${sp * 0.15} ${sp * 0.45} l ${-sp * 0.35} ${-sp * 0.05} z`} />;
   }
   if (cls === "barLine" || cls === "barLine.double") {
     return (
@@ -164,7 +277,8 @@ function SignGlyph({ cls, sp }: { cls: string; sp: number }) {
     );
   }
   if (cls === "clef.C") {
-    return (
+    const name = cClefGlyph(pos);
+    return PARMESAN[name] ? <ParmesanPath name={name} sp={sp} centerX={true} /> : (
       <g>
         <rect class="shadow-head" x={-sp * 0.28} y={-sp * 0.95} width={sp * 0.5} height={sp * 0.7} />
         <rect class="shadow-head" x={-sp * 0.28} y={sp * 0.25} width={sp * 0.5} height={sp * 0.7} />
@@ -172,7 +286,7 @@ function SignGlyph({ cls, sp }: { cls: string; sp: number }) {
     );
   }
   if (cls === "clef.F") {
-    return (
+    return PARMESAN["clefs.petrucci.f"] ? <ParmesanPath name="clefs.petrucci.f" sp={sp} centerX={true} /> : (
       <g>
         <path class="shadow-ink" d={`M ${sp * 0.15} ${-sp * 0.7} c ${-sp * 0.9} ${sp * 0.15}, ${-sp * 0.2} ${sp * 1.3}, ${sp * 0.15} ${sp * 0.85}`} />
         <circle class="shadow-head" cx={sp * 0.32} cy={-sp * 0.18} r={sp * 0.08} />
@@ -181,7 +295,7 @@ function SignGlyph({ cls, sp }: { cls: string; sp: number }) {
     );
   }
   if (cls === "clef.G") {
-    return (
+    return PARMESAN["clefs.petrucci.g"] ? <ParmesanPath name="clefs.petrucci.g" sp={sp} centerX={true} /> : (
       <path class="shadow-ink" d={
         `M ${sp * 0.02} ${sp * 0.05}
          C ${sp * 0.48} ${sp * 0.28}, ${sp * 0.5} ${-sp * 0.48}, 0 ${-sp * 0.5}
@@ -221,7 +335,7 @@ export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp }: { cls
       {ledgers.map((p) => (
         <line key={p} class="shadow-ledger" data-testid="shadow-ledger" x1={-half} x2={half} y1={((pos - p) * sp) / 2} y2={((pos - p) * sp) / 2} />
       ))}
-      {cls.startsWith("rest.") ? <RestGlyph cls={cls} sp={sp} /> : cls.startsWith("note.") ? <NoteGlyph cls={cls} pos={pos} sp={sp} stemUp={stemUp} /> : <SignGlyph cls={cls} sp={sp} />}
+      {cls.startsWith("rest.") ? <RestGlyph cls={cls} sp={sp} /> : cls.startsWith("note.") ? <NoteGlyph cls={cls} pos={pos} sp={sp} stemUp={stemUp} /> : <SignGlyph cls={cls} sp={sp} pos={pos} />}
     </g>
   );
 }

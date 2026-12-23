@@ -15,7 +15,7 @@ again, can be undone, and is exported as training data.
 | Change type | palette button | With a symbol selected (Select tool) |
 | One step up / down | ↑ / ↓ | Notes, accidentals, custodes. In note input, Ctrl+↑ / Ctrl+↓ is an octave. |
 | Back to measured position | M | Clears the position the person set |
-| Longer / shorter value | Alt+↑ / Alt+↓ | Notes and rests (maxima … semifusa). In note input, 3–9 and ` choose the value directly. |
+| Longer / shorter value | Alt+↑ / Alt+↓ | Notes and rests (maxima … semifusa, including the semifusa rest). In note input, 3–9 and ` choose the value directly. |
 | Dot after a note | D | Adds a dot right of the head, or removes the one there. In note input the key is . |
 | Heeded / unheeded | F | Selected accidental (heeded is the default). In note input, F is the pitch F; − = ' are flat, sharp and natural. |
 | Key signature / not | (none) | Selected accidental: follow Lodovico's reading (default), key signature, or not key signature. |
