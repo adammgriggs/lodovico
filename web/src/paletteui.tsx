@@ -26,14 +26,23 @@ export function pickPalette(cls: string) {
 /** Staff space used by the small palette drawings, in SVG units. */
 export const PALETTE_SP = 8;
 
+function clefGlyphName(cls: string): string {
+  return cls === "clef.G" ? "clefs.petrucci.g" : cls === "clef.F" ? "clefs.petrucci.f" : "";
+}
+
 /**
  * How far the palette drawing of a G or F clef is moved, in SVG units.
- * Positive is down. The score overlay and the Add-symbol shadow do not use this.
+ * Positive is down. The shift centres the drawn outline in the button, so the
+ * space above and below is equal. The score overlay and the Add-symbol shadow
+ * do not use this.
  */
 export function paletteClefNudge(cls: string): number {
-  if (cls === "clef.G") return 5;
-  if (cls === "clef.F") return -8;
-  return 0;
+  const g = PARMESAN[clefGlyphName(cls)];
+  if (!g) return 0;
+  const box = paletteGlyphViewBox(cls).split(" ").map(Number);
+  const boxCentre = box[1] + box[3] / 2;
+  const glyphCentre = (g.y + g.h / 2) * PALETTE_SP;
+  return Math.round((boxCentre - glyphCentre) * 1000) / 1000;
 }
 
 /** The palette square for one symbol. F needs a little extra height so the glyph can sit with a margin. */
@@ -41,16 +50,26 @@ export function paletteGlyphViewBox(cls: string): string {
   return cls === "clef.F" ? "-18 -30 36 60" : "-18 -28 36 56";
 }
 
-/** True when the palette drawing of this clef sits inside its button, with a small margin. */
-export function paletteClefFits(cls: string, margin = 1.5): boolean {
-  const name = cls === "clef.G" ? "clefs.petrucci.g" : cls === "clef.F" ? "clefs.petrucci.f" : "";
-  const g = PARMESAN[name];
-  if (!g) return false;
+/** Space above and below the palette drawing of this clef, in SVG units. */
+export function paletteClefGaps(cls: string): { above: number; below: number } | null {
+  const g = PARMESAN[clefGlyphName(cls)];
+  if (!g) return null;
   const top = g.y * PALETTE_SP + paletteClefNudge(cls);
   const bottom = (g.y + g.h) * PALETTE_SP + paletteClefNudge(cls);
   const box = paletteGlyphViewBox(cls).split(" ").map(Number);
-  const boxTop = box[1], boxBottom = box[1] + box[3];
-  return top >= boxTop + margin && bottom <= boxBottom - margin;
+  return { above: top - box[1], below: box[1] + box[3] - bottom };
+}
+
+/** True when the palette drawing of this clef sits inside its button, with a small margin. */
+export function paletteClefFits(cls: string, margin = 1.5): boolean {
+  const gaps = paletteClefGaps(cls);
+  return !!gaps && gaps.above >= margin && gaps.below >= margin;
+}
+
+/** True when the palette drawing of this clef has equal space above and below. */
+export function paletteClefCentred(cls: string): boolean {
+  const gaps = paletteClefGaps(cls);
+  return !!gaps && Math.abs(gaps.above - gaps.below) < 0.01;
 }
 
 /** A small notation drawing for one palette button, so the eye can match the print. */
