@@ -62,7 +62,7 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `viewer/interaction.ts` | Drag, Xfig-style carry, nudge, machine-read test |
 | `viewer/overlays.tsx` | Boxes, hover shadow, score overlay, underlay syllables and links; Parmesan glyphs |
 | `staff.ts`, `staffpane.tsx` | Bottom staff pane: confirmed symbols of the current piece up to the current point |
-| `glyphs/set.ts` | Internal glyph-set choice for the staff pane; defaults to Parmesan |
+| `glyphs/set.ts` | Internal glyph-set lookup for the staff pane; register a set and change the one choice; defaults to Parmesan |
 | `viewer/contextmenu.tsx` | Right-click menu on the facsimile and on symbol boxes |
 | `panels.tsx` | Regions pane: reader, profile choice, and symbol corrections |
 | `progress.tsx` | Tucked-away learning-progress drawer (metrics and profiles) |

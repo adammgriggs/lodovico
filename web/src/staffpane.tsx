@@ -1,12 +1,13 @@
 // The bottom staff pane: one line of the current piece, as confirmed so far.
 //
-// The pane sits under the facsimile. It draws with the same Parmesan marks
-// as the score overlay. Moving along the staff is by click, by the scrollbar
+// The pane sits under the facsimile. It draws with the glyph set chosen in
+// glyphs/set.ts, which defaults to the same Parmesan marks as the score
+// overlay. Moving along the staff is by click, by the scrollbar
 // arrows or track, or by the same sideways follow the manuscript view uses.
 // Dragging is never required.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, type Layout, type PageReading } from "./api";
-import { usesParmesanGlyphs } from "./glyphs/set";
+import { glyphOutlines, glyphSetName } from "./glyphs/set";
 import { loadLayout } from "./project";
 import { getState, setState, useStore } from "./store";
 import {
@@ -126,7 +127,7 @@ export function StaffPanel() {
 
   const svgH = staffPaneSvgHeight();
   const svgW = Math.max(line.width, 160);
-  const parmesan = usesParmesanGlyphs();
+  const glyphs = glyphOutlines();
 
   return (
     <div class="staff-pane" data-testid="staff-pane">
@@ -135,11 +136,11 @@ export function StaffPanel() {
         {line.pieceName && <span class="staff-pane-piece">{line.pieceName}</span>}
       </div>
       <div class="staff-pane-scroll" ref={scroller} data-testid="staff-pane-scroll">
-        <svg class="staff-pane-svg" width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} role="img" aria-label={STAFF_PANE_TITLE}>
+        <svg class="staff-pane-svg" width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} role="img" aria-label={STAFF_PANE_TITLE} data-glyph-set={glyphSetName()}>
           {[0, 2, 4, 6, 8].map((pos) => (
             <line key={pos} class="staff-pane-line" x1={8} x2={svgW - 8} y1={staffPaneY(pos, svgH)} y2={staffPaneY(pos, svgH)} />
           ))}
-          {parmesan && line.marks.map((m) => {
+          {line.marks.map((m) => {
             const y = staffPaneY(m.pos, svgH);
             return (
               <g
@@ -153,7 +154,7 @@ export function StaffPanel() {
                   setState({ regionId: m.id, pageId: m.pageId });
                 }}
               >
-                <ShadowMark cls={m.cls} pos={m.pos} sp={STAFF_PANE_SP} sx={m.x} sy={y} free={false} ix={m.x} iy={y} />
+                <ShadowMark cls={m.cls} pos={m.pos} sp={STAFF_PANE_SP} sx={m.x} sy={y} free={false} ix={m.x} iy={y} glyphs={glyphs} />
                 {m.editorialAbove && (
                   <g class="staff-pane-editorial" data-testid="editorial-accidental" transform={`translate(0,${-STAFF_PANE_SP * 2.4})`}>
                     <ShadowMark
@@ -165,6 +166,7 @@ export function StaffPanel() {
                       free={true}
                       ix={m.x}
                       iy={y}
+                      glyphs={glyphs}
                     />
                   </g>
                 )}

@@ -1,7 +1,8 @@
 // Checks for the bottom staff pane: which symbols it shows, rest places,
 // editorial accidentals, the glyph-set default, and the sideways follow.
 import assert from "node:assert/strict";
-import { DEFAULT_GLYPH_SET, GLYPH_SET, usesParmesanGlyphs } from "./glyphs/set";
+import { PARMESAN } from "./glyphs/parmesan";
+import { chooseGlyphSet, DEFAULT_GLYPH_SET, glyphOutlines, glyphSetName, registerGlyphSet, usesParmesanGlyphs } from "./glyphs/set";
 import {
   collectStaffLine,
   isBarLine,
@@ -44,8 +45,25 @@ const tests: Record<string, () => void> = {
   },
   glyph_set_defaults_to_parmesan() {
     assert.equal(DEFAULT_GLYPH_SET, "parmesan");
-    assert.equal(GLYPH_SET, "parmesan");
+    assert.equal(glyphSetName(), "parmesan");
     assert.equal(usesParmesanGlyphs(), true);
+    assert.equal(glyphOutlines(), PARMESAN);
+  },
+  staff_pane_draws_a_registered_second_set() {
+    const trial = {
+      "noteheads.s1petrucci": { d: "M0 0 L1 0 L1 1 Z", width: 1, x: 0, y: 0, w: 1, h: 1 },
+    };
+    registerGlyphSet("trial", trial);
+    chooseGlyphSet("trial");
+    try {
+      const drawn = glyphOutlines();
+      assert.equal(glyphSetName(), "trial");
+      assert.equal(drawn, trial);
+      assert.equal(drawn["noteheads.s1petrucci"].d, "M0 0 L1 0 L1 1 Z");
+      assert.notEqual(drawn, PARMESAN);
+    } finally {
+      chooseGlyphSet(DEFAULT_GLYPH_SET);
+    }
   },
   confirmed_means_not_suggested() {
     assert.equal(isConfirmed({ status: "confirmed" }), true);
@@ -117,6 +135,32 @@ const tests: Record<string, () => void> = {
     });
     const ids = line.marks.filter((m) => !m.carried).map((m) => m.id);
     assert.deepEqual(ids, ["c", "n1"]);
+  },
+  nothing_selected_shows_every_confirmed_symbol_on_the_staff() {
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: null, lastStaff: { pageId: "p1", staff: 0 },
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("n1", "note.semibrevis", 120, 4),
+        region("n2", "note.minima", 160, 5),
+        region("r1", "rest.minima", 200, 7),
+        region("n3", "note.minima", 240, 3),
+        region("n4", "note.fusa", 280, 2, { status: "suggested" }),
+        region("n5", "note.semiminima", 320, 6),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        n1: { staff: 1, pos: 4 },
+        n2: { staff: 1, pos: 5 },
+        r1: { staff: 1, pos: 7 },
+        n3: { staff: 1, pos: 3 },
+        n4: { staff: 1, pos: 2 },
+        n5: { staff: 1, pos: 6 },
+      }, flags: [] } },
+    });
+    const ids = line.marks.filter((m) => !m.carried).map((m) => m.id);
+    assert.deepEqual(ids, ["c", "n1", "n2", "r1", "n3", "n5"]);
   },
   editorial_accidental_is_marked_above_the_note() {
     const line = collectStaffLine({
