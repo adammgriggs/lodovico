@@ -1,7 +1,7 @@
 // Palette ladders and the notes-over-rests grid. Run through web/run-palette-test.mjs.
 import assert from "node:assert/strict";
 import { NOTE_VALUES, PALETTE, REST_VALUES, VALUE_COLUMNS, stepValue } from "./palette";
-import { paletteClefFits, paletteClefNudge } from "./paletteui";
+import { paletteClefCentred, paletteClefFits, paletteClefGaps, paletteClefNudge } from "./paletteui";
 
 const tests: Record<string, () => void> = {
   semifusa_rest_is_on_the_palette() {
@@ -14,11 +14,17 @@ const tests: Record<string, () => void> = {
     assert.equal(stepValue("rest.semifusa", 1), null);
   },
   palette_g_and_f_clefs_fit_their_buttons() {
-    assert.ok(paletteClefNudge("clef.G") > 0);
-    assert.ok(paletteClefNudge("clef.F") < 0);
+    assert.ok(paletteClefNudge("clef.G") > 5);
+    assert.equal(paletteClefNudge("clef.F"), -8);
     assert.equal(paletteClefNudge("clef.C"), 0);
     assert.ok(paletteClefFits("clef.G"));
     assert.ok(paletteClefFits("clef.F"));
+    assert.ok(paletteClefCentred("clef.G"));
+    assert.ok(paletteClefCentred("clef.F"));
+    const g = paletteClefGaps("clef.G")!;
+    const f = paletteClefGaps("clef.F")!;
+    assert.ok(Math.abs(g.above - g.below) < 0.01);
+    assert.ok(Math.abs(f.above - f.below) < 0.01);
   },
   notes_sit_over_rests_of_the_same_value() {
     assert.equal(VALUE_COLUMNS.length, NOTE_VALUES.length);
