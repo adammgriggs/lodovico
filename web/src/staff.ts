@@ -221,6 +221,10 @@ export function collectStaffLine(opts: {
       before.push(item);
     }
     if (atStop) stopped = true;
+    // When nothing is selected, stopId starts empty. The first confirmed
+    // symbol becomes the current point for follow and highlighting. Later
+    // confirmed symbols still appear: atStop only matches that first id,
+    // and this assignment does not run again, so the walk is not cut short.
     if (!stopId && includeStaff && isConfirmed(r) && !isBarLine(r.cls)) {
       stopId = r.id;
     }
