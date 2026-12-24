@@ -45,9 +45,17 @@ export function paletteClefNudge(cls: string): number {
   return Math.round((boxCentre - glyphCentre) * 1000) / 1000;
 }
 
-/** The palette square for one symbol. F needs a little extra height so the glyph can sit with a margin. */
+/**
+ * The palette square for one symbol. F needs a little extra height so the
+ * glyph can sit with a margin. A proportion figure, and a mensuration sign
+ * that prints a figure beside it, need a wider square now that the numerals
+ * are drawn at a readable size.
+ */
 export function paletteGlyphViewBox(cls: string): string {
-  return cls === "clef.F" ? "-18 -30 36 60" : "-18 -28 36 56";
+  if (cls === "clef.F") return "-18 -30 36 60";
+  if (cls === "proport.3_2" || (cls.startsWith("mensur.") && cls.endsWith("_2"))) return "-30 -28 60 56";
+  if (cls.startsWith("mensur.") && (cls.endsWith(".3") || cls.endsWith(".2"))) return "-24 -28 52 56";
+  return "-18 -28 36 56";
 }
 
 /** Space above and below the palette drawing of this clef, in SVG units. */
