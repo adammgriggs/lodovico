@@ -41,7 +41,7 @@ function region(id: string, cls: string, x: number, pos: number, extra: Record<s
 
 const tests: Record<string, () => void> = {
   title_is_staff_in_one_place() {
-    assert.equal(STAFF_PANE_TITLE, "Staff");
+    assert.equal(STAFF_PANE_TITLE, "Fair copy");
   },
   glyph_set_defaults_to_parmesan() {
     assert.equal(DEFAULT_GLYPH_SET, "parmesan");

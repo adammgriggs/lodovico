@@ -11,8 +11,8 @@ import type { Layout, PageReading, Region, ScorePiece, SymbolReading } from "./a
 import { staffAt } from "./snap";
 import { FOLLOW_SECONDS, recenterHorizontal } from "./viewer/inset";
 
-/** Temporary title of the bottom pane. Change it here when a final name is chosen. */
-export const STAFF_PANE_TITLE = "Staff";
+/** The bottom pane is called Fair copy. */
+export const STAFF_PANE_TITLE = "Fair copy";
 
 /** Staff space used when the pane draws the flattened staff, in SVG units. */
 export const STAFF_PANE_SP = 10;
