@@ -245,18 +245,20 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .progress-drawer h3 { margin: 14px 0 6px; font-size: 14px; }
 .err { color: #a01010; }
 
-/* Bottom staff pane: one confirmed line of the current piece. */
+/* Fair copy: one confirmed line of the current piece.
+   The Parmesan paths are scaled by the staff space, so a stroke written as
+   0.6 grows with the glyph and fills the hollow heads. Fair copy uses a
+   hairline that stays thin, so the outlines look as LilyPond draws them. */
 .staff-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #fff; }
 .staff-pane-head { display: flex; gap: 8px; align-items: baseline; padding: 3px 8px; border-bottom: 1px solid #eee; font-size: 12px; }
-.staff-pane-title { font-weight: 600; }
 .staff-pane-piece { color: #555; }
 .staff-pane-scroll { flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; }
 .staff-pane-svg { display: block; }
 .staff-pane-line { stroke: #222; stroke-width: 1; }
-.staff-pane .shadow-head { fill: #1a1a1a; fill-opacity: 1; stroke: #1a1a1a; stroke-width: 0.6; }
-.staff-pane .shadow-ink { fill: none; stroke: #1a1a1a; stroke-width: 1.4; stroke-linecap: butt; }
+.staff-pane .shadow-head { fill: #1a1a1a; fill-opacity: 1; fill-rule: evenodd; stroke: #1a1a1a; stroke-width: 0.6; vector-effect: non-scaling-stroke; }
+.staff-pane .shadow-ink { fill: none; stroke: #1a1a1a; stroke-width: 1; stroke-linecap: butt; }
 .staff-pane text.shadow-ink { fill: #1a1a1a; stroke: none; }
-.staff-pane .shadow-ledger { fill: none; stroke: #333; stroke-width: 1.2; }
+.staff-pane .shadow-ledger { fill: none; stroke: #333; stroke-width: 1; }
 .staff-pane-mark { cursor: pointer; }
 .staff-pane-mark.current .shadow-head { fill: #9a3d00; stroke: #9a3d00; }
 .staff-pane-mark.current .shadow-ink { stroke: #9a3d00; }

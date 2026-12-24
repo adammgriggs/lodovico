@@ -17,6 +17,15 @@ export const STAFF_PANE_TITLE = "Fair copy";
 /** Staff space used when the pane draws the flattened staff, in SVG units. */
 export const STAFF_PANE_SP = 10;
 
+/**
+ * Equal step from one symbol to the next, in staff spaces. A little tighter
+ * than a modern engraved line, close to a printed source. Slim Petrucci heads
+ * are about 1.1 staff spaces wide, so this step still leaves a gap.
+ */
+export const STAFF_STEP = 1.7;
+export const STAFF_CLEF_STEP = 2.4;
+export const STAFF_MAXIMA_STEP = 2.2;
+
 export { FOLLOW_SECONDS };
 
 export type StaffMemory = { pageId: string; staff: number } | null;
@@ -396,7 +405,7 @@ function layoutMarks(
       editorialAbove,
       current: r.id === currentId,
     });
-    const wide = (r.cls || "").startsWith("clef.") ? 2.4 : (r.cls || "").startsWith("note.maxima") ? 2.2 : 1.7;
+    const wide = (r.cls || "").startsWith("clef.") ? STAFF_CLEF_STEP : (r.cls || "").startsWith("note.maxima") ? STAFF_MAXIMA_STEP : STAFF_STEP;
     x += sp * wide;
   }
 

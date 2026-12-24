@@ -9,6 +9,7 @@ import {
   isConfirmed,
   STAFF_PANE_TITLE,
   staffFollowScroll,
+  STAFF_STEP,
   storedStaffPos,
 } from "./staff";
 import { FOLLOW_MARGIN, recenterHorizontal } from "./viewer/inset";
@@ -42,6 +43,13 @@ function region(id: string, cls: string, x: number, pos: number, extra: Record<s
 const tests: Record<string, () => void> = {
   title_is_staff_in_one_place() {
     assert.equal(STAFF_PANE_TITLE, "Fair copy");
+  },
+  spacing_stays_equal_and_tighter_than_engraved() {
+    // A slim Petrucci head is 1.108 staff spaces wide. The step must leave a
+    // gap, and it must stay tighter than the LilyPond sample at about 2.3.
+    assert.equal(STAFF_STEP, 1.7);
+    assert.ok(STAFF_STEP > 1.108);
+    assert.ok(STAFF_STEP < 2.3);
   },
   glyph_set_defaults_to_parmesan() {
     assert.equal(DEFAULT_GLYPH_SET, "parmesan");
