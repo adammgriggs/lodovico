@@ -60,7 +60,7 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `viewer/viewport.ts` | Zoom, pan, mini inset, staff-anchored follow |
 | `viewer/inset.ts` | Mini-inset click mapping and staff-band centring, without the page viewer |
 | `viewer/interaction.ts` | Drag, Xfig-style carry, nudge, machine-read test |
-| `viewer/overlays.tsx` | Boxes, hover shadow, score overlay, underlay syllables and links; Parmesan glyphs; filled mensural proportion figures |
+| `viewer/overlays.tsx` | Boxes, hover shadow, score overlay, underlay syllables and links; Parmesan glyphs drawn with fill alone on the facsimile; filled mensural proportion figures |
 | `staff.ts`, `staffpane.tsx` | Fair copy, the bottom staff pane: confirmed symbols of the current piece up to the current point; later staff-start clefs and key signatures only when they change |
 | `glyphs/set.ts` | Internal glyph-set lookup for the staff pane; register a set and change the one choice; defaults to Parmesan |
 | `viewer/contextmenu.tsx` | Right-click menu on the facsimile and on symbol boxes |
