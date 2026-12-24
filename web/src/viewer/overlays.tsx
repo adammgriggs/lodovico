@@ -88,7 +88,33 @@ function headGlyph(base: string, coloured: boolean, up: boolean): string | null 
   return null;
 }
 
-function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN }: { cls: string; pos: number; sp: number; stemUp?: boolean; glyphs?: GlyphMap }) {
+/** Where the stem meets the head. Modern drawing puts it to one side. Fair copy centres it. */
+export function noteStemX(up: boolean, headW: number, centered: boolean): number {
+  if (centered) return 0;
+  return up ? headW * 0.42 : -headW * 0.42;
+}
+
+/**
+ * The stem direction printed in the source. The box of a stemmed note reaches
+ * farther on the side of the stem. A correction by the person wins when one
+ * is stored. Undefined means the direction cannot be told.
+ */
+export function printedStemUp(
+  r: { y: number; h: number; stem_up?: boolean | null },
+  headY: number | null | undefined,
+  corrected?: boolean | null,
+): boolean | undefined {
+  if (typeof corrected === "boolean") return corrected;
+  if (typeof r.stem_up === "boolean") return r.stem_up;
+  if (headY == null || !(r.h > 0) || !Number.isFinite(headY)) return undefined;
+  const above = headY - r.y;
+  const below = r.y + r.h - headY;
+  if (above > below + 2) return true;
+  if (below > above + 2) return false;
+  return undefined;
+}
+
+function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN, stemCentered = false }: { cls: string; pos: number; sp: number; stemUp?: boolean; glyphs?: GlyphMap; stemCentered?: boolean }) {
   const coloured = cls.endsWith(".colored");
   const base = coloured ? cls.slice(0, -8) : cls;
   const stemmed = base === "note.minima" || base === "note.semiminima" || base === "note.fusa" || base === "note.semifusa";
@@ -103,7 +129,7 @@ function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN }: { cls: string; p
   const head = glyph ? glyphs[glyph] : null;
   if (head && glyph) {
     const headW = head.width * sp;
-    const xStem = up ? headW * 0.42 : -headW * 0.42;
+    const xStem = noteStemX(up, headW, stemCentered);
     const yTip = up ? -sp * 2.3 : sp * 2.3;
     const flag = nFlags === 2 ? (up ? "flags.mensuralu24" : "flags.mensurald24")
       : nFlags === 1 ? (up ? "flags.mensuralu23" : "flags.mensurald23") : null;
@@ -118,7 +144,7 @@ function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN }: { cls: string; p
       </g>
     );
   }
-  const xStem = up ? hw * 0.82 : -hw * 0.82;
+  const xStem = stemCentered ? 0 : (up ? hw * 0.82 : -hw * 0.82);
   const yTip = up ? -sp * 2.3 : sp * 2.3;
   const dir = up ? 1 : -1;
   return (
@@ -326,7 +352,7 @@ function SignGlyph({ cls, sp, pos, glyphs = PARMESAN }: { cls: string; sp: numbe
   return <circle class="shadow-head" cx="0" cy="0" r={sp * 0.28} />;
 }
 
-export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp, glyphs = PARMESAN }: { cls: string; pos: number; sp: number; sx: number; sy: number; free: boolean; ix: number; iy: number; stemUp?: boolean; glyphs?: GlyphMap }) {
+export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp, glyphs = PARMESAN, stemCentered = false }: { cls: string; pos: number; sp: number; sx: number; sy: number; free: boolean; ix: number; iy: number; stemUp?: boolean; glyphs?: GlyphMap; stemCentered?: boolean }) {
   const ledgers = free ? [] : ledgerPositions(pos);
   const half = sp * 1.25;
   const ixText = Number.isFinite(ix) ? String(Math.round(ix * 100) / 100) : "";
@@ -337,7 +363,7 @@ export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp, glyphs 
       {ledgers.map((p) => (
         <line key={p} class="shadow-ledger" data-testid="shadow-ledger" x1={-half} x2={half} y1={((pos - p) * sp) / 2} y2={((pos - p) * sp) / 2} />
       ))}
-      {cls.startsWith("rest.") ? <RestGlyph cls={cls} sp={sp} glyphs={glyphs} /> : cls.startsWith("note.") ? <NoteGlyph cls={cls} pos={pos} sp={sp} stemUp={stemUp} glyphs={glyphs} /> : <SignGlyph cls={cls} sp={sp} pos={pos} glyphs={glyphs} />}
+      {cls.startsWith("rest.") ? <RestGlyph cls={cls} sp={sp} glyphs={glyphs} /> : cls.startsWith("note.") ? <NoteGlyph cls={cls} pos={pos} sp={sp} stemUp={stemUp} glyphs={glyphs} stemCentered={stemCentered} /> : <SignGlyph cls={cls} sp={sp} pos={pos} glyphs={glyphs} />}
     </g>
   );
 }
@@ -468,12 +494,7 @@ export const hoverShadowLayer: OverlayLayer = {
 function stemGoesUp(r: Region, ctx: OverlayContext): boolean | undefined {
   const rd = ctx.reading?.page === r.page_id ? ctx.reading.symbols[r.id] : undefined;
   const head = typeof rd?.y === "number" ? rd.y : null;
-  if (head == null || !(r.h > 0)) return undefined;
-  const above = head - r.y;
-  const below = r.y + r.h - head;
-  if (above > below + 2) return true;
-  if (below > above + 2) return false;
-  return undefined;
+  return printedStemUp(r, head);
 }
 
 /** Where a recognised symbol sits on the staff, in page pixels. */
