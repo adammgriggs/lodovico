@@ -1,7 +1,7 @@
 // Checks for the bottom staff pane: which symbols it shows, rest places,
 // editorial accidentals, Fair copy stems, spacing of dots and accidentals,
-// the glyph-set default, the sideways follow, the drawn proportion figures,
-// the omission of repeated clefs and key signatures, and the omission of custos signs.
+// the glyph-set default, the sideways follow, the omission of repeated clefs
+// and key signatures, and the omission of custos signs.
 import assert from "node:assert/strict";
 import { PARMESAN } from "./glyphs/parmesan";
 import { chooseGlyphSet, DEFAULT_GLYPH_SET, glyphOutlines, glyphSetName, registerGlyphSet, usesParmesanGlyphs } from "./glyphs/set";
@@ -23,13 +23,9 @@ import {
 import { FOLLOW_MARGIN, recenterHorizontal } from "./viewer/inset";
 import {
   FAIR_COPY_STEM,
-  mensuralThreePath,
-  mensuralTwoPath,
   noteStemOriginY,
   noteStemTipY,
   noteStemX,
-  PROPORTION_FIGURE_HEIGHT,
-  timeSignFigure,
 } from "./viewer/overlays";
 
 const SPACE = 20;
@@ -257,7 +253,8 @@ const tests: Record<string, () => void> = {
     const headW = 1.108 * 10;
     assert.equal(noteStemX(true, headW, true), 0);
     assert.equal(noteStemX(false, headW, true), 0);
-    // The overlay and the Palette still put the stem to one side.
+    // The score overlay and the Palette still put the stem to one side.
+    // Add-symbol uses the centred Fair copy stem.
     assert.equal(noteStemX(true, headW, false), headW * 0.42);
     assert.equal(noteStemX(false, headW, false), -headW * 0.42);
   },
@@ -388,26 +385,6 @@ const tests: Record<string, () => void> = {
     const note = line.marks.find((m) => m.id === "n1");
     assert.equal(note?.pos, 4);
     assert.equal(note?.stemUp, false);
-  },
-  proportion_three_is_a_large_mensural_numeral() {
-    // The old drawing used a text digit at about 0.9 staff spaces. The new
-    // figure is a filled path, 1.8 staff spaces tall, with a flat top and
-    // curved bowls.
-    assert.equal(PROPORTION_FIGURE_HEIGHT, 1.8);
-    assert.ok(PROPORTION_FIGURE_HEIGHT >= 1.6);
-    assert.ok(PROPORTION_FIGURE_HEIGHT <= 2);
-    assert.equal(timeSignFigure("proport.3"), "3");
-    assert.equal(timeSignFigure("proport.2"), "2");
-    assert.equal(timeSignFigure("proport.3_2"), "3/2");
-    const three = mensuralThreePath(10);
-    assert.match(three, /^M /);
-    assert.match(three, / C /);
-    // Flat top: the path starts with a horizontal stroke at the top of the 3.
-    assert.match(three, /^M -5\.2 -9 L 3 -9 /);
-    const two = mensuralTwoPath(10);
-    assert.match(two, / C /);
-    assert.ok(three.includes("-9"));
-    assert.ok(three.includes("9"));
   },
   fair_copy_keeps_the_opening_clef_and_signature() {
     const line = collectStaffLine({

@@ -37,21 +37,6 @@ export const STAFF_CLEF_STEP = 2.4;
 export const STAFF_MAXIMA_STEP = 2.2;
 
 /**
- * Step after a proportion figure, in staff spaces. The drawn 3 and 2 are
- * wider than the old tiny digit, and 3/2 is wider still, so the next symbol
- * needs a little more room.
- */
-export const STAFF_PROPORT_STEP = 2.0;
-export const STAFF_PROPORT_32_STEP = 2.8;
-
-/**
- * Step after a mensuration sign that also prints a figure, in staff spaces.
- * The sign and the larger figure sit side by side.
- */
-export const STAFF_MENSUR_FIGURE_STEP = 3.3;
-export const STAFF_MENSUR_FIGURE_32_STEP = 4.4;
-
-/**
  * Step from a note to the augmentation dot that belongs to it, in staff
  * spaces. The ordinary step of 1.7 left a wide gap after the note head.
  * One staff space keeps the dot close, with a small gap still visible.
@@ -428,19 +413,13 @@ function nextDrawnClass(shown: WalkItem[], from: number): string | undefined {
  * How far to move after drawing one Fair copy symbol. Clefs, maxima, ordinary
  * notes and key-signature accidentals keep their old steps. A note followed
  * by its dot takes a shorter step, and a printed accidental takes a shorter
- * step toward the note after it. Proportion figures, and mensuration signs
- * that print a figure beside them, take a wider step so the larger numerals
- * do not crowd the next symbol.
+ * step toward the note after it.
  */
 function markAdvance(cls: string, role: string | undefined, nextCls: string | undefined): number {
   if (cls.startsWith("clef.")) return STAFF_CLEF_STEP;
   if (cls.startsWith("note.maxima")) return STAFF_MAXIMA_STEP;
   if (cls.startsWith("note.") && nextCls === "dot") return STAFF_DOT_STEP;
   if (cls.startsWith("accid.") && role !== "signature") return STAFF_PRINTED_ACCIDENTAL_STEP;
-  if (cls === "proport.3_2") return STAFF_PROPORT_32_STEP;
-  if (cls.startsWith("proport.")) return STAFF_PROPORT_STEP;
-  if (cls.startsWith("mensur.") && cls.endsWith("_2")) return STAFF_MENSUR_FIGURE_32_STEP;
-  if (cls.startsWith("mensur.") && (cls.endsWith(".3") || cls.endsWith(".2"))) return STAFF_MENSUR_FIGURE_STEP;
   return STAFF_STEP;
 }
 
