@@ -3,12 +3,19 @@
 // The pane draws one staff line: the current piece, as the person has
 // confirmed it, up to the symbol they are working on. A symbol counts as
 // confirmed when its status is not "suggested". Bar lines are left out.
+// Custos signs are left out too: a custos points from the end of one staff
+// to the first note of the next, and Fair copy is one continuous line.
 // Rests keep the staff position stored on the region (or in the reading);
 // they are never moved to a default height. An accidental the editor
 // supplied is marked so the pane can draw it above the note; a printed
 // accidental stays beside the note. A dot sits close to the note before it,
 // and a printed accidental sits close to the note after it. Key-signature
 // accidentals keep the ordinary step.
+//
+// The source often reprints the same clef and the same key signature at the
+// start of later staves. Fair copy is one continuous line, so it keeps the
+// opening clef and signature, keeps a later clef or signature only when that
+// value actually changes, and leaves out the repeats.
 import type { Layout, PageReading, Region, ScorePiece, SymbolReading } from "./api";
 import { staffAt } from "./snap";
 import { printedStemUp } from "./viewer/overlays";
@@ -98,6 +105,16 @@ export function isConfirmed(r: { status?: string } | null | undefined): boolean 
 
 export function isBarLine(cls: string | undefined): boolean {
   return !!cls && (cls === "barLine" || cls.startsWith("barLine."));
+}
+
+/** A custos is the direct at the end of a staff. Fair copy does not draw it. */
+export function isCustos(cls: string | undefined): boolean {
+  return cls === "custos";
+}
+
+/** Bar lines and custos signs are left out of the Fair copy line. */
+function omittedFromFairCopy(cls: string | undefined): boolean {
+  return isBarLine(cls) || isCustos(cls);
 }
 
 export function isEditorialAccidental(r: { cls?: string; intent?: string } | null | undefined): boolean {
@@ -191,6 +208,61 @@ function clefClass(shape: string | undefined): string {
   return "clef.C";
 }
 
+/** The clef now in force: its letter and the staff line it sits on. */
+type ClefInForce = { shape: string; pos: number };
+
+/**
+ * Read the clef a symbol stands for. The reading wins when it has a shape
+ * and a line; otherwise the class and the stored staff place are used.
+ */
+function clefOf(item: WalkItem, layouts: Record<string, Layout | null | undefined>, readings: Record<string, PageReading | null | undefined>): ClefInForce {
+  const r = item.region;
+  const rd = readingOf(readings, item.pageId, r.id);
+  const shape = rd?.clef?.shape || (r.cls || "clef.C").slice(5) || "C";
+  const pos = typeof rd?.clef?.pos === "number" ? rd.clef.pos
+    : storedStaffPos(r, layouts[item.pageId], rd) ?? 4;
+  return { shape, pos };
+}
+
+/** True when two clefs are the same letter on the same staff line. */
+function sameClef(a: ClefInForce | null, b: ClefInForce | null): boolean {
+  return !!a && !!b && a.shape === b.shape && a.pos === b.pos;
+}
+
+/** True when two key signatures alter the same letters in the same way. */
+function sameSignature(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) {
+    if ((a[k] || "") !== (b[k] || "")) return false;
+  }
+  return true;
+}
+
+/**
+ * The run of key-signature accidentals that starts at this symbol. A printed
+ * signature is a short group after the clef; the group is the whole key.
+ */
+function signatureRun(
+  items: WalkItem[],
+  from: number,
+  readings: Record<string, PageReading | null | undefined>,
+): { map: Record<string, string>; end: number } | null {
+  const first = items[from];
+  const rd0 = readingOf(readings, first.pageId, first.region.id);
+  if (!(first.region.cls || "").startsWith("accid.") || rd0?.role !== "signature") return null;
+  const map: Record<string, string> = {};
+  let end = from;
+  for (let i = from; i < items.length; i++) {
+    const item = items[i];
+    const rd = readingOf(readings, item.pageId, item.region.id);
+    if (!(item.region.cls || "").startsWith("accid.") || rd?.role !== "signature" || !rd.pname) break;
+    if (item.region.cls === "accid.flat") map[rd.pname] = "f";
+    else if (item.region.cls === "accid.sharp") map[rd.pname] = "s";
+    end = i;
+  }
+  return { map, end };
+}
+
 type WalkItem = { region: Region; staff: number; pageId: string };
 
 /**
@@ -250,7 +322,7 @@ export function collectStaffLine(opts: {
     if (stopped) return;
     const r = item.region;
     const atStop = stopId && r.id === stopId;
-    if (includeStaff && isConfirmed(r) && !isBarLine(r.cls)) {
+    if (includeStaff && isConfirmed(r) && !omittedFromFairCopy(r.cls)) {
       shown.push(item);
     }
     // Earlier clefs and key-signature accidentals are kept even when they are
@@ -266,7 +338,7 @@ export function collectStaffLine(opts: {
     // symbol becomes the current point for follow and highlighting. Later
     // confirmed symbols still appear: atStop only matches that first id,
     // and this assignment does not run again, so the walk is not cut short.
-    if (!stopId && includeStaff && isConfirmed(r) && !isBarLine(r.cls)) {
+    if (!stopId && includeStaff && isConfirmed(r) && !omittedFromFairCopy(r.cls)) {
       stopId = r.id;
     }
   };
@@ -327,11 +399,11 @@ export function collectStaffLine(opts: {
   };
 }
 
-/** The next symbol Fair copy will actually draw, skipping editorial signs and bar lines. */
+/** The next symbol Fair copy will actually draw, skipping editorial signs, bar lines and custos signs. */
 function nextDrawnClass(shown: WalkItem[], from: number): string | undefined {
   for (let j = from + 1; j < shown.length; j++) {
     const r = shown[j].region;
-    if (isEditorialAccidental(r) || isBarLine(r.cls)) continue;
+    if (isEditorialAccidental(r) || omittedFromFairCopy(r.cls)) continue;
     return r.cls || undefined;
   }
   return undefined;
@@ -361,16 +433,19 @@ function layoutMarks(
   const sp = STAFF_PANE_SP;
   let x = 28;
   const marks: StaffMark[] = [];
-  const carried: { clef: { shape?: string; pos?: number } | null; sig: Record<string, string> } = { clef: null, sig: {} };
-  let sawClef = false;
-  let sawSig = false;
+  const carried: { clef: ClefInForce | null; sig: Record<string, string> } = { clef: null, sig: {} };
+  let drewClef = false;
+  let drewSig = false;
 
+  // Remember the clef and key signature in force. A clef change does not
+  // by itself change the key: the key changes only when a new signature
+  // group is read. That way a restated signature after a clef change can
+  // still be recognised as a repeat of the same key.
   const applyClefAndSig = (item: WalkItem) => {
     const r = item.region;
     const rd = readingOf(readings, item.pageId, r.id);
     if ((r.cls || "").startsWith("clef.")) {
-      carried.clef = rd?.clef || { shape: (r.cls || "clef.C").slice(5), pos: storedStaffPos(r, layouts[item.pageId], rd) ?? 4 };
-      for (const k of Object.keys(carried.sig)) delete carried.sig[k];
+      carried.clef = clefOf(item, layouts, readings);
     }
     if ((r.cls || "").startsWith("accid.") && rd?.role === "signature" && rd.pname) {
       const letter = rd.pname;
@@ -381,24 +456,39 @@ function layoutMarks(
 
   for (const item of before) applyClefAndSig(item);
 
+  // Earlier confirmed music means a clef or key is already in force on the
+  // continuous line. A carried mark would then only repeat that value.
+  const earlierConfirmed = before.some((item) => isConfirmed(item.region) && !omittedFromFairCopy(item.region.cls));
   const firstShown = shown[0];
+  const firstClefItem = shown.find((it) => (it.region.cls || "").startsWith("clef."));
+  const firstClefRepeat = !!(firstClefItem && carried.clef && sameClef(clefOf(firstClefItem, layouts, readings), carried.clef));
+  const firstSigAt = shown.findIndex((it) => {
+    const rd = readingOf(readings, it.pageId, it.region.id);
+    return (it.region.cls || "").startsWith("accid.") && rd?.role === "signature";
+  });
+  const firstSig = firstSigAt >= 0 ? signatureRun(shown, firstSigAt, readings) : null;
+  const firstSigRepeat = !!(firstSig && Object.keys(carried.sig).length && sameSignature(firstSig.map, carried.sig));
+
+  // Carry an opening clef only when the line has not yet drawn one, the
+  // source is not reprinting that same clef, and no earlier confirmed music
+  // already put the clef in force.
   const firstIsClef = firstShown && (firstShown.region.cls || "").startsWith("clef.");
-  if (carried.clef && !firstIsClef) {
-    const pos = typeof carried.clef.pos === "number" ? carried.clef.pos : 4;
+  if (carried.clef && !firstIsClef && !firstClefRepeat && !earlierConfirmed) {
     marks.push({
       id: "carried-clef",
       pageId: firstShown?.pageId || "",
       cls: clefClass(carried.clef.shape),
-      pos,
+      pos: carried.clef.pos,
       x,
       carried: true,
     });
     x += sp * 2.4;
-    sawClef = true;
+    drewClef = true;
   }
 
+  const shownHasSignature = shown.some((it) => readingOf(readings, it.pageId, it.region.id)?.role === "signature");
   const carriedSig: { letter: string; acc: string }[] = [];
-  if (!shown.some((it) => readingOf(readings, it.pageId, it.region.id)?.role === "signature")) {
+  if (!shownHasSignature && !firstSigRepeat && !earlierConfirmed) {
     for (const [letter, acc] of Object.entries(carried.sig)) carriedSig.push({ letter, acc });
   }
   if (carriedSig.length) {
@@ -414,7 +504,7 @@ function layoutMarks(
         carried: true,
       });
       x += sp * 1.3;
-      sawSig = true;
+      drewSig = true;
     }
     x += sp * 0.4;
   }
@@ -433,14 +523,51 @@ function layoutMarks(
     if (noteId && code) editorialByNote.set(noteId, code);
   }
 
+  // True while we are drawing the accidentals of a signature that did change.
+  // Later accidentals of that same group must not be judged on their own.
+  let drawingChangedSig = false;
+
   for (let i = 0; i < shown.length; i++) {
     const item = shown[i];
     const r = item.region;
-    if (isEditorialAccidental(r) || isBarLine(r.cls)) continue;
+    if (isEditorialAccidental(r) || omittedFromFairCopy(r.cls)) continue;
     const rd = readingOf(readings, item.pageId, r.id);
+    if (rd?.role !== "signature") drawingChangedSig = false;
+
+    // A clef is a repeat when it is the same letter on the same line as the
+    // clef already in force. The opening clef has nothing in force yet, so
+    // it is kept. A later staff that reprints that same clef is left out.
+    if ((r.cls || "").startsWith("clef.")) {
+      const next = clefOf(item, layouts, readings);
+      if (sameClef(carried.clef, next)) {
+        applyClefAndSig(item);
+        continue;
+      }
+    }
+
+    // A key signature is a repeat when the printed group alters the same
+    // letters as the key already in force. The opening signature is kept.
+    // A later group that adds, drops, or changes a letter is a real change
+    // and is drawn in full.
+    const run = drawingChangedSig ? null : signatureRun(shown, i, readings);
+    if (run) {
+      const opening = Object.keys(carried.sig).length === 0 && !drewSig;
+      if (!opening && sameSignature(run.map, carried.sig)) {
+        for (let k = i; k <= run.end; k++) applyClefAndSig(shown[k]);
+        i = run.end;
+        continue;
+      }
+      // A changed signature replaces the old key. Clear first so a dropped
+      // flat does not linger in the map used for ficta.
+      if (!opening) {
+        for (const k of Object.keys(carried.sig)) delete carried.sig[k];
+      }
+      drawingChangedSig = true;
+    }
+
     applyClefAndSig(item);
-    if ((r.cls || "").startsWith("clef.")) sawClef = true;
-    if (rd?.role === "signature") sawSig = true;
+    if ((r.cls || "").startsWith("clef.")) drewClef = true;
+    if (rd?.role === "signature") drewSig = true;
     const pos = storedStaffPos(r, layouts[item.pageId], rd);
     if (pos == null) continue;
     let editorialAbove: string | null = editorialByNote.get(r.id) || null;
@@ -473,8 +600,6 @@ function layoutMarks(
     x += sp * markAdvance(r.cls || "", rd?.role, nextDrawnClass(shown, i));
   }
 
-  void sawClef;
-  void sawSig;
   return marks;
 }
 

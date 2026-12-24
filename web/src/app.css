@@ -64,7 +64,12 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .badge { display: inline-block; padding: 0 5px; border-radius: 8px; font-size: 10px; background: #e8eef9; color: #234; margin-left: 4px; }
 .badge.nc { background: #fdeaea; color: #8a1f1f; }
 .badge.unknown { background: #f1f1f1; color: #666; }
-.suggest-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 0 8px; font-size: 12px; }
+/* The Regions pane controls sit above the hint that starts "Choose the Draw
+   tool". That hint is inset by 8px. Give these controls the same left and
+   right inset, so they line up with the hint and do not sit against the
+   pane edges. Do not pad the whole Regions pane: that would inset the hint
+   a second time. */
+.suggest-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 8px 8px; font-size: 12px; }
 .suggest-bar label.toggle { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 .suggest-bar label.toggle select, .suggest-bar label.toggle input { display: inline-block; width: auto; margin: 0; }
 .suggest-bar input[data-testid="new-profile-name"] { width: 9em; }
@@ -77,7 +82,12 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .overlay .label.active { font-size: 18px; font-weight: 700; }
 .overlay .draft { fill: rgba(47, 95, 208, .1); stroke-width: 2; stroke-dasharray: 4 3; }
 .overlay .shadow { pointer-events: none; }
-.overlay .shadow-head { fill: #b9dcff; fill-opacity: .5; stroke: #3d8fd4; stroke-width: 1.5; }
+/* The Add-symbol shadow uses the same filled Parmesan shapes as the score
+   overlay. The path is scaled by the staff space, so a stroke on that path
+   grows with the glyph and makes the shape heavier. Draw the filled shapes
+   with fill alone. evenodd keeps the hollow heads open. Stems, flags and
+   other line drawings still use a stroke, because they have no fill. */
+.overlay .shadow-head { fill: #b9dcff; fill-opacity: .5; fill-rule: evenodd; stroke: none; }
 .overlay .shadow-ink { fill: none; stroke: #3d8fd4; stroke-opacity: .85; stroke-width: 1.7; stroke-linecap: butt; }
 .overlay .shadow-ledger { fill: none; stroke: #6aafeb; stroke-opacity: .9; stroke-width: 1.4; }
 .overlay .note-cursor { fill: #3d8fd4; pointer-events: none; }
@@ -158,18 +168,27 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .palette button { min-width: 36px; padding: 2px 3px; font-size: 11px; display: inline-flex; flex-direction: column; align-items: center; gap: 1px; }
 .palette button .pglyph { display: block; }
 .palette button .tag { font-weight: 600; letter-spacing: .02em; }
-.palette .shadow-head { fill: #222; fill-opacity: 1; stroke: #222; stroke-width: 0.6; }
+/* Palette drawings use the same filled Parmesan shapes. A stroke on those
+   shapes makes the buttons look like blobs. Draw the filled shapes with fill
+   alone. evenodd keeps the hollow heads open. The selected button stays white
+   by its fill. Stems and other line drawings keep their strokes. */
+.palette .shadow-head { fill: #222; fill-opacity: 1; fill-rule: evenodd; stroke: none; }
 .palette .shadow-ink { fill: none; stroke: #222; stroke-width: 1.4; stroke-linecap: butt; }
 .palette text.shadow-ink { fill: #222; stroke: none; }
 .palette button.on { background: #bcbd22; color: #fff; border-color: #8c8d10; }
-.palette button.on .shadow-head { fill: #fff; stroke: #fff; }
+.palette button.on .shadow-head { fill: #fff; stroke: none; }
 .palette button.on .shadow-ink { stroke: #fff; }
 .palette button.on text.shadow-ink { fill: #fff; stroke: none; }
 .overlay .layer-score { pointer-events: none; }
-.overlay .score-mark.confirmed .shadow-head { fill: #1a1a1a; fill-opacity: .42; stroke: #111; stroke-opacity: .55; }
+/* Score overlay, also called the glyph overlay: filled note heads and other
+   filled shapes keep a see-through fill so the manuscript still shows.
+   Confirmed marks stay dark; suggestions stay purple. A stroke on those
+   filled shapes is left off, because the scaled path would thicken it.
+   Stems, flags, ledger lines and staff lines keep their strokes. */
+.overlay .score-mark.confirmed .shadow-head { fill: #1a1a1a; fill-opacity: .42; fill-rule: evenodd; stroke: none; }
 .overlay .score-mark.confirmed .shadow-ink { stroke: #111; stroke-opacity: .55; }
 .overlay .score-mark.confirmed .shadow-ledger { stroke: #333; stroke-opacity: .4; }
-.overlay .score-mark.suggested .shadow-head { fill: #6b4ea0; fill-opacity: .22; stroke: #6b4ea0; stroke-opacity: .45; stroke-dasharray: 3 2; }
+.overlay .score-mark.suggested .shadow-head { fill: #6b4ea0; fill-opacity: .22; fill-rule: evenodd; stroke: none; }
 .overlay .score-mark.suggested .shadow-ink { stroke: #6b4ea0; stroke-opacity: .4; stroke-dasharray: 3 2; }
 .overlay .score-mark.suggested .shadow-ledger { stroke: #6b4ea0; stroke-opacity: .28; stroke-dasharray: 2 2; }
 .overlay .layer-underlay { pointer-events: none; }
