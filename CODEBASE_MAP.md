@@ -60,14 +60,14 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `viewer/viewport.ts` | Zoom, pan, mini inset, staff-anchored follow |
 | `viewer/inset.ts` | Mini-inset click mapping and staff-band centring, without the page viewer |
 | `viewer/interaction.ts` | Drag, Xfig-style carry, nudge, machine-read test |
-| `viewer/overlays.tsx` | Boxes, hover shadow, score overlay, underlay syllables and links; Parmesan glyphs drawn with fill alone on the facsimile; filled mensural proportion figures |
+| `viewer/overlays.tsx` | Boxes, hover shadow, score overlay, underlay syllables and links; Parmesan glyphs drawn with fill alone on the facsimile |
 | `staff.ts`, `staffpane.tsx` | Fair copy, the bottom staff pane: confirmed symbols of the current piece up to the current point; later staff-start clefs and key signatures only when they change; custos signs left out |
 | `glyphs/set.ts` | Internal glyph-set lookup for the staff pane; register a set and change the one choice; defaults to Parmesan |
 | `viewer/contextmenu.tsx` | Right-click menu on the facsimile and on symbol boxes |
 | `panels.tsx` | Regions pane: reader, profile choice, and symbol corrections |
 | `progress.tsx` | Tucked-away learning-progress drawer (metrics and profiles) |
 | `keymap.ts`, `palette.ts` | Shortcuts and the list of palette symbols, including the semifusa rest |
-| `paletteui.tsx` | Palette tab: notes and rests lined up by value, other signs in groups |
+| `paletteui.tsx` | Palette tab: notes and rests lined up by value, other signs in groups; filled glyphs drawn with fill alone |
 | `glyphs/` | Parmesan outlines from LilyPond's Emmentaler font, with source and licence; `set.ts` is the staff pane's glyph-set lookup |
 | `workspace.ts` | Pane layout; Pages, Project and Palette share the left-hand tabs; Staff sits under the facsimile |
 | `noteinput.ts` | Keyboard note entry, including a semifusa rest |

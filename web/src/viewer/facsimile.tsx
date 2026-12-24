@@ -1125,7 +1125,12 @@ export function FacsimilePanel() {
             const sp = place.st.space * xf.s;
             const sx = xf.ox + place.x * xf.s, sy = xf.oy + place.y * xf.s;
             if (!(sp > 0.5) || !Number.isFinite(sx) || !Number.isFinite(sy)) return null;
-            return <ShadowMark cls={paletteCls} pos={place.anchor ?? place.st.pos} sp={sp} sx={sx} sy={sy} free={place.free} ix={place.x} iy={place.y} />;
+            // Add-symbol uses the same stem drawing as Fair copy: the stem
+            // sits on the middle of the head and starts at the corner it
+            // points from. There is no source stem to read here, so the
+            // usual rule still chooses the direction: up on the middle line
+            // and below, unless a direction was already given.
+            return <ShadowMark cls={paletteCls} pos={place.anchor ?? place.st.pos} sp={sp} sx={sx} sy={sy} free={place.free} ix={place.x} iy={place.y} stemCentered={true} />;
           })()}
           {showOverlay && (drag?.mode === "draw" || drag?.mode === "add") && xf && (() => {
             const s = S(drag.box);
