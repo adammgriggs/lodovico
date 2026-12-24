@@ -59,7 +59,12 @@ export type OverlayLayer = {
   draw: (ctx: OverlayContext) => any;
 };
 
-/** Draw one outline from the given glyph set, scaled to the staff space. The path is already in staff spaces. */
+/**
+ * Draw one outline from the given glyph set, scaled to the staff space.
+ * The path is already in staff spaces. The score overlay and the Add-symbol
+ * shadow fill this shape and do not stroke it, because a stroke on a scaled
+ * path grows with the glyph.
+ */
 function ParmesanPath({ name, sp, dx = 0, dy = 0, centerX = false, glyphs = PARMESAN }: { name: string; sp: number; dx?: number; dy?: number; centerX?: boolean; glyphs?: GlyphMap }) {
   const g = glyphs[name];
   if (!g) return null;
