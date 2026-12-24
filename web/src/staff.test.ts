@@ -6,8 +6,7 @@ import { PARMESAN } from "./glyphs/parmesan";
 import { chooseGlyphSet, DEFAULT_GLYPH_SET, glyphOutlines, glyphSetName, registerGlyphSet, usesParmesanGlyphs } from "./glyphs/set";
 import {
   collectStaffLine,
-  fictaLiftForMark,
-  fictaShiftForMark,
+  fictaAccidentalTransform,
   isBarLine,
   isConfirmed,
   STAFF_DOT_STEP,
@@ -304,22 +303,17 @@ const tests: Record<string, () => void> = {
     assert.equal(n1.x - ks.x, STAFF_STEP * STAFF_PANE_SP);
   },
   ficta_accidental_sits_closer_to_its_note() {
-    // The old drawing lifted the sign by 2.4 staff spaces.
-    assert.equal(STAFF_FICTA_LIFT, 1.5);
+    // The old drawing lifted the sign by 2.4 staff spaces. The sign stays
+    // centred above the note, a bit higher than 1.5, and still below 2.4.
+    assert.equal(STAFF_FICTA_LIFT, 1.9);
+    assert.ok(STAFF_FICTA_LIFT > 1.5);
     assert.ok(STAFF_FICTA_LIFT < 2.4);
-    assert.equal(fictaLiftForMark("note.semibrevis", 4), 1.5);
-    assert.equal(fictaLiftForMark("note.minima", 6, false), 1.5);
-    // A note with no upward stem keeps the sign centred. An upward stem
-    // moves the sign aside so it does not touch the stem.
-    assert.equal(fictaShiftForMark("note.semibrevis", 4), 0);
-    assert.equal(fictaShiftForMark("note.minima", 6, false), 0);
-    assert.ok(fictaShiftForMark("note.minima", 4, true) > 0);
     const line = collectStaffLine({
       pageIds: ["p1"], pageId: "p1", regionId: "n1", lastStaff: null,
       regions: [
         region("c", "clef.C", 70, 4),
         region("ed", "accid.sharp", 100, 4, { intent: "emendation" }),
-        region("n1", "note.semibrevis", 130, 4, { intent: "emendation" }),
+        region("n1", "note.minima", 130, 4, { intent: "emendation" }),
       ] as any,
       layouts: { p1: layout() as any },
       readings: { p1: { page: "p1", staves: 1, symbols: {
@@ -330,7 +324,9 @@ const tests: Record<string, () => void> = {
     });
     const note = line.marks.find((m) => m.id === "n1");
     assert.equal(note?.editorialAbove, "s");
-    assert.equal(fictaLiftForMark(note!.cls, note!.pos, note!.stemUp), STAFF_FICTA_LIFT);
+    // The ficta sign stays on the note's own x, with no sideways shift.
+    assert.equal(fictaAccidentalTransform(STAFF_PANE_SP), `translate(0,${-STAFF_PANE_SP * STAFF_FICTA_LIFT})`);
+    assert.match(fictaAccidentalTransform(STAFF_PANE_SP), /^translate\(0,/);
   },
   middle_line_note_keeps_a_downward_source_stem() {
     const head = yOf(4);
