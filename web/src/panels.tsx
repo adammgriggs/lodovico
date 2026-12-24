@@ -16,6 +16,7 @@ import { getState, setState, showError, toast, useStore } from "./store";
 import { Workspaces } from "./workspace";
 import { openLodovicoFile, LodovicoFileSection } from "./lodovicofile";
 import { ProgressButton } from "./progress";
+import { printedStemUp } from "./viewer/overlays";
 
 export { PagesPanel } from "./browser";
 
@@ -103,6 +104,15 @@ function SymbolCorrection({ r }: { r: Region }) {
           <button onClick={() => stepSymbolValue(r, 1)} title="Shorter value (Alt+↓)">Shorter</button>
         </>}
         {isNote && <button onClick={() => toggleDot(r, Math.max(6, Math.min(r.w, r.h)), rd?.y)} title="Add or remove a dot after this note (D)" data-testid="toggle-dot">Dot</button>}
+        {/^(note\.(minima|semiminima|fusa|semifusa))(\.colored)?$/.test(cls) && (
+          <button onClick={() => {
+            // Use the stored stem if the person already flipped it; otherwise
+            // read the printed box, and if that cannot be told, stems on the
+            // middle line and below usually go up.
+            const currentUp = printedStemUp(r, rd?.y) ?? ((r.pos ?? rd?.pos ?? 4) <= 4);
+            correctSymbol(r, { stem_up: !currentUp }, "flip stem");
+          }} title="Turn the stem the other way" data-testid="flip-stem">Flip stem</button>
+        )}
         {isAcc && <label class="toggle" title="Heeded: it changes the sounding pitch (F)">
           <input type="checkbox" checked={(r.heeded ?? rd?.heeded ?? true) !== false} onChange={() => toggleHeeded(r)} data-testid="heeded" />Heeded</label>}
       </div>

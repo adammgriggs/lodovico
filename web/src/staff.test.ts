@@ -23,6 +23,7 @@ import {
 import { FOLLOW_MARGIN, recenterHorizontal } from "./viewer/inset";
 import {
   FAIR_COPY_STEM,
+  OVERLAY_STEM_WIDTH_SP,
   noteStemOriginY,
   noteStemTipY,
   noteStemX,
@@ -386,6 +387,36 @@ const tests: Record<string, () => void> = {
     const note = line.marks.find((m) => m.id === "n1");
     assert.equal(note?.pos, 4);
     assert.equal(note?.stemUp, false);
+  },
+  overlay_stem_width_follows_the_staff_space() {
+    // 0.20 staff spaces, never thinner than 1.2 pixels on screen.
+    assert.equal(OVERLAY_STEM_WIDTH_SP, 0.20);
+    assert.equal(Math.max(1.2, 4 * OVERLAY_STEM_WIDTH_SP), 1.2);
+    assert.equal(Math.max(1.2, 20 * OVERLAY_STEM_WIDTH_SP), 4);
+  },
+  stored_stem_up_wins_over_the_printed_box() {
+    const head = yOf(4);
+    // The box reaches farther below the head, so the print looks stem-down.
+    // A stored stem_up of true must still draw the stem up.
+    const down = {
+      id: "n1", page_id: "p1", kind: "symbol", cls: "note.minima",
+      x: 120, y: head - 8, w: 20, h: 48, rotate: 0, label: "",
+      status: "confirmed", pos: 4, stem_up: true,
+    };
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "n1", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        down,
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        n1: { staff: 1, pos: 4, y: head },
+      }, flags: [] } },
+    });
+    const note = line.marks.find((m) => m.id === "n1");
+    assert.equal(note?.stemUp, true);
   },
   fair_copy_keeps_the_opening_clef_and_signature() {
     const line = collectStaffLine({

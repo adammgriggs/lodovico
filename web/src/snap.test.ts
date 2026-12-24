@@ -6,7 +6,7 @@ import { clampMenu } from "./viewer/contextmenu";
 import { fittedPageInInset, insetClickOnPage, staffVerticalTarget } from "./viewer/inset";
 import { noteHead } from "./noteplace";
 import { readingOrder, showSymbol } from "./review";
-import { ledgerPositions, placeAt, staffAt, staffBandY, storesPlace } from "./snap";
+import { ledgerPositions, placeAt, snapX, staffAt, staffBandY, storesPlace } from "./snap";
 
 const SPACE = 20;
 const X0 = 50;
@@ -108,15 +108,34 @@ const tests: Record<string, () => void> = {
     const on = placeAt("rest.semibrevis", 410, yOf(0), layout(), [], {});
     assert.equal(on.x, 410);
   },
+  snap_from_left_neighbour() {
+    // Half a staff space is 10px. A neighbour at 415 is 5px off the staff-end
+    // grid (staff left end is 50). A later click at 428 should land on 425,
+    // a half-space tick from that neighbour, not on 430 from the staff end.
+    assert.equal(snapX(428, SPACE, X0, [{ id: "n", x: 415 }]), 425);
+    // The nearest neighbour to the left wins, even if another sits farther left.
+    assert.equal(snapX(428, SPACE, X0, [{ id: "a", x: 400 }, { id: "b", x: 415 }]), 425);
+    // A neighbour on the pointer still anchors the grid there.
+    assert.equal(snapX(415, SPACE, X0, [{ id: "n", x: 415 }]), 415);
+    // A neighbour to the right does not move the grid. 403 still rounds from x0.
+    assert.equal(snapX(403, SPACE, X0, [{ id: "n", x: 415 }]), 400);
+  },
+  snap_falls_back_to_staff_end() {
+    // No neighbour to the left: the grid still starts at the staff's left end.
+    assert.equal(snapX(403, SPACE, X0, []), 400);
+    assert.equal(snapX(403, SPACE, X0, null), 400);
+    assert.equal(snapX(410, SPACE, X0, [{ id: "n", x: 430 }]), 410);
+  },
   magnet() {
     const note = boxAt(415, 4);
     // 420 is on the grid, but 5px from the note's centre (reach is 0.4 * 20 = 8).
     const p = placeAt("rest.minima", 420, yOf(8), layout(), [note], {});
     assert.equal(p.x, 415);
     assert.equal(p.pos, 8);
-    // Farther than the magnet: the grid wins (430 is on the grid; 415 is 15px away).
+    // Farther than the magnet: the grid wins. The grid now starts at the
+    // note on the left (415), so 430 rounds to 435, not to the staff-end tick.
     const far = placeAt("dot", 430, yOf(4), layout(), [note], {});
-    assert.equal(far.x, 430);
+    assert.equal(far.x, 435);
     // The symbol being moved does not snap to itself. 406 is 6px from its own
     // centre (400) and would lock there, but the grid point is 410.
     const self = placeAt("note.minima", 406, yOf(4), layout(), [{ id: "me", kind: "symbol", x: 390, y: yOf(4) - 8, w: 20, h: 16 }], { excludeId: "me" });

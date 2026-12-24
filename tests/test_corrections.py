@@ -114,6 +114,37 @@ def test_key_signature_choice_round_trips_and_follows_the_class(proj):
         ops.update_region(proj, n.id, key_signature=True)
 
 
+def test_stem_up_round_trips_and_follows_the_class(proj):
+    """The owner's stem direction is saved in the project, comes back on
+    load, and is cleared when the symbol is no longer a stemmed note."""
+    n = ops.add_region(proj, "p-0001", _box(100, 2), kind="symbol", cls="note.minima", stem_up=False)
+    assert n.stem_up is False
+    raw = (proj.path / MEI_FILE).read_bytes()
+    assert mei.schema_errors(raw) == []
+    assert b"stem-up:no" in raw
+    back = {x["id"]: x for x in mei.facsimile_from_mei(raw)["regions"]}
+    assert back[n.id]["stem_up"] is False
+    loaded = Project.open(proj.path)
+    kept = next(r for r in loaded.data.regions if r.id == n.id)
+    assert kept.stem_up is False
+    yes = ops.update_region(proj, n.id, stem_up=True)
+    assert yes.stem_up is True
+    again = next(r for r in Project.open(proj.path).data.regions if r.id == n.id)
+    assert again.stem_up is True
+    cleared = ops.update_region(proj, n.id, stem_up=None)
+    assert cleared.stem_up is None
+    ops.update_region(proj, n.id, stem_up=False)
+    assert ops.update_region(proj, n.id, cls="note.fusa").stem_up is False
+    assert ops.update_region(proj, n.id, cls="note.minima.colored").stem_up is False
+    assert ops.update_region(proj, n.id, cls="note.semibrevis").stem_up is None
+    rest = ops.add_region(proj, "p-0001", _box(140, 2), kind="symbol", cls="rest.minima")
+    with pytest.raises(E.BadRegion):
+        ops.update_region(proj, rest.id, stem_up=True)
+    breve = ops.add_region(proj, "p-0001", _box(180, 2), kind="symbol", cls="note.brevis")
+    with pytest.raises(E.BadRegion):
+        ops.update_region(proj, breve.id, stem_up=False)
+
+
 def test_pos_and_heeded_follow_the_class(proj):
     n = ops.add_region(proj, "p-0001", _box(100, 2), kind="symbol", cls="note.minima", pos=2)
     r = ops.update_region(proj, n.id, cls="rest.minima")

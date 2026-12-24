@@ -45,9 +45,28 @@ export function paletteClefNudge(cls: string): number {
   return Math.round((boxCentre - glyphCentre) * 1000) / 1000;
 }
 
+/**
+ * True when this palette drawing reaches well below the middle of the button:
+ * a clef, a bar line, or another tall sign. Those keep the taller square so
+ * the drawing is not cut off.
+ */
+function paletteGlyphIsTall(cls: string): boolean {
+  return cls.startsWith("clef.") || cls.startsWith("barLine") || cls.startsWith("ligature");
+}
+
 /** The palette square for one symbol. F needs a little extra height so the glyph can sit with a margin. */
 export function paletteGlyphViewBox(cls: string): string {
-  return cls === "clef.F" ? "-18 -30 36 60" : "-18 -28 36 56";
+  if (cls === "clef.F") return "-18 -30 36 60";
+  // Notes with upward stems, rests, dots and accidentals sit at or above the
+  // middle. The old square left the whole lower half empty above the tag.
+  if (!paletteGlyphIsTall(cls)) return "-18 -28 36 40";
+  return "-18 -28 36 56";
+}
+
+/** Pixel height of the palette drawing. A shorter square makes a shorter button. */
+export function paletteGlyphSvgHeight(cls: string): number {
+  const boxH = Number(paletteGlyphViewBox(cls).split(" ")[3]);
+  return Math.round((boxH / 56) * 36);
 }
 
 /** Space above and below the palette drawing of this clef, in SVG units. */
@@ -76,7 +95,7 @@ export function paletteClefCentred(cls: string): boolean {
 function PaletteGlyph({ cls }: { cls: string }) {
   const dy = paletteClefNudge(cls);
   return (
-    <svg class="pglyph" viewBox={paletteGlyphViewBox(cls)} width="28" height="36" aria-hidden="true">
+    <svg class="pglyph" viewBox={paletteGlyphViewBox(cls)} width="28" height={paletteGlyphSvgHeight(cls)} aria-hidden="true">
       <g transform={dy ? `translate(0,${dy})` : undefined}>
         {/* Palette drawings have no source stem to read, so the usual
             rule still chooses the direction: up on the middle line and
