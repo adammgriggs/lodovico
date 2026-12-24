@@ -11,6 +11,7 @@ import { installMidi } from "./midi";
 import { enterMidi } from "./noteinput";
 import { JobsPanel, PagesPanel, ProjectPanel, RegionsPanel, ShortcutsPanel } from "./panels";
 import { PalettePanel } from "./paletteui";
+import { StaffPanel } from "./staffpane";
 import { ProgressDrawer } from "./progress";
 import { forgetLayout, loadVocabulary, openProject, refresh } from "./project";
 import { getSettings, loadSettings } from "./settings";
@@ -91,6 +92,7 @@ async function start() {
   createWorkspace(document.getElementById("dock")!, {
     pages: PagesPanel,
     facsimile: FacsimilePanel,
+    staff: StaffPanel,
     regions: RegionsPanel,
     jobs: JobsPanel,
     project: ProjectPanel,

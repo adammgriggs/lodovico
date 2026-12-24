@@ -148,11 +148,16 @@ def page_reading(project, page_id: str) -> dict:
                 o.update(pname=it["pname"], oct=it["oct"], pitch=f"{it['pname']}{it['oct']}",
                          accid=it.get("accid"), accid_ges=it.get("accid_ges"), heeded=it.get("heeded"),
                          accid_id=it.get("accid_id"))
+                # An accidental the editor supplied is not printed beside the note.
+                if it.get("editorial"):
+                    o["editorial"] = True
             if it.get("custos"):
                 o["pitch"] = it["custos"]
             if syms[it["symbol"]]["cls"].startswith("accid."):
                 o.update(role=it.get("role"), user_heeded=it.get("user_heeded"),
                          user_key_signature=it.get("user_key_signature"))
+                if it.get("editorial"):
+                    o["editorial"] = True
                 if it.get("pitch"):
                     o["pitch"] = it["pitch"]
                 named = _letter_of_step(clef_now, it.get("pos"))
