@@ -64,7 +64,12 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .badge { display: inline-block; padding: 0 5px; border-radius: 8px; font-size: 10px; background: #e8eef9; color: #234; margin-left: 4px; }
 .badge.nc { background: #fdeaea; color: #8a1f1f; }
 .badge.unknown { background: #f1f1f1; color: #666; }
-.suggest-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 0 8px; font-size: 12px; }
+/* The Regions pane controls sit above the hint that starts "Choose the Draw
+   tool". That hint is inset by 8px. Give these controls the same left and
+   right inset, so they line up with the hint and do not sit against the
+   pane edges. Do not pad the whole Regions pane: that would inset the hint
+   a second time. */
+.suggest-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 8px 8px; font-size: 12px; }
 .suggest-bar label.toggle { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 .suggest-bar label.toggle select, .suggest-bar label.toggle input { display: inline-block; width: auto; margin: 0; }
 .suggest-bar input[data-testid="new-profile-name"] { width: 9em; }
