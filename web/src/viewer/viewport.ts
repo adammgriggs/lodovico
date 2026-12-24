@@ -11,15 +11,12 @@
 import OpenSeadragon from "openseadragon";
 
 export type { ViewRect, ViewPoint } from "./inset";
-export { fittedPageInInset, insetClickOnPage, staffVerticalTarget } from "./inset";
-import { fittedPageInInset, insetClickOnPage, type ViewPoint, type ViewRect } from "./inset";
+export { fittedPageInInset, insetClickOnPage, staffVerticalTarget, FOLLOW_MARGIN, FOLLOW_SECONDS, recenterHorizontal } from "./inset";
+import { fittedPageInInset, insetClickOnPage } from "./inset";
 export type Xf = { ox: number; oy: number; s: number };
 
 /** Deep zoom: eight screen pixels per image pixel. */
 export const MAX_ZOOM_PIXEL_RATIO = 8;
-/** The active symbol may travel inside the middle 60% of the view before the page scrolls sideways. */
-export const FOLLOW_MARGIN = 0.2;
-export const FOLLOW_SECONDS = 0.25;
 
 export function wheelPixels(e: WheelEvent): { x: number; y: number } {
   let x = e.deltaX || 0, y = e.deltaY || 0;
@@ -82,16 +79,6 @@ export function pointInElement(el: Element | null | undefined, x: number, y: num
   if (!el) return false;
   const r = el.getBoundingClientRect();
   return r.width > 1 && r.height > 1 && x >= r.left && x < r.right && y >= r.top && y < r.bottom;
-}
-
-/**
- * Horizontal follow: recentre only when the point has left the middle 60% band.
- * Vertical follow is handled separately and is tied to the staff, not the note.
- */
-export function recenterHorizontal(bounds: ViewRect, center: ViewPoint, point: ViewPoint): number | null {
-  if (!(bounds.width > 0)) return null;
-  const xOut = point.x < bounds.x + bounds.width * FOLLOW_MARGIN || point.x > bounds.x + bounds.width * (1 - FOLLOW_MARGIN);
-  return xOut ? point.x : null;
 }
 
 /** Map a click on the mini inset to a point on the page image, then recentre the main view. */

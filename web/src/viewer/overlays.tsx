@@ -20,7 +20,9 @@ import { ledgerPositions, staffAt, yForPos } from "../snap";
 import { getState } from "../store";
 import { HANDLES, largestFirst, type Box, type Carry, type Drag, type UnderlayLink } from "./interaction";
 import type { Xf } from "./viewport";
-import { PARMESAN } from "../glyphs/parmesan";
+import { PARMESAN, type ParmesanGlyph } from "../glyphs/parmesan";
+
+type GlyphMap = Record<string, ParmesanGlyph>;
 
 export type OverlayContext = {
   xf: Xf;
@@ -57,9 +59,9 @@ export type OverlayLayer = {
   draw: (ctx: OverlayContext) => any;
 };
 
-/** Draw one Parmesan outline, scaled to the staff space. The path is already in staff spaces. */
-function ParmesanPath({ name, sp, dx = 0, dy = 0, centerX = false }: { name: string; sp: number; dx?: number; dy?: number; centerX?: boolean }) {
-  const g = PARMESAN[name];
+/** Draw one outline from the given glyph set, scaled to the staff space. The path is already in staff spaces. */
+function ParmesanPath({ name, sp, dx = 0, dy = 0, centerX = false, glyphs = PARMESAN }: { name: string; sp: number; dx?: number; dy?: number; centerX?: boolean; glyphs?: GlyphMap }) {
+  const g = glyphs[name];
   if (!g) return null;
   const x = (centerX ? -g.width / 2 : 0) + dx;
   return <path class="shadow-head" transform={`translate(${x * sp},${dy * sp}) scale(${sp})`} d={g.d} />;
@@ -86,7 +88,7 @@ function headGlyph(base: string, coloured: boolean, up: boolean): string | null 
   return null;
 }
 
-function NoteGlyph({ cls, pos, sp, stemUp }: { cls: string; pos: number; sp: number; stemUp?: boolean }) {
+function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN }: { cls: string; pos: number; sp: number; stemUp?: boolean; glyphs?: GlyphMap }) {
   const coloured = cls.endsWith(".colored");
   const base = coloured ? cls.slice(0, -8) : cls;
   const stemmed = base === "note.minima" || base === "note.semiminima" || base === "note.fusa" || base === "note.semifusa";
@@ -98,7 +100,7 @@ function NoteGlyph({ cls, pos, sp, stemUp }: { cls: string; pos: number; sp: num
   const up = stemUp ?? pos <= 4;
   const nFlags = base === "note.fusa" ? 1 : base === "note.semifusa" ? 2 : 0;
   const glyph = headGlyph(base, coloured, up);
-  const head = glyph ? PARMESAN[glyph] : null;
+  const head = glyph ? glyphs[glyph] : null;
   if (head && glyph) {
     const headW = head.width * sp;
     const xStem = up ? headW * 0.42 : -headW * 0.42;
@@ -110,9 +112,9 @@ function NoteGlyph({ cls, pos, sp, stemUp }: { cls: string; pos: number; sp: num
     const longaOrMaxima = base === "note.longa" || base === "note.maxima";
     return (
       <g>
-        <ParmesanPath name={glyph} sp={sp} centerX={true} />
+        <ParmesanPath name={glyph} sp={sp} centerX={true} glyphs={glyphs} />
         {stemmed && !longaOrMaxima && <line class="shadow-ink" x1={xStem} y1={0} x2={xStem} y2={yTip} />}
-        {flag && <ParmesanPath name={flag} sp={sp} dx={xStem / sp} dy={yTip / sp} />}
+        {flag && <ParmesanPath name={flag} sp={sp} dx={xStem / sp} dy={yTip / sp} glyphs={glyphs} />}
       </g>
     );
   }
@@ -145,9 +147,9 @@ function restGlyphName(cls: string): string | null {
   return null;
 }
 
-function RestGlyph({ cls, sp }: { cls: string; sp: number }) {
+function RestGlyph({ cls, sp, glyphs = PARMESAN }: { cls: string; sp: number; glyphs?: GlyphMap }) {
   const name = restGlyphName(cls);
-  if (name && PARMESAN[name]) return <ParmesanPath name={name} sp={sp} centerX={true} />;
+  if (name && glyphs[name]) return <ParmesanPath name={name} sp={sp} centerX={true} glyphs={glyphs} />;
   const w = sp * 0.42;
   if (cls.startsWith("rest.longa.perfecta")) return <rect class="shadow-head" x={-w} y={-sp * 1.5} width={w * 2} height={sp * 3} />;
   if (cls.startsWith("rest.longa")) return <rect class="shadow-head" x={-w} y={-sp} width={w * 2} height={sp * 2} />;
@@ -182,7 +184,7 @@ function mensurGlyphName(cls: string): string | null {
   return "timesig.mensural44";
 }
 
-function TimeGlyph({ cls, sp }: { cls: string; sp: number }) {
+function TimeGlyph({ cls, sp, glyphs = PARMESAN }: { cls: string; sp: number; glyphs?: GlyphMap }) {
   const cut = cls.includes("slash");
   const dot = cls.endsWith(".dot");
   const reversed = cls.includes("reversed");
@@ -191,10 +193,10 @@ function TimeGlyph({ cls, sp }: { cls: string; sp: number }) {
     : cls.endsWith(".3") ? "3" : cls.endsWith("_2") ? "3/2" : cls.endsWith(".2") ? "2" : "";
   const flip = reversed ? -1 : 1;
   const mens = mensurGlyphName(cls);
-  const drawn = mens && PARMESAN[mens];
+  const drawn = mens && glyphs[mens];
   return (
     <g>
-      {drawn ? <ParmesanPath name={mens!} sp={sp} centerX={true} />
+      {drawn ? <ParmesanPath name={mens!} sp={sp} centerX={true} glyphs={glyphs} />
         : cls.startsWith("mensur.") && (circle
         ? <circle class="shadow-ink" cx="0" cy="0" r={sp * 0.55} />
         : <path class="shadow-ink" d={`M ${flip * sp * 0.35} ${-sp * 0.7} c ${flip * -sp * 0.95} ${sp * 0.15}, ${flip * -sp * 0.95} ${sp * 1.25}, 0 ${sp * 1.4}`} />)}
@@ -213,12 +215,12 @@ function cClefGlyph(pos: number): string {
   return "clefs.petrucci.c5";
 }
 
-function SignGlyph({ cls, sp, pos }: { cls: string; sp: number; pos: number }) {
-  if (cls === "accid.flat" && PARMESAN["accidentals.mensuralM1"]) {
-    return <ParmesanPath name="accidentals.mensuralM1" sp={sp} centerX={true} />;
+function SignGlyph({ cls, sp, pos, glyphs = PARMESAN }: { cls: string; sp: number; pos: number; glyphs?: GlyphMap }) {
+  if (cls === "accid.flat" && glyphs["accidentals.mensuralM1"]) {
+    return <ParmesanPath name="accidentals.mensuralM1" sp={sp} centerX={true} glyphs={glyphs} />;
   }
-  if (cls === "accid.sharp" && PARMESAN["accidentals.mensural1"]) {
-    return <ParmesanPath name="accidentals.mensural1" sp={sp} centerX={true} />;
+  if (cls === "accid.sharp" && glyphs["accidentals.mensural1"]) {
+    return <ParmesanPath name="accidentals.mensural1" sp={sp} centerX={true} glyphs={glyphs} />;
   }
   if (cls === "accid.flat") {
     return (
@@ -258,14 +260,14 @@ function SignGlyph({ cls, sp, pos }: { cls: string; sp: number; pos: number }) {
     );
   }
   if (cls === "dot") {
-    return PARMESAN["dots.dotvaticana"]
-      ? <ParmesanPath name="dots.dotvaticana" sp={sp} centerX={true} />
+    return glyphs["dots.dotvaticana"]
+      ? <ParmesanPath name="dots.dotvaticana" sp={sp} centerX={true} glyphs={glyphs} />
       : <circle class="shadow-head" cx="0" cy="0" r={sp * 0.16} />;
   }
   if (cls === "custos") {
     const name = pos <= 4 ? "custodes.mensural.u2" : "custodes.mensural.d2";
-    return PARMESAN[name]
-      ? <ParmesanPath name={name} sp={sp} centerX={true} />
+    return glyphs[name]
+      ? <ParmesanPath name={name} sp={sp} centerX={true} glyphs={glyphs} />
       : <path class="shadow-ink" d={`M ${-sp * 0.35} ${sp * 0.15} l ${sp * 0.55} ${-sp * 0.35} l ${sp * 0.15} ${sp * 0.45} l ${-sp * 0.35} ${-sp * 0.05} z`} />;
   }
   if (cls === "barLine" || cls === "barLine.double") {
@@ -278,7 +280,7 @@ function SignGlyph({ cls, sp, pos }: { cls: string; sp: number; pos: number }) {
   }
   if (cls === "clef.C") {
     const name = cClefGlyph(pos);
-    return PARMESAN[name] ? <ParmesanPath name={name} sp={sp} centerX={true} /> : (
+    return glyphs[name] ? <ParmesanPath name={name} sp={sp} centerX={true} glyphs={glyphs} /> : (
       <g>
         <rect class="shadow-head" x={-sp * 0.28} y={-sp * 0.95} width={sp * 0.5} height={sp * 0.7} />
         <rect class="shadow-head" x={-sp * 0.28} y={sp * 0.25} width={sp * 0.5} height={sp * 0.7} />
@@ -286,7 +288,7 @@ function SignGlyph({ cls, sp, pos }: { cls: string; sp: number; pos: number }) {
     );
   }
   if (cls === "clef.F") {
-    return PARMESAN["clefs.petrucci.f"] ? <ParmesanPath name="clefs.petrucci.f" sp={sp} centerX={true} /> : (
+    return glyphs["clefs.petrucci.f"] ? <ParmesanPath name="clefs.petrucci.f" sp={sp} centerX={true} glyphs={glyphs} /> : (
       <g>
         <path class="shadow-ink" d={`M ${sp * 0.15} ${-sp * 0.7} c ${-sp * 0.9} ${sp * 0.15}, ${-sp * 0.2} ${sp * 1.3}, ${sp * 0.15} ${sp * 0.85}`} />
         <circle class="shadow-head" cx={sp * 0.32} cy={-sp * 0.18} r={sp * 0.08} />
@@ -295,7 +297,7 @@ function SignGlyph({ cls, sp, pos }: { cls: string; sp: number; pos: number }) {
     );
   }
   if (cls === "clef.G") {
-    return PARMESAN["clefs.petrucci.g"] ? <ParmesanPath name="clefs.petrucci.g" sp={sp} centerX={true} /> : (
+    return glyphs["clefs.petrucci.g"] ? <ParmesanPath name="clefs.petrucci.g" sp={sp} centerX={true} glyphs={glyphs} /> : (
       <path class="shadow-ink" d={
         `M ${sp * 0.02} ${sp * 0.05}
          C ${sp * 0.48} ${sp * 0.28}, ${sp * 0.5} ${-sp * 0.48}, 0 ${-sp * 0.5}
@@ -320,11 +322,11 @@ function SignGlyph({ cls, sp, pos }: { cls: string; sp: number; pos: number }) {
       </g>
     );
   }
-  if (cls.startsWith("mensur.") || cls.startsWith("proport.")) return <TimeGlyph cls={cls} sp={sp} />;
+  if (cls.startsWith("mensur.") || cls.startsWith("proport.")) return <TimeGlyph cls={cls} sp={sp} glyphs={glyphs} />;
   return <circle class="shadow-head" cx="0" cy="0" r={sp * 0.28} />;
 }
 
-export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp }: { cls: string; pos: number; sp: number; sx: number; sy: number; free: boolean; ix: number; iy: number; stemUp?: boolean }) {
+export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp, glyphs = PARMESAN }: { cls: string; pos: number; sp: number; sx: number; sy: number; free: boolean; ix: number; iy: number; stemUp?: boolean; glyphs?: GlyphMap }) {
   const ledgers = free ? [] : ledgerPositions(pos);
   const half = sp * 1.25;
   const ixText = Number.isFinite(ix) ? String(Math.round(ix * 100) / 100) : "";
@@ -335,7 +337,7 @@ export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp }: { cls
       {ledgers.map((p) => (
         <line key={p} class="shadow-ledger" data-testid="shadow-ledger" x1={-half} x2={half} y1={((pos - p) * sp) / 2} y2={((pos - p) * sp) / 2} />
       ))}
-      {cls.startsWith("rest.") ? <RestGlyph cls={cls} sp={sp} /> : cls.startsWith("note.") ? <NoteGlyph cls={cls} pos={pos} sp={sp} stemUp={stemUp} /> : <SignGlyph cls={cls} sp={sp} pos={pos} />}
+      {cls.startsWith("rest.") ? <RestGlyph cls={cls} sp={sp} glyphs={glyphs} /> : cls.startsWith("note.") ? <NoteGlyph cls={cls} pos={pos} sp={sp} stemUp={stemUp} glyphs={glyphs} /> : <SignGlyph cls={cls} sp={sp} pos={pos} glyphs={glyphs} />}
     </g>
   );
 }

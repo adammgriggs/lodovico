@@ -5,6 +5,21 @@
 export type ViewRect = { x: number; y: number; width: number; height: number };
 export type ViewPoint = { x: number; y: number };
 
+/** The active symbol may travel inside the middle 60% of the view before the page scrolls sideways. */
+export const FOLLOW_MARGIN = 0.2;
+export const FOLLOW_SECONDS = 0.25;
+
+/**
+ * Horizontal follow: recentre only when the point has left the middle 60% band.
+ * Vertical follow is handled separately and is tied to the staff, not the note.
+ * The manuscript view and the bottom staff pane both use this rule.
+ */
+export function recenterHorizontal(bounds: ViewRect, center: ViewPoint, point: ViewPoint): number | null {
+  if (!(bounds.width > 0)) return null;
+  const xOut = point.x < bounds.x + bounds.width * FOLLOW_MARGIN || point.x > bounds.x + bounds.width * (1 - FOLLOW_MARGIN);
+  return xOut ? point.x : null;
+}
+
 /** Keep a staff in view. Returns a new centre y, or null when the staff is already visible. */
 export function staffVerticalTarget(bounds: ViewRect, center: ViewPoint, staffTop: number, staffBottom: number): number | null {
   if (!(bounds.height > 0)) return null;
