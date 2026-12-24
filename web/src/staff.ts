@@ -3,6 +3,8 @@
 // The pane draws one staff line: the current piece, as the person has
 // confirmed it, up to the symbol they are working on. A symbol counts as
 // confirmed when its status is not "suggested". Bar lines are left out.
+// Custos signs are left out too: a custos points from the end of one staff
+// to the first note of the next, and Fair copy is one continuous line.
 // Rests keep the staff position stored on the region (or in the reading);
 // they are never moved to a default height. An accidental the editor
 // supplied is marked so the pane can draw it above the note; a printed
@@ -118,6 +120,16 @@ export function isConfirmed(r: { status?: string } | null | undefined): boolean 
 
 export function isBarLine(cls: string | undefined): boolean {
   return !!cls && (cls === "barLine" || cls.startsWith("barLine."));
+}
+
+/** A custos is the direct at the end of a staff. Fair copy does not draw it. */
+export function isCustos(cls: string | undefined): boolean {
+  return cls === "custos";
+}
+
+/** Bar lines and custos signs are left out of the Fair copy line. */
+function omittedFromFairCopy(cls: string | undefined): boolean {
+  return isBarLine(cls) || isCustos(cls);
 }
 
 export function isEditorialAccidental(r: { cls?: string; intent?: string } | null | undefined): boolean {
@@ -325,7 +337,7 @@ export function collectStaffLine(opts: {
     if (stopped) return;
     const r = item.region;
     const atStop = stopId && r.id === stopId;
-    if (includeStaff && isConfirmed(r) && !isBarLine(r.cls)) {
+    if (includeStaff && isConfirmed(r) && !omittedFromFairCopy(r.cls)) {
       shown.push(item);
     }
     // Earlier clefs and key-signature accidentals are kept even when they are
@@ -341,7 +353,7 @@ export function collectStaffLine(opts: {
     // symbol becomes the current point for follow and highlighting. Later
     // confirmed symbols still appear: atStop only matches that first id,
     // and this assignment does not run again, so the walk is not cut short.
-    if (!stopId && includeStaff && isConfirmed(r) && !isBarLine(r.cls)) {
+    if (!stopId && includeStaff && isConfirmed(r) && !omittedFromFairCopy(r.cls)) {
       stopId = r.id;
     }
   };
@@ -402,11 +414,11 @@ export function collectStaffLine(opts: {
   };
 }
 
-/** The next symbol Fair copy will actually draw, skipping editorial signs and bar lines. */
+/** The next symbol Fair copy will actually draw, skipping editorial signs, bar lines and custos signs. */
 function nextDrawnClass(shown: WalkItem[], from: number): string | undefined {
   for (let j = from + 1; j < shown.length; j++) {
     const r = shown[j].region;
-    if (isEditorialAccidental(r) || isBarLine(r.cls)) continue;
+    if (isEditorialAccidental(r) || omittedFromFairCopy(r.cls)) continue;
     return r.cls || undefined;
   }
   return undefined;
@@ -467,7 +479,7 @@ function layoutMarks(
 
   // Earlier confirmed music means a clef or key is already in force on the
   // continuous line. A carried mark would then only repeat that value.
-  const earlierConfirmed = before.some((item) => isConfirmed(item.region) && !isBarLine(item.region.cls));
+  const earlierConfirmed = before.some((item) => isConfirmed(item.region) && !omittedFromFairCopy(item.region.cls));
   const firstShown = shown[0];
   const firstClefItem = shown.find((it) => (it.region.cls || "").startsWith("clef."));
   const firstClefRepeat = !!(firstClefItem && carried.clef && sameClef(clefOf(firstClefItem, layouts, readings), carried.clef));
@@ -539,7 +551,7 @@ function layoutMarks(
   for (let i = 0; i < shown.length; i++) {
     const item = shown[i];
     const r = item.region;
-    if (isEditorialAccidental(r) || isBarLine(r.cls)) continue;
+    if (isEditorialAccidental(r) || omittedFromFairCopy(r.cls)) continue;
     const rd = readingOf(readings, item.pageId, r.id);
     if (rd?.role !== "signature") drawingChangedSig = false;
 

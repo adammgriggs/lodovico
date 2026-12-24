@@ -1,7 +1,7 @@
 // Checks for the bottom staff pane: which symbols it shows, rest places,
 // editorial accidentals, Fair copy stems, spacing of dots and accidentals,
 // the glyph-set default, the sideways follow, the drawn proportion figures,
-// and the omission of repeated clefs and key signatures.
+// the omission of repeated clefs and key signatures, and the omission of custos signs.
 import assert from "node:assert/strict";
 import { PARMESAN } from "./glyphs/parmesan";
 import { chooseGlyphSet, DEFAULT_GLYPH_SET, glyphOutlines, glyphSetName, registerGlyphSet, usesParmesanGlyphs } from "./glyphs/set";
@@ -9,6 +9,7 @@ import {
   collectStaffLine,
   fictaAccidentalTransform,
   isBarLine,
+  isCustos,
   isConfirmed,
   STAFF_DOT_STEP,
   STAFF_FICTA_LIFT,
@@ -120,6 +121,8 @@ const tests: Record<string, () => void> = {
     assert.equal(isConfirmed({ status: "suggested" }), false);
     assert.equal(isBarLine("barLine"), true);
     assert.equal(isBarLine("note.minima"), false);
+    assert.equal(isCustos("custos"), true);
+    assert.equal(isCustos("note.minima"), false);
   },
   rest_keeps_stored_staff_position() {
     const high = region("r1", "rest.minima", 120, 7);
@@ -513,6 +516,52 @@ const tests: Record<string, () => void> = {
     const ids = line.marks.map((m) => m.id);
     assert.deepEqual(ids, ["n2"]);
     assert.equal(line.marks.some((m) => m.id === "carried-clef" || String(m.id).startsWith("carried-sig-")), false);
+  },
+  fair_copy_omits_a_confirmed_custos_and_leaves_no_gap() {
+    // A custos sits at the end of a staff and points to the next staff.
+    // Fair copy is one continuous line, so the custos is not drawn, and the
+    // notes on either side keep the ordinary step.
+    const withCustos = collectStaffLine({
+      pieces: [{ id: "pc", name: "Kyrie", pages: ["p1"] }],
+      pageIds: ["p1"], pageId: "p1", regionId: "n2", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("n1", "note.semibrevis", 120, 4),
+        region("cu", "custos", 150, 4),
+        region("n2", "note.minima", 180, 5),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        n1: { staff: 1, pos: 4 },
+        cu: { staff: 1, pos: 4 },
+        n2: { staff: 1, pos: 5 },
+      }, flags: [] } },
+    });
+    const withoutCustos = collectStaffLine({
+      pieces: [{ id: "pc", name: "Kyrie", pages: ["p1"] }],
+      pageIds: ["p1"], pageId: "p1", regionId: "n2", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("n1", "note.semibrevis", 120, 4),
+        region("n2", "note.minima", 180, 5),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        n1: { staff: 1, pos: 4 },
+        n2: { staff: 1, pos: 5 },
+      }, flags: [] } },
+    });
+    assert.equal(withCustos.marks.some((m) => m.cls === "custos" || m.id === "cu"), false);
+    assert.deepEqual(withCustos.marks.map((m) => m.id), ["c", "n1", "n2"]);
+    const n1 = withCustos.marks.find((m) => m.id === "n1")!;
+    const n2 = withCustos.marks.find((m) => m.id === "n2")!;
+    const plain1 = withoutCustos.marks.find((m) => m.id === "n1")!;
+    const plain2 = withoutCustos.marks.find((m) => m.id === "n2")!;
+    assert.equal(n2.x - n1.x, STAFF_STEP * STAFF_PANE_SP);
+    assert.equal(n2.x - n1.x, plain2.x - plain1.x);
+    assert.equal(withCustos.width, withoutCustos.width);
   },
   follow_reuses_the_manuscript_middle_band() {
     assert.equal(FOLLOW_MARGIN, 0.2);
