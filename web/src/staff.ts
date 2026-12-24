@@ -9,6 +9,7 @@
 // accidental stays beside the note.
 import type { Layout, PageReading, Region, ScorePiece, SymbolReading } from "./api";
 import { staffAt } from "./snap";
+import { printedStemUp } from "./viewer/overlays";
 import { FOLLOW_SECONDS, recenterHorizontal } from "./viewer/inset";
 
 /** The bottom pane is called Fair copy. */
@@ -39,6 +40,8 @@ export type StaffMark = {
   carried?: boolean;
   editorialAbove?: string | null;
   current?: boolean;
+  /** Printed stem direction. Undefined when it cannot be told, or the mark is not a stemmed note. */
+  stemUp?: boolean;
 };
 
 export type StaffLine = {
@@ -396,6 +399,13 @@ function layoutMarks(
       if (supplied && ges) editorialAbove = ges === "n" ? "n" : ges;
       if (!printed && r.intent === "emendation" && ges && soundingDiffers(ges, fromSig)) editorialAbove = ges;
     }
+    const stemmed = /^(note\.(minima|semiminima|fusa|semifusa))(\.colored)?$/.test(r.cls || "");
+    const headY = typeof rd?.y === "number" ? rd.y : null;
+    const corrected = typeof (r as { stem_up?: boolean | null }).stem_up === "boolean"
+      ? (r as { stem_up?: boolean }).stem_up
+      : typeof (rd as { stem_up?: boolean | null } | undefined)?.stem_up === "boolean"
+        ? (rd as { stem_up?: boolean }).stem_up
+        : null;
     marks.push({
       id: r.id,
       pageId: r.page_id,
@@ -404,6 +414,7 @@ function layoutMarks(
       x,
       editorialAbove,
       current: r.id === currentId,
+      stemUp: stemmed ? printedStemUp(r, headY, corrected) : undefined,
     });
     const wide = (r.cls || "").startsWith("clef.") ? STAFF_CLEF_STEP : (r.cls || "").startsWith("note.maxima") ? STAFF_MAXIMA_STEP : STAFF_STEP;
     x += sp * wide;

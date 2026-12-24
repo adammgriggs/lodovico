@@ -13,6 +13,7 @@ import {
   storedStaffPos,
 } from "./staff";
 import { FOLLOW_MARGIN, recenterHorizontal } from "./viewer/inset";
+import { noteStemX } from "./viewer/overlays";
 
 const SPACE = 20;
 const X0 = 50;
@@ -207,6 +208,37 @@ const tests: Record<string, () => void> = {
     assert.equal(line.marks.some((m) => m.id === "sh"), true);
     const note = line.marks.find((m) => m.id === "n1");
     assert.equal(note?.editorialAbove || null, null);
+  },
+  fair_copy_stem_is_centred_on_the_head() {
+    const headW = 1.108 * 10;
+    assert.equal(noteStemX(true, headW, true), 0);
+    assert.equal(noteStemX(false, headW, true), 0);
+    // The overlay and the Palette still put the stem to one side.
+    assert.equal(noteStemX(true, headW, false), headW * 0.42);
+    assert.equal(noteStemX(false, headW, false), -headW * 0.42);
+  },
+  middle_line_note_keeps_a_downward_source_stem() {
+    const head = yOf(4);
+    const down = {
+      id: "n1", page_id: "p1", kind: "symbol", cls: "note.minima",
+      x: 120, y: head - 8, w: 20, h: 48, rotate: 0, label: "",
+      status: "confirmed", pos: 4,
+    };
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "n1", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        down,
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        n1: { staff: 1, pos: 4, y: head },
+      }, flags: [] } },
+    });
+    const note = line.marks.find((m) => m.id === "n1");
+    assert.equal(note?.pos, 4);
+    assert.equal(note?.stemUp, false);
   },
   follow_reuses_the_manuscript_middle_band() {
     assert.equal(FOLLOW_MARGIN, 0.2);
