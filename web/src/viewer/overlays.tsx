@@ -11,7 +11,8 @@
 // Confirmed symbols stay darker ink; suggestions stay softer and dashed.
 // A few signs have no Parmesan drawing (natural, double sharp, double flat,
 // fermata, signum, ligatures, bar lines, and proportion figures). Those keep
-// the earlier simple shapes.
+// simple shapes of their own. Proportion figures are filled mensural numerals,
+// large enough to read on the staff.
 import type { Layout, Region, SymbolReading, UnderlaySyllable } from "../api";
 import { KIND_COLOURS } from "../project";
 import { spell, spellLetter } from "../notenames";
@@ -244,16 +245,139 @@ function mensurGlyphName(cls: string): string | null {
   return "timesig.mensural44";
 }
 
+/**
+ * Height of a drawn proportion figure, in staff spaces. The printed sign is a
+ * little under one staff space tall. Fair copy draws it at 1.8 so the numeral
+ * stays easy to read, still inside the 1.6 to 2 staff-space range.
+ */
+export const PROPORTION_FIGURE_HEIGHT = 1.8;
+
+/** Which proportion figure this class prints, or an empty string when it prints none. */
+export function timeSignFigure(cls: string): "" | "2" | "3" | "3/2" {
+  if (cls.startsWith("proport.")) {
+    if (cls === "proport.3_2") return "3/2";
+    if (cls.endsWith("2")) return "2";
+    return "3";
+  }
+  if (cls.endsWith(".3")) return "3";
+  if (cls.endsWith("_2")) return "3/2";
+  if (cls.endsWith(".2")) return "2";
+  return "";
+}
+
+/** How wide the drawn figure is, in staff spaces, so a neighbour can leave room. */
+export function proportionFigureWidth(figure: "" | "2" | "3" | "3/2"): number {
+  if (figure === "3/2") return 2.55;
+  if (figure === "2" || figure === "3") return 1.16;
+  return 0;
+}
+
+function scalePath(sp: number, parts: (string | number)[]): string {
+  return parts.map((p) => (typeof p === "number" ? String(Math.round(p * sp * 1000) / 1000) : p)).join(" ");
+}
+
+/**
+ * A filled 16th-century 3: a fairly flat top stroke, then the two curved bowls
+ * of a mensural numeral, open on the left. The path is centred on the origin
+ * and is PROPORTION_FIGURE_HEIGHT staff spaces tall.
+ */
+export function mensuralThreePath(sp: number): string {
+  return scalePath(sp, [
+    "M", -0.52, -0.90,
+    "L", 0.30, -0.90,
+    "C", 0.52, -0.90, 0.58, -0.76, 0.58, -0.56,
+    "C", 0.58, -0.32, 0.42, -0.14, 0.14, -0.08,
+    "C", 0.44, -0.02, 0.62, 0.18, 0.62, 0.42,
+    "C", 0.62, 0.70, 0.36, 0.90, 0.00, 0.90,
+    "C", -0.30, 0.90, -0.48, 0.74, -0.48, 0.50,
+    "L", -0.30, 0.50,
+    "C", -0.30, 0.64, -0.16, 0.74, 0.00, 0.74,
+    "C", 0.20, 0.74, 0.40, 0.60, 0.40, 0.42,
+    "C", 0.40, 0.24, 0.24, 0.12, 0.02, 0.10,
+    "L", -0.04, -0.08,
+    "C", 0.18, -0.12, 0.38, -0.28, 0.38, -0.52,
+    "C", 0.38, -0.66, 0.26, -0.74, 0.08, -0.74,
+    "L", -0.52, -0.74,
+    "Z",
+  ]);
+}
+
+/**
+ * A filled 16th-century 2: a curved top, a diagonal down to the left, and a
+ * flat foot. Same height as the mensural 3, so the two figures match.
+ */
+export function mensuralTwoPath(sp: number): string {
+  return scalePath(sp, [
+    "M", -0.40, -0.40,
+    "C", -0.40, -0.78, -0.16, -0.90, 0.08, -0.90,
+    "C", 0.40, -0.90, 0.54, -0.70, 0.54, -0.48,
+    "C", 0.54, -0.26, 0.38, -0.12, 0.16, -0.04,
+    "L", -0.26, 0.72,
+    "L", 0.50, 0.72,
+    "L", 0.50, 0.90,
+    "L", -0.52, 0.90,
+    "L", -0.52, 0.70,
+    "L", 0.20, -0.02,
+    "C", 0.34, -0.10, 0.36, -0.28, 0.36, -0.46,
+    "C", 0.36, -0.62, 0.24, -0.74, 0.08, -0.74,
+    "C", -0.08, -0.74, -0.22, -0.64, -0.22, -0.40,
+    "Z",
+  ]);
+}
+
+/** A short filled slash between the 3 and the 2 of a 3/2 figure. */
+function mensuralSlashPath(sp: number): string {
+  return scalePath(sp, [
+    "M", -0.10, 0.78,
+    "L", 0.02, 0.78,
+    "L", 0.14, -0.78,
+    "L", 0.02, -0.78,
+    "Z",
+  ]);
+}
+
+/**
+ * Draw one proportion figure as filled mensural numerals. A lone 3 or 2 sits
+ * on the origin. A 3/2 places the 3, a slash, and the 2 side by side.
+ */
+function ProportionFigure({ figure, sp }: { figure: "2" | "3" | "3/2"; sp: number }) {
+  if (figure === "3/2") {
+    return (
+      <g data-proportion="3/2" data-figure-height={String(PROPORTION_FIGURE_HEIGHT)}>
+        <path class="shadow-head" transform={`translate(${-0.72 * sp},0)`} d={mensuralThreePath(sp)} />
+        <path class="shadow-head" d={mensuralSlashPath(sp)} />
+        <path class="shadow-head" transform={`translate(${0.78 * sp},0)`} d={mensuralTwoPath(sp)} />
+      </g>
+    );
+  }
+  return (
+    <g data-proportion={figure} data-figure-height={String(PROPORTION_FIGURE_HEIGHT)}>
+      <path class="shadow-head" d={figure === "2" ? mensuralTwoPath(sp) : mensuralThreePath(sp)} />
+    </g>
+  );
+}
+
+/**
+ * Where a figure sits when it is printed beside a mensuration sign. The sign
+ * is centred on the origin, so the figure starts just to its right and is
+ * itself centred in the space it needs.
+ */
+function figureBesideSignX(figure: "2" | "3" | "3/2", sp: number): number {
+  const signHalf = 0.85;
+  const gap = 0.2;
+  return sp * (signHalf + gap + proportionFigureWidth(figure) / 2);
+}
+
 function TimeGlyph({ cls, sp, glyphs = PARMESAN }: { cls: string; sp: number; glyphs?: GlyphMap }) {
   const cut = cls.includes("slash");
   const dot = cls.endsWith(".dot");
   const reversed = cls.includes("reversed");
   const circle = cls.startsWith("mensur.O");
-  const figure = cls.startsWith("proport.") ? (cls === "proport.3_2" ? "3/2" : cls.endsWith("2") ? "2" : "3")
-    : cls.endsWith(".3") ? "3" : cls.endsWith("_2") ? "3/2" : cls.endsWith(".2") ? "2" : "";
+  const figure = timeSignFigure(cls);
   const flip = reversed ? -1 : 1;
   const mens = mensurGlyphName(cls);
   const drawn = mens && glyphs[mens];
+  const figureX = figure && cls.startsWith("mensur.") ? figureBesideSignX(figure, sp) : 0;
   return (
     <g>
       {drawn ? <ParmesanPath name={mens!} sp={sp} centerX={true} glyphs={glyphs} />
@@ -262,7 +386,11 @@ function TimeGlyph({ cls, sp, glyphs = PARMESAN }: { cls: string; sp: number; gl
         : <path class="shadow-ink" d={`M ${flip * sp * 0.35} ${-sp * 0.7} c ${flip * -sp * 0.95} ${sp * 0.15}, ${flip * -sp * 0.95} ${sp * 1.25}, 0 ${sp * 1.4}`} />)}
       {!drawn && cut && <line class="shadow-ink" x1="0" y1={-sp * 0.85} x2="0" y2={sp * 0.85} />}
       {!drawn && dot && <circle class="shadow-head" cx="0" cy="0" r={sp * 0.08} />}
-      {figure && <text class="shadow-ink" x={cls.startsWith("mensur.") ? sp * 0.85 : 0} y={sp * 0.28} text-anchor="middle" font-size={sp * 0.9}>{figure}</text>}
+      {figure && (
+        <g transform={`translate(${figureX},0)`}>
+          <ProportionFigure figure={figure} sp={sp} />
+        </g>
+      )}
     </g>
   );
 }

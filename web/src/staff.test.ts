@@ -1,6 +1,7 @@
 // Checks for the bottom staff pane: which symbols it shows, rest places,
 // editorial accidentals, Fair copy stems, spacing of dots and accidentals,
-// the glyph-set default, and the sideways follow.
+// the glyph-set default, the sideways follow, the drawn proportion figures,
+// and the omission of repeated clefs and key signatures.
 import assert from "node:assert/strict";
 import { PARMESAN } from "./glyphs/parmesan";
 import { chooseGlyphSet, DEFAULT_GLYPH_SET, glyphOutlines, glyphSetName, registerGlyphSet, usesParmesanGlyphs } from "./glyphs/set";
@@ -19,28 +20,62 @@ import {
   storedStaffPos,
 } from "./staff";
 import { FOLLOW_MARGIN, recenterHorizontal } from "./viewer/inset";
-import { FAIR_COPY_STEM, noteStemOriginY, noteStemTipY, noteStemX } from "./viewer/overlays";
+import {
+  FAIR_COPY_STEM,
+  mensuralThreePath,
+  mensuralTwoPath,
+  noteStemOriginY,
+  noteStemTipY,
+  noteStemX,
+  PROPORTION_FIGURE_HEIGHT,
+  timeSignFigure,
+} from "./viewer/overlays";
 
 const SPACE = 20;
 const X0 = 50;
 const TOP = 100;
 
-function layout() {
+function staffLines(top: number) {
   const lines = [];
-  for (let i = 0; i < 5; i++) lines.push([[X0, TOP + i * SPACE], [1150, TOP + i * SPACE]]);
+  for (let i = 0; i < 5; i++) lines.push([[X0, top + i * SPACE], [1150, top + i * SPACE]]);
+  return { lines, x0: X0, x1: 1150, spacing: SPACE, confidence: 1 };
+}
+
+function layout() {
   return {
     version: "1", width: 1200, height: 400, skew_deg: 0, staff_space: SPACE,
-    staves: [{ lines, x0: X0, x1: 1150, spacing: SPACE, confidence: 1 }],
+    staves: [staffLines(TOP)],
     systems: [[0]], warnings: [],
   };
 }
 
-function yOf(pos: number): number {
-  return TOP + 4 * SPACE - (pos * SPACE) / 2;
+function twoStaffLayout() {
+  return {
+    version: "1", width: 1200, height: 700, skew_deg: 0, staff_space: SPACE,
+    staves: [staffLines(TOP), staffLines(TOP + 10 * SPACE)],
+    systems: [[0, 1]], warnings: [],
+  };
+}
+
+function threeStaffLayout() {
+  return {
+    version: "1", width: 1200, height: 900, skew_deg: 0, staff_space: SPACE,
+    staves: [staffLines(TOP), staffLines(TOP + 10 * SPACE), staffLines(TOP + 20 * SPACE)],
+    systems: [[0, 1, 2]], warnings: [],
+  };
+}
+
+function yOf(pos: number, staff = 0): number {
+  const top = TOP + staff * 10 * SPACE;
+  return top + 4 * SPACE - (pos * SPACE) / 2;
 }
 
 function region(id: string, cls: string, x: number, pos: number, extra: Record<string, unknown> = {}) {
-  const y = yOf(pos);
+  return regionOnStaff(id, cls, x, pos, 0, extra);
+}
+
+function regionOnStaff(id: string, cls: string, x: number, pos: number, staff: number, extra: Record<string, unknown> = {}) {
+  const y = yOf(pos, staff);
   return {
     id, page_id: "p1", kind: "symbol", cls, x: x - 10, y: y - 8, w: 20, h: 16, rotate: 0, label: "",
     status: "confirmed", pos, ...extra,
@@ -350,6 +385,134 @@ const tests: Record<string, () => void> = {
     const note = line.marks.find((m) => m.id === "n1");
     assert.equal(note?.pos, 4);
     assert.equal(note?.stemUp, false);
+  },
+  proportion_three_is_a_large_mensural_numeral() {
+    // The old drawing used a text digit at about 0.9 staff spaces. The new
+    // figure is a filled path, 1.8 staff spaces tall, with a flat top and
+    // curved bowls.
+    assert.equal(PROPORTION_FIGURE_HEIGHT, 1.8);
+    assert.ok(PROPORTION_FIGURE_HEIGHT >= 1.6);
+    assert.ok(PROPORTION_FIGURE_HEIGHT <= 2);
+    assert.equal(timeSignFigure("proport.3"), "3");
+    assert.equal(timeSignFigure("proport.2"), "2");
+    assert.equal(timeSignFigure("proport.3_2"), "3/2");
+    const three = mensuralThreePath(10);
+    assert.match(three, /^M /);
+    assert.match(three, / C /);
+    // Flat top: the path starts with a horizontal stroke at the top of the 3.
+    assert.match(three, /^M -5\.2 -9 L 3 -9 /);
+    const two = mensuralTwoPath(10);
+    assert.match(two, / C /);
+    assert.ok(three.includes("-9"));
+    assert.ok(three.includes("9"));
+  },
+  fair_copy_keeps_the_opening_clef_and_signature() {
+    const line = collectStaffLine({
+      pieces: [{ id: "pc", name: "Kyrie", pages: ["p1"] }],
+      pageIds: ["p1"], pageId: "p1", regionId: "n2", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("ks", "accid.flat", 100, 8),
+        region("n1", "note.semibrevis", 140, 4),
+        region("n2", "note.minima", 180, 5),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        ks: { staff: 1, pos: 8, role: "signature", pname: "b" },
+        n1: { staff: 1, pos: 4 },
+        n2: { staff: 1, pos: 5 },
+      }, flags: [] } },
+    });
+    const ids = line.marks.filter((m) => !m.carried).map((m) => m.id);
+    assert.deepEqual(ids, ["c", "ks", "n1", "n2"]);
+  },
+  fair_copy_omits_repeated_clef_and_signature_on_a_later_staff() {
+    const line = collectStaffLine({
+      pieces: [{ id: "pc", name: "Kyrie", pages: ["p1"] }],
+      pageIds: ["p1"], pageId: "p1", regionId: "n2", lastStaff: null,
+      regions: [
+        region("c1", "clef.C", 70, 4),
+        region("ks1", "accid.flat", 100, 8),
+        region("n1", "note.semibrevis", 140, 4),
+        regionOnStaff("c2", "clef.C", 70, 4, 1),
+        regionOnStaff("ks2", "accid.flat", 100, 8, 1),
+        regionOnStaff("n2", "note.minima", 140, 5, 1),
+      ] as any,
+      layouts: { p1: twoStaffLayout() as any },
+      readings: { p1: { page: "p1", staves: 2, symbols: {
+        c1: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        ks1: { staff: 1, pos: 8, role: "signature", pname: "b" },
+        n1: { staff: 1, pos: 4 },
+        c2: { staff: 2, pos: 4, clef: { shape: "C", pos: 4 } },
+        ks2: { staff: 2, pos: 8, role: "signature", pname: "b" },
+        n2: { staff: 2, pos: 5 },
+      }, flags: [] } },
+    });
+    const ids = line.marks.map((m) => m.id);
+    assert.deepEqual(ids, ["c1", "ks1", "n1", "n2"]);
+    assert.equal(line.marks.some((m) => m.id === "c2" || m.id === "ks2"), false);
+    assert.equal(line.marks.some((m) => m.carried), false);
+  },
+  fair_copy_keeps_a_clef_or_signature_that_actually_changes() {
+    const line = collectStaffLine({
+      pieces: [{ id: "pc", name: "Kyrie", pages: ["p1"] }],
+      pageIds: ["p1"], pageId: "p1", regionId: "n3", lastStaff: null,
+      regions: [
+        region("c1", "clef.C", 70, 4),
+        region("ks1", "accid.flat", 100, 8),
+        region("n1", "note.semibrevis", 140, 4),
+        regionOnStaff("c2", "clef.F", 70, 6, 1),
+        regionOnStaff("ks2", "accid.flat", 100, 8, 1),
+        regionOnStaff("ks3", "accid.flat", 120, 6, 1),
+        regionOnStaff("n2", "note.minima", 160, 5, 1),
+        regionOnStaff("c3", "clef.C", 70, 2, 2),
+        regionOnStaff("n3", "note.minima", 140, 4, 2),
+      ] as any,
+      layouts: { p1: threeStaffLayout() as any },
+      readings: { p1: { page: "p1", staves: 3, symbols: {
+        c1: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        ks1: { staff: 1, pos: 8, role: "signature", pname: "b" },
+        n1: { staff: 1, pos: 4 },
+        c2: { staff: 2, pos: 6, clef: { shape: "F", pos: 6 } },
+        ks2: { staff: 2, pos: 8, role: "signature", pname: "b" },
+        ks3: { staff: 2, pos: 6, role: "signature", pname: "e" },
+        n2: { staff: 2, pos: 5 },
+        c3: { staff: 3, pos: 2, clef: { shape: "C", pos: 2 } },
+        n3: { staff: 3, pos: 4 },
+      }, flags: [] } },
+    });
+    const ids = line.marks.filter((m) => !m.carried).map((m) => m.id);
+    // Opening C clef and B-flat stay. Staff 2 changes to an F clef and adds
+    // an E-flat, so that clef and both signature flats are kept. Staff 3
+    // moves the C clef to another line, which is also a change.
+    assert.deepEqual(ids, ["c1", "ks1", "n1", "c2", "ks2", "ks3", "n2", "c3", "n3"]);
+  },
+  later_staff_alone_does_not_carry_a_repeated_clef_or_signature() {
+    const line = collectStaffLine({
+      pieces: [{ id: "pc", name: "Kyrie", pages: ["p1"] }],
+      pageIds: ["p1"], pageId: "p1", regionId: null, lastStaff: { pageId: "p1", staff: 1 },
+      regions: [
+        region("c1", "clef.C", 70, 4),
+        region("ks1", "accid.flat", 100, 8),
+        region("n1", "note.semibrevis", 140, 4),
+        regionOnStaff("c2", "clef.C", 70, 4, 1),
+        regionOnStaff("ks2", "accid.flat", 100, 8, 1),
+        regionOnStaff("n2", "note.minima", 140, 5, 1),
+      ] as any,
+      layouts: { p1: twoStaffLayout() as any },
+      readings: { p1: { page: "p1", staves: 2, symbols: {
+        c1: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        ks1: { staff: 1, pos: 8, role: "signature", pname: "b" },
+        n1: { staff: 1, pos: 4 },
+        c2: { staff: 2, pos: 4, clef: { shape: "C", pos: 4 } },
+        ks2: { staff: 2, pos: 8, role: "signature", pname: "b" },
+        n2: { staff: 2, pos: 5 },
+      }, flags: [] } },
+    });
+    const ids = line.marks.map((m) => m.id);
+    assert.deepEqual(ids, ["n2"]);
+    assert.equal(line.marks.some((m) => m.id === "carried-clef" || String(m.id).startsWith("carried-sig-")), false);
   },
   follow_reuses_the_manuscript_middle_band() {
     assert.equal(FOLLOW_MARGIN, 0.2);
