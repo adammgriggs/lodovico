@@ -93,7 +93,7 @@ function headGlyph(base: string, coloured: boolean, up: boolean): string | null 
   return null;
 }
 
-/** Where the stem meets the head. Modern drawing puts it to one side. Fair copy centres it. */
+/** Where the stem meets the head. A centred stem sits on the middle of the head. A side stem sits to one side. */
 export function noteStemX(up: boolean, headW: number, centered: boolean): number {
   if (centered) return 0;
   return up ? headW * 0.42 : -headW * 0.42;
@@ -107,10 +107,10 @@ export function noteStemX(up: boolean, headW: number, centered: boolean): number
 export const FAIR_COPY_STEM = 2.3;
 
 /**
- * Where the stem starts, measured from the centre of the note. Overlay and
- * Palette still start at the centre. Fair copy starts at the top corner when
- * the stem goes up, and at the bottom corner when it goes down, so the line
- * does not run through the hollow middle of the head.
+ * Where the stem starts, measured from the centre of the note. A side stem
+ * starts at the centre. A centred stem starts at the top corner when it
+ * goes up, and at the bottom corner when it goes down, so the line does
+ * not run through the hollow middle of the head.
  */
 export function noteStemOriginY(up: boolean, halfH: number, centered: boolean): number {
   if (!centered) return 0;
@@ -118,9 +118,9 @@ export function noteStemOriginY(up: boolean, halfH: number, centered: boolean): 
 }
 
 /**
- * Where the stem ends. Overlay and Palette keep the old tip. Fair copy keeps
- * the same stem length, now counted from the corner, and the flag hangs from
- * that tip.
+ * Where the stem ends. A side stem keeps the old tip from the centre. A
+ * centred stem keeps the same stem length, now counted from the corner,
+ * and the flag hangs from that tip.
  */
 export function noteStemTipY(up: boolean, sp: number, originY: number, centered: boolean): number {
   const reach = sp * FAIR_COPY_STEM;
@@ -165,7 +165,7 @@ function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN, stemCentered = fal
     const headW = head.width * sp;
     const xStem = noteStemX(up, headW, stemCentered);
     // The Parmesan Petrucci heads reach half their stored height above and
-    // below the centre. Fair copy starts the stem at that corner.
+    // below the centre. A centred stem starts at that corner.
     const halfH = (head.h / 2) * sp;
     const yOrigin = noteStemOriginY(up, halfH, stemCentered);
     const yTip = noteStemTipY(up, sp, yOrigin, stemCentered);
@@ -571,7 +571,11 @@ export const scoreOverlayLayer: OverlayLayer = {
           const suggested = r.status === "suggested";
           return (
             <g key={r.id} class={`score-mark${suggested ? " suggested" : " confirmed"}`} data-region={r.id} data-status={r.status || "confirmed"}>
-              <ShadowMark cls={r.cls || "other"} pos={spot.pos} sp={sp} sx={sx} sy={sy} free={spot.free} ix={spot.x} iy={spot.y} stemUp={stemGoesUp(r, ctx)} />
+              {/* The score overlay uses the same stem drawing as Fair copy:
+                  the stem sits on the middle of the head and starts at the
+                  corner it points from. The printed stem still chooses the
+                  direction. */}
+              <ShadowMark cls={r.cls || "other"} pos={spot.pos} sp={sp} sx={sx} sy={sy} free={spot.free} ix={spot.x} iy={spot.y} stemUp={stemGoesUp(r, ctx)} stemCentered={true} />
             </g>
           );
         })}

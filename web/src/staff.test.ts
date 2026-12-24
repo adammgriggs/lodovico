@@ -253,8 +253,9 @@ const tests: Record<string, () => void> = {
     const headW = 1.108 * 10;
     assert.equal(noteStemX(true, headW, true), 0);
     assert.equal(noteStemX(false, headW, true), 0);
-    // The score overlay and the Palette still put the stem to one side.
-    // Add-symbol uses the centred Fair copy stem.
+    // Fair copy, the score overlay, the Palette, and Add-symbol use the
+    // centred stem. A side stem still sits to one side when that drawing
+    // is asked for.
     assert.equal(noteStemX(true, headW, false), headW * 0.42);
     assert.equal(noteStemX(false, headW, false), -headW * 0.42);
   },
@@ -276,7 +277,7 @@ const tests: Record<string, () => void> = {
     assert.equal(downTip - downOrigin, FAIR_COPY_STEM * sp);
     assert.ok(upOrigin - upTip >= sp * 2.3 - halfH);
     assert.ok(downTip - downOrigin >= sp * 2.3 - halfH);
-    // Overlay and Palette still start at the centre and keep the old tip.
+    // A side stem still starts at the centre and keeps the old tip.
     assert.equal(noteStemOriginY(true, halfH, false), 0);
     assert.equal(noteStemOriginY(false, halfH, false), 0);
     assert.equal(noteStemTipY(true, sp, 0, false), -sp * 2.3);
