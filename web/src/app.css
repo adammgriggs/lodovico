@@ -1,7 +1,13 @@
 /* Lodovico screens. The facsimile, panes, context menu, and the tucked-away
    learning-progress drawer all share this sheet. */
-html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d1d1f; background: #f3f3f3; }
-#dock { position: absolute; inset: 0; }
+/* The page fills the window and does not scroll. At some browser zoom
+   levels the pane layout is rounded a pixel too wide or tall. The page
+   then grows a scrollbar, the visible area shrinks, the layout fits
+   again, and the scrollbar vanishes. That loop made the panes shake.
+   Each pane still scrolls on its own. The dock also clips a stray pixel
+   so it cannot spill onto the page. */
+html, body { margin: 0; height: 100%; overflow: hidden; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d1d1f; background: #f3f3f3; }
+#dock { position: absolute; inset: 0; overflow: hidden; }
 .pane { height: 100%; overflow: auto; box-sizing: border-box; background: #fff; }
 .pane:has(.regions) { overflow: hidden; }
 .pane:has(.staff-pane) { overflow: hidden; }
