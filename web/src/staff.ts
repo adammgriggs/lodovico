@@ -582,8 +582,8 @@ function layoutMarks(
     }
     const stemmed = /^(note\.(minima|semiminima|fusa|semifusa))(\.colored)?$/.test(r.cls || "");
     const headY = typeof rd?.y === "number" ? rd.y : null;
-    const corrected = typeof (r as { stem_up?: boolean | null }).stem_up === "boolean"
-      ? (r as { stem_up?: boolean }).stem_up
+    const corrected = typeof r.stem_up === "boolean"
+      ? r.stem_up
       : typeof (rd as { stem_up?: boolean | null } | undefined)?.stem_up === "boolean"
         ? (rd as { stem_up?: boolean }).stem_up
         : null;

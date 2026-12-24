@@ -19,6 +19,7 @@ again, can be undone, and is exported as training data.
 | Dot after a note | D | Adds a dot right of the head, or removes the one there. In note input the key is . |
 | Heeded / unheeded | F | Selected accidental (heeded is the default). In note input, F is the pitch F; − = ' are flat, sharp and natural. |
 | Key signature / not | (none) | Selected accidental: follow Lodovico's reading (default), key signature, or not key signature. |
+| Flip stem | (none) | Selected minim, semiminim, fusa or semifusa: turn the stem the other way. |
 | Delete a false detection | Delete | Stays rejected when symbols are found again |
 | Undo / redo | Ctrl+Z / Ctrl+Shift+Z | Puts provenance back exactly |
 
@@ -35,11 +36,14 @@ reader, the MuseScore export and the semantic step ignore it, and the rest's
 duration stays the one named by its class. Holding Alt while clicking or dragging
 turns the snap off, vertically and horizontally, and stores no position.
 
-Sideways, the pointer snaps to a grid of half a staff space, measured from the
-left end of that staff (`x0`). If it is within 0.4 staff spaces of the centre of
-another symbol on the same staff, it takes that centre instead, so a dot or an
-accidental can share a note's upright line and stacked rests align. The symbol
-being moved is not a target for itself.
+Sideways, the pointer snaps to a grid of half a staff space. The grid starts
+at the nearest symbol already on that staff to the left of the pointer, so
+later notes stay on the same ticks as the notes before them. If nothing sits
+to the left, the grid starts at the left end of that staff (`x0`). If the
+pointer is within 0.4 staff spaces of the centre of another symbol on the
+same staff, it takes that centre instead, so a dot or an accidental can share
+a note's upright line and stacked rests align. The symbol being moved is not
+a target for itself.
 
 A dragged box is the symbol's own box, and its pitch is measured from the ink.
 
@@ -64,6 +68,7 @@ A correction is an ordinary symbol region (`Region` in `model.py`) with these fi
 | `pos` | The staff position the person set (0 = bottom line, 8 = top line, −12…20). For a note, accidental or custos this is the pitch. For a clef it is the clef's line. For a rest, dot, fermata or similar sign it is only where the sign is drawn, and it is not a pitch. |
 | `heeded` | Accidentals only: true or false as the person set it; absent = default |
 | `key_signature` | Accidentals only: true = key signature, false = not a key signature; absent = follow Lodovico's reading |
+| `stem_up` | Stemmed notes only (minim, semiminim, fusa, semifusa, including coloured): true = stem up, false = stem down; absent = follow the printed box |
 | `intent` | `reading` (Lodovico misread the page; the whole-staff reader may learn it) or `emendation` (the source is wrong; never used for training). See `docs/STAFF_CTC.md`. |
 
 In project.mei these go into the zone's `@type`, for example

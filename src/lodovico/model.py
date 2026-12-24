@@ -180,6 +180,12 @@ def has_position(cls: str) -> bool:
     return cls.startswith("note.") or cls.startswith("accid.") or cls == "custos"
 
 
+def has_stem(cls: str) -> bool:
+    """A minim, semiminim, fusa or semifusa, including a coloured one, has a stem."""
+    base = cls[:-8] if (cls or "").endswith(".colored") else (cls or "")
+    return base in ("note.minima", "note.semiminima", "note.fusa", "note.semifusa")
+
+
 def stores_place(cls: str) -> bool:
     """The person may record the line or space this symbol is drawn on.
 
@@ -229,6 +235,10 @@ class Region(_Strict):
     # None = follow Lodovico's reading. True = it is part of the signature.
     # False = it is not; it is a source accidental on the note that follows.
     key_signature: bool | None = None
+    # The owner's say on which way a stemmed note's stem goes.
+    # None = follow the printed box (or the usual rule). True = stem up.
+    # False = stem down. Only minima, semiminima, fusa and semifusa keep this.
+    stem_up: bool | None = None
     edited: str = Field(default="", max_length=40)   # when the person last corrected this symbol (UTC, ...Z)
     was: str = Field(default="", max_length=40)      # the class the reader gave, before the person changed it
     # "reading": Lodovico misread the page (may train the staff reader).
@@ -278,10 +288,12 @@ class Region(_Strict):
                 raise ValueError("only accidentals are heeded or unheeded")
             if self.key_signature is not None and not self.cls.startswith("accid."):
                 raise ValueError("only accidentals can be marked as a key signature or not")
+            if self.stem_up is not None and not has_stem(self.cls):
+                raise ValueError("only a stemmed note can record which way the stem goes")
             if self.intent not in ("", "reading", "emendation"):
                 raise ValueError("intent must be reading or emendation")
         elif (self.cls or self.was or self.pos is not None or self.heeded is not None
-              or self.key_signature is not None or self.intent
+              or self.key_signature is not None or self.stem_up is not None or self.intent
               or self.clef_change or self.lyrics or self.figured_bass):
             raise ValueError("only symbol regions have a symbol class, position or accidental setting")
         if self.clef_change and not (self.kind == "symbol" and str(self.cls).startswith("clef.")):

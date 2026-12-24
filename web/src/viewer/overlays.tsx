@@ -107,6 +107,22 @@ export function noteStemX(up: boolean, headW: number, centered: boolean): number
 export const FAIR_COPY_STEM = 2.3;
 
 /**
+ * Stem thickness on the facsimile score overlay, in staff spaces.
+ * Measured from the Canzon print: median stem about 5px over an 18.68px
+ * staff space is 0.268, and the lower quarter is 0.214. Rounded down a
+ * little so the overlay stem stays close to the print without looking heavy.
+ */
+export const OVERLAY_STEM_WIDTH_SP = 0.20;
+
+/** Stroke width for a score-overlay stem. Other drawings keep the stylesheet width. */
+function overlayStemStroke(stemWidth?: number): { strokeWidth?: number; style?: { strokeWidth: number } } {
+  if (stemWidth == null || !Number.isFinite(stemWidth) || !(stemWidth > 0)) return {};
+  // The stylesheet sets a fixed overlay stroke. An inline width is needed so
+  // the stem can grow with the staff when the facsimile is zoomed in.
+  return { strokeWidth: stemWidth, style: { strokeWidth: stemWidth } };
+}
+
+/**
  * Where the stem starts, measured from the centre of the note. A side stem
  * starts at the centre. A centred stem starts at the top corner when it
  * goes up, and at the bottom corner when it goes down, so the line does
@@ -148,7 +164,7 @@ export function printedStemUp(
   return undefined;
 }
 
-function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN, stemCentered = false }: { cls: string; pos: number; sp: number; stemUp?: boolean; glyphs?: GlyphMap; stemCentered?: boolean }) {
+function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN, stemCentered = false, stemWidth }: { cls: string; pos: number; sp: number; stemUp?: boolean; glyphs?: GlyphMap; stemCentered?: boolean; stemWidth?: number }) {
   const coloured = cls.endsWith(".colored");
   const base = coloured ? cls.slice(0, -8) : cls;
   const stemmed = base === "note.minima" || base === "note.semiminima" || base === "note.fusa" || base === "note.semifusa";
@@ -177,7 +193,7 @@ function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN, stemCentered = fal
     return (
       <g>
         <ParmesanPath name={glyph} sp={sp} centerX={true} glyphs={glyphs} />
-        {stemmed && !longaOrMaxima && <line class="shadow-ink" x1={xStem} y1={yOrigin} x2={xStem} y2={yTip} />}
+        {stemmed && !longaOrMaxima && <line class="shadow-ink" x1={xStem} y1={yOrigin} x2={xStem} y2={yTip} {...overlayStemStroke(stemWidth)} />}
         {flag && <ParmesanPath name={flag} sp={sp} dx={xStem / sp} dy={yTip / sp} glyphs={glyphs} />}
       </g>
     );
@@ -191,10 +207,10 @@ function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN, stemCentered = fal
       {diamond
         ? <polygon class="shadow-head" points={`0,${-hh} ${hw},0 0,${hh} ${-hw},0`} />
         : <rect class="shadow-head" x={-hw} y={-hh} width={hw * 2} height={hh * 2} />}
-      {stemmed && <line class="shadow-ink" x1={xStem} y1={yOrigin} x2={xStem} y2={yTip} />}
+      {stemmed && <line class="shadow-ink" x1={xStem} y1={yOrigin} x2={xStem} y2={yTip} {...overlayStemStroke(stemWidth)} />}
       {stemmed && Array.from({ length: nFlags }, (_, i) => {
         const y = yTip + dir * i * sp * 0.32;
-        return <path key={i} class="shadow-ink" d={`M ${xStem} ${y} c ${sp * 0.2} ${dir * sp * 0.12}, ${sp * 0.7} ${dir * sp * 0.4}, ${sp * 0.22} ${dir * sp * 0.75}`} />;
+        return <path key={i} class="shadow-ink" d={`M ${xStem} ${y} c ${sp * 0.2} ${dir * sp * 0.12}, ${sp * 0.7} ${dir * sp * 0.4}, ${sp * 0.22} ${dir * sp * 0.75}`} {...overlayStemStroke(stemWidth)} />;
       })}
     </g>
   );
@@ -391,7 +407,7 @@ function SignGlyph({ cls, sp, pos, glyphs = PARMESAN }: { cls: string; sp: numbe
   return <circle class="shadow-head" cx="0" cy="0" r={sp * 0.28} />;
 }
 
-export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp, glyphs = PARMESAN, stemCentered = false }: { cls: string; pos: number; sp: number; sx: number; sy: number; free: boolean; ix: number; iy: number; stemUp?: boolean; glyphs?: GlyphMap; stemCentered?: boolean }) {
+export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp, glyphs = PARMESAN, stemCentered = false, stemWidth }: { cls: string; pos: number; sp: number; sx: number; sy: number; free: boolean; ix: number; iy: number; stemUp?: boolean; glyphs?: GlyphMap; stemCentered?: boolean; stemWidth?: number }) {
   const ledgers = free ? [] : ledgerPositions(pos);
   const half = sp * 1.25;
   const ixText = Number.isFinite(ix) ? String(Math.round(ix * 100) / 100) : "";
@@ -402,7 +418,7 @@ export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp, glyphs 
       {ledgers.map((p) => (
         <line key={p} class="shadow-ledger" data-testid="shadow-ledger" x1={-half} x2={half} y1={((pos - p) * sp) / 2} y2={((pos - p) * sp) / 2} />
       ))}
-      {cls.startsWith("rest.") ? <RestGlyph cls={cls} sp={sp} glyphs={glyphs} /> : cls.startsWith("note.") ? <NoteGlyph cls={cls} pos={pos} sp={sp} stemUp={stemUp} glyphs={glyphs} stemCentered={stemCentered} /> : <SignGlyph cls={cls} sp={sp} pos={pos} glyphs={glyphs} />}
+      {cls.startsWith("rest.") ? <RestGlyph cls={cls} sp={sp} glyphs={glyphs} /> : cls.startsWith("note.") ? <NoteGlyph cls={cls} pos={pos} sp={sp} stemUp={stemUp} glyphs={glyphs} stemCentered={stemCentered} stemWidth={stemWidth} /> : <SignGlyph cls={cls} sp={sp} pos={pos} glyphs={glyphs} />}
     </g>
   );
 }
@@ -575,7 +591,7 @@ export const scoreOverlayLayer: OverlayLayer = {
                   the stem sits on the middle of the head and starts at the
                   corner it points from. The printed stem still chooses the
                   direction. */}
-              <ShadowMark cls={r.cls || "other"} pos={spot.pos} sp={sp} sx={sx} sy={sy} free={spot.free} ix={spot.x} iy={spot.y} stemUp={stemGoesUp(r, ctx)} stemCentered={true} />
+              <ShadowMark cls={r.cls || "other"} pos={spot.pos} sp={sp} sx={sx} sy={sy} free={spot.free} ix={spot.x} iy={spot.y} stemUp={stemGoesUp(r, ctx)} stemCentered={true} stemWidth={Math.max(1.2, sp * OVERLAY_STEM_WIDTH_SP)} />
             </g>
           );
         })}
