@@ -94,12 +94,20 @@ function ensureAllPanes(api: DockviewApi) {
   }
 }
 
+function applyStaffTitle(api: DockviewApi) {
+  // A layout saved while the pane was titled "Staff" still holds that old
+  // tab name. Put the current title back without moving any other pane.
+  const panel = api.getPanel("staff");
+  if (panel && panel.title !== STAFF_PANE_TITLE) panel.api.setTitle(STAFF_PANE_TITLE);
+}
+
 function tryLoad(api: DockviewApi, layout: unknown): boolean {
   if (!layout || typeof layout !== "object") return false;
   restoring = true;
   try {
     api.fromJSON(layout as any);
     ensureAllPanes(api);
+    applyStaffTitle(api);
     return true;
   } catch (e) {
     console.warn("layout restore failed", e);
