@@ -6,7 +6,9 @@
 // Rests keep the staff position stored on the region (or in the reading);
 // they are never moved to a default height. An accidental the editor
 // supplied is marked so the pane can draw it above the note; a printed
-// accidental stays beside the note.
+// accidental stays beside the note. A dot sits close to the note before it,
+// and a printed accidental sits close to the note after it. Key-signature
+// accidentals keep the ordinary step.
 import type { Layout, PageReading, Region, ScorePiece, SymbolReading } from "./api";
 import { staffAt } from "./snap";
 import { printedStemUp } from "./viewer/overlays";
@@ -26,6 +28,33 @@ export const STAFF_PANE_SP = 10;
 export const STAFF_STEP = 1.7;
 export const STAFF_CLEF_STEP = 2.4;
 export const STAFF_MAXIMA_STEP = 2.2;
+
+/**
+ * Step from a note to the augmentation dot that belongs to it, in staff
+ * spaces. The ordinary step of 1.7 left a wide gap after the note head.
+ * One staff space keeps the dot close, with a small gap still visible.
+ */
+export const STAFF_DOT_STEP = 1.0;
+
+/**
+ * Step from a printed accidental to the note after it, in staff spaces.
+ * Key-signature accidentals keep the ordinary step. A printed accidental
+ * belongs with the following note, so it sits closer than 1.7.
+ */
+export const STAFF_PRINTED_ACCIDENTAL_STEP = 1.15;
+
+/**
+ * How far Fair copy lifts a ficta accidental above its note, in staff spaces.
+ * The old lift of 2.4 left the sign high above the staff. 1.9 sits nearer
+ * the note than that, and a little higher than 1.5, so the sign stays clear
+ * of an upward stem and flag while remaining centred above the note.
+ */
+export const STAFF_FICTA_LIFT = 1.9;
+
+/** The Fair copy place of a ficta accidental: centred on the note, lifted above it. */
+export function fictaAccidentalTransform(sp: number): string {
+  return `translate(0,${-sp * STAFF_FICTA_LIFT})`;
+}
 
 export { FOLLOW_SECONDS };
 
@@ -298,6 +327,30 @@ export function collectStaffLine(opts: {
   };
 }
 
+/** The next symbol Fair copy will actually draw, skipping editorial signs and bar lines. */
+function nextDrawnClass(shown: WalkItem[], from: number): string | undefined {
+  for (let j = from + 1; j < shown.length; j++) {
+    const r = shown[j].region;
+    if (isEditorialAccidental(r) || isBarLine(r.cls)) continue;
+    return r.cls || undefined;
+  }
+  return undefined;
+}
+
+/**
+ * How far to move after drawing one Fair copy symbol. Clefs, maxima, ordinary
+ * notes and key-signature accidentals keep their old steps. A note followed
+ * by its dot takes a shorter step, and a printed accidental takes a shorter
+ * step toward the note after it.
+ */
+function markAdvance(cls: string, role: string | undefined, nextCls: string | undefined): number {
+  if (cls.startsWith("clef.")) return STAFF_CLEF_STEP;
+  if (cls.startsWith("note.maxima")) return STAFF_MAXIMA_STEP;
+  if (cls.startsWith("note.") && nextCls === "dot") return STAFF_DOT_STEP;
+  if (cls.startsWith("accid.") && role !== "signature") return STAFF_PRINTED_ACCIDENTAL_STEP;
+  return STAFF_STEP;
+}
+
 function layoutMarks(
   shown: WalkItem[],
   before: WalkItem[],
@@ -380,7 +433,8 @@ function layoutMarks(
     if (noteId && code) editorialByNote.set(noteId, code);
   }
 
-  for (const item of shown) {
+  for (let i = 0; i < shown.length; i++) {
+    const item = shown[i];
     const r = item.region;
     if (isEditorialAccidental(r) || isBarLine(r.cls)) continue;
     const rd = readingOf(readings, item.pageId, r.id);
@@ -416,8 +470,7 @@ function layoutMarks(
       current: r.id === currentId,
       stemUp: stemmed ? printedStemUp(r, headY, corrected) : undefined,
     });
-    const wide = (r.cls || "").startsWith("clef.") ? STAFF_CLEF_STEP : (r.cls || "").startsWith("note.maxima") ? STAFF_MAXIMA_STEP : STAFF_STEP;
-    x += sp * wide;
+    x += sp * markAdvance(r.cls || "", rd?.role, nextDrawnClass(shown, i));
   }
 
   void sawClef;
