@@ -78,7 +78,11 @@ function PaletteGlyph({ cls }: { cls: string }) {
   return (
     <svg class="pglyph" viewBox={paletteGlyphViewBox(cls)} width="28" height="36" aria-hidden="true">
       <g transform={dy ? `translate(0,${dy})` : undefined}>
-        <ShadowMark cls={cls} pos={4} sp={PALETTE_SP} sx={0} sy={0} free={true} ix={0} iy={0} />
+        {/* Palette drawings have no source stem to read, so the usual
+            rule still chooses the direction: up on the middle line and
+            below. The stem itself is drawn the Fair copy way: centred
+            on the head and started at the corner it points from. */}
+        <ShadowMark cls={cls} pos={4} sp={PALETTE_SP} sx={0} sy={0} free={true} ix={0} iy={0} stemCentered={true} />
       </g>
     </svg>
   );
