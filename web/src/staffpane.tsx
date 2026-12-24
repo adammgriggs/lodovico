@@ -1,10 +1,11 @@
 // The bottom staff pane: one line of the current piece, as confirmed so far.
 //
-// The pane sits under the facsimile. It draws with the glyph set chosen in
-// glyphs/set.ts, which defaults to the same Parmesan marks as the score
-// overlay. Moving along the staff is by click, by the scrollbar
-// arrows or track, or by the same sideways follow the manuscript view uses.
-// Dragging is never required.
+// The pane sits under the facsimile. The dock tab already names it Fair copy,
+// so the pane itself shows a heading only when the piece has a name.
+// It draws with the glyph set chosen in glyphs/set.ts, which defaults to the
+// same Parmesan marks as the score overlay. Moving along the staff is by
+// click, by the scrollbar arrows or track, or by the same sideways follow
+// the manuscript view uses. Dragging is never required.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, type Layout, type PageReading } from "./api";
 import { glyphOutlines, glyphSetName } from "./glyphs/set";
@@ -131,10 +132,11 @@ export function StaffPanel() {
 
   return (
     <div class="staff-pane" data-testid="staff-pane">
-      <div class="staff-pane-head">
-        <span class="staff-pane-title">{STAFF_PANE_TITLE}</span>
-        {line.pieceName && <span class="staff-pane-piece">{line.pieceName}</span>}
-      </div>
+      {line.pieceName ? (
+        <div class="staff-pane-head">
+          <span class="staff-pane-piece">{line.pieceName}</span>
+        </div>
+      ) : null}
       <div class="staff-pane-scroll" ref={scroller} data-testid="staff-pane-scroll">
         <svg class="staff-pane-svg" width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} role="img" aria-label={STAFF_PANE_TITLE} data-glyph-set={glyphSetName()}>
           {[0, 2, 4, 6, 8].map((pos) => (
