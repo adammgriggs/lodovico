@@ -108,7 +108,9 @@ start. An old bookmark will not get you in.
      a line or in a space. A time sign sits on the middle line of the
      staff. Click to put the sign down.
      Sideways, the shadow uses a gentle grid of half a staff space,
-     measured from the left end of the staff. If you come within about
+     counted from the nearest sign already on that staff to the left,
+     or from the left end of the staff if nothing sits to the left.
+     If you come within about
      half a space of a sign already on that staff (a little under half),
      the new sign lines up with the middle of that one. That is how a
      dot or an accidental sits with its note, and how stacked rests

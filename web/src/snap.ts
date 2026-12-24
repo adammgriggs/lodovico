@@ -5,10 +5,13 @@
 // snaps to the nearest line, because that line is the clef: position 0 is C1
 // or the bottom line, 2 is G2, 4 is F3, 6 is C4 or F4.
 //
-// Horizontal: a grid of half a staff space, measured from the left end of that
-// staff. If the pointer is within 0.4 staff spaces of the centre of another
-// symbol on the same staff, that centre wins over the grid, so a dot or an
-// accidental can line up with a note and stacked rests share one upright line.
+// Horizontal: a grid of half a staff space. The grid starts at the nearest
+// symbol already on that staff to the left of the pointer, so later notes
+// stay on the same ticks as the notes before them. If nothing sits to the
+// left, the grid starts at the left end of the staff. If the pointer is
+// within 0.4 staff spaces of the centre of another symbol on the same staff,
+// that centre wins over the grid, so a dot or an accidental can line up with
+// a note and stacked rests share one upright line.
 //
 // Alt turns both snaps off. The point is used as given and no staff position
 // is stored. Ligatures are not snapped: one staff step cannot describe them.
@@ -194,7 +197,17 @@ function centresOnStaff(layout: { staves?: unknown } | null, regions: RegionLike
 export function snapX(x: number, space: number, x0: number, neighbours: { id?: string; x: number }[] | null): number {
   if (!Number.isFinite(x) || !(space > 1)) return Number.isFinite(x) ? x : 0;
   const half = space * GRID_SPACES;
-  const origin = Number.isFinite(x0) ? x0 : 0;
+  // Start the grid at the nearest symbol to the left, so a drifted run of
+  // notes still lands on half-space ticks from the note before it. The left
+  // end of the staff is used only when nothing sits to the left.
+  const fallback = Number.isFinite(x0) ? x0 : 0;
+  let origin = fallback;
+  let left: number | null = null;
+  for (const n of neighbours || []) {
+    if (!n || !Number.isFinite(n.x) || n.x > x) continue;
+    if (left == null || n.x > left) left = n.x;
+  }
+  if (left != null) origin = left;
   const grid = origin + Math.round((x - origin) / half) * half;
   const reach = MAGNET_SPACES * space;
   const hits: { id: string; x: number; d: number }[] = [];

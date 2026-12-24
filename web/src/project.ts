@@ -104,7 +104,7 @@ const fieldsOf = (r: Region): Fields => ({ box: [r.x, r.y, r.w, r.h], rotate: r.
 // Everything needed to bring a deleted region back exactly as it was (undo).
 const restoreBody = (r: Region) => ({ page: r.page_id, box: [r.x, r.y, r.w, r.h], rotate: r.rotate, label: r.label, kind: r.kind,
   cls: r.cls || "", status: r.status || "confirmed", confidence: r.confidence ?? null, origin: r.origin || "", clip: true, id: r.id,
-  pos: r.pos ?? null, heeded: r.heeded ?? null, key_signature: r.key_signature ?? null, edited: r.edited || "", was: r.was || "", intent: r.intent || "",
+  pos: r.pos ?? null, heeded: r.heeded ?? null, key_signature: r.key_signature ?? null, stem_up: r.stem_up ?? null, edited: r.edited || "", was: r.was || "", intent: r.intent || "",
   clef_change: !!r.clef_change });
 
 export async function createRegion(pageId: string, box: [number, number, number, number], kind: string, rotate = 0, label = "", cls = "") {
@@ -172,10 +172,10 @@ export async function deleteRegion(r: Region, label = "delete region") {
 // ------------------------------------------------------------ corrections
 // Correcting the symbol reading (GAB-10). Every edit is one undo step; undo puts the
 // symbol back exactly as it was, provenance included (status, edit time, reader's class).
-export type SymbolPatch = { cls?: string; pos?: number | null; heeded?: boolean | null; key_signature?: boolean | null; step?: number; box?: [number, number, number, number]; intent?: "" | "reading" | "emendation"; clef_change?: boolean };
+export type SymbolPatch = { cls?: string; pos?: number | null; heeded?: boolean | null; key_signature?: boolean | null; stem_up?: boolean | null; step?: number; box?: [number, number, number, number]; intent?: "" | "reading" | "emendation"; clef_change?: boolean };
 
 const symbolState = (r: Region) => ({ kind: r.kind, cls: r.cls || "other", box: [r.x, r.y, r.w, r.h] as [number, number, number, number], pos: r.pos ?? null, heeded: r.heeded ?? null,
-  key_signature: r.key_signature ?? null, clef_change: !!r.clef_change,
+  key_signature: r.key_signature ?? null, stem_up: r.stem_up ?? null, clef_change: !!r.clef_change,
   restore: { status: r.status || "confirmed", edited: r.edited || "", was: r.was || "", intent: r.intent || "" } });
 
 export async function correctSymbol(r: Region, patch: SymbolPatch, label = "correct symbol") {
@@ -198,7 +198,7 @@ async function correctSymbolOne(r: Region, patch: SymbolPatch, label = "correct 
     redo: async () => {
       before = current();
       // the first time as asked (a step is relative); a redo puts back the very result
-      const body = after ? { cls: after.cls, pos: after.pos ?? null, heeded: after.heeded ?? null, key_signature: after.key_signature ?? null, box: [after.x, after.y, after.w, after.h], intent: after.intent || "", clef_change: !!after.clef_change } : patch;
+      const body = after ? { cls: after.cls, pos: after.pos ?? null, heeded: after.heeded ?? null, key_signature: after.key_signature ?? null, stem_up: after.stem_up ?? null, box: [after.x, after.y, after.w, after.h], intent: after.intent || "", clef_change: !!after.clef_change } : patch;
       const res = await api<Region>("PATCH", `/api/p/${h}/regions/${r.id}`, { ...body, clip: true });
       after ??= res;
       replaceRegion(res);
