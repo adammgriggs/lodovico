@@ -45,17 +45,16 @@ export const STAFF_PRINTED_ACCIDENTAL_STEP = 1.15;
 
 /**
  * How far Fair copy lifts a ficta accidental above its note, in staff spaces.
- * The old lift of 2.4 left the sign high above the staff. 1.5 sits nearer
- * the note, with a small gap above the diamond.
+ * The old lift of 2.4 left the sign high above the staff. 1.9 sits nearer
+ * the note than that, and a little higher than 1.5, so the sign stays clear
+ * of an upward stem and flag while remaining centred above the note.
  */
-export const STAFF_FICTA_LIFT = 1.5;
+export const STAFF_FICTA_LIFT = 1.9;
 
-/**
- * When the stem goes up, Fair copy moves the ficta accidental this far to
- * the right, in staff spaces, so the sign does not sit on the stem or the
- * flag. The stem itself stays centred on the note.
- */
-export const STAFF_FICTA_SIDE = 1.4;
+/** The Fair copy place of a ficta accidental: centred on the note, lifted above it. */
+export function fictaAccidentalTransform(sp: number): string {
+  return `translate(0,${-sp * STAFF_FICTA_LIFT})`;
+}
 
 export { FOLLOW_SECONDS };
 
@@ -350,33 +349,6 @@ function markAdvance(cls: string, role: string | undefined, nextCls: string | un
   if (cls.startsWith("note.") && nextCls === "dot") return STAFF_DOT_STEP;
   if (cls.startsWith("accid.") && role !== "signature") return STAFF_PRINTED_ACCIDENTAL_STEP;
   return STAFF_STEP;
-}
-
-/** True when Fair copy draws this note with a stem that goes up. */
-function fairCopyStemUp(cls: string, pos: number, stemUp?: boolean): boolean {
-  const stemmed = /^(note\.(minima|semiminima|fusa|semifusa))(\.colored)?$/.test(cls);
-  if (!stemmed) return false;
-  // Match the stem Fair copy actually draws: a stored direction wins, and
-  // otherwise notes on the middle line and below usually have the stem up.
-  return stemUp ?? pos <= 4;
-}
-
-/**
- * How far above its note Fair copy draws a ficta accidental, in staff spaces.
- * The sign sits nearer the note than the old lift of 2.4, and still clear of
- * the note head.
- */
-export function fictaLiftForMark(_cls: string, _pos: number, _stemUp?: boolean): number {
-  return STAFF_FICTA_LIFT;
-}
-
-/**
- * How far to the right Fair copy moves a ficta accidental, in staff spaces.
- * An upward stem stays in the middle of the note, so the sign steps aside.
- * A downward stem, or no stem, leaves the sign centred on the note.
- */
-export function fictaShiftForMark(cls: string, pos: number, stemUp?: boolean): number {
-  return fairCopyStemUp(cls, pos, stemUp) ? STAFF_FICTA_SIDE : 0;
 }
 
 function layoutMarks(
