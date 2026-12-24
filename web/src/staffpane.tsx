@@ -152,11 +152,12 @@ export function StaffPanel() {
                 data-pos={String(m.pos)}
                 data-cls={m.cls}
                 data-editorial={m.editorialAbove || undefined}
+                data-stem-up={m.stemUp == null ? undefined : m.stemUp ? "1" : "0"}
                 onClick={m.carried ? undefined : () => {
                   setState({ regionId: m.id, pageId: m.pageId });
                 }}
               >
-                <ShadowMark cls={m.cls} pos={m.pos} sp={STAFF_PANE_SP} sx={m.x} sy={y} free={false} ix={m.x} iy={y} glyphs={glyphs} />
+                <ShadowMark cls={m.cls} pos={m.pos} sp={STAFF_PANE_SP} sx={m.x} sy={y} free={false} ix={m.x} iy={y} glyphs={glyphs} stemUp={m.stemUp} stemCentered={true} />
                 {m.editorialAbove && (
                   <g class="staff-pane-editorial" data-testid="editorial-accidental" transform={`translate(0,${-STAFF_PANE_SP * 2.4})`}>
                     <ShadowMark
