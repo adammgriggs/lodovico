@@ -174,6 +174,7 @@ class RegionCreate(BaseModel):
     pos: int | None = Field(default=None, ge=-12, le=20)
     heeded: bool | None = None
     key_signature: bool | None = None                         # null = follow Lodovico's reading
+    stem_up: bool | None = None                               # null = follow the printed stem
     edited: str | None = Field(default=None, max_length=40)
     was: str = Field(default="", max_length=60)
     intent: str = Field(default="", max_length=20)
@@ -199,6 +200,7 @@ class RegionUpdate(BaseModel):
     pos: int | None = Field(default=None, ge=-12, le=20)      # null = back to the measured position
     heeded: bool | None = None                                # null = back to the default
     key_signature: bool | None = None                         # true / false / null = follow the reading
+    stem_up: bool | None = None                               # true / false / null = follow the printed stem
     step: int | None = Field(default=None, ge=-8, le=8)       # pitch step from the current position
     restore: RestoreFields | None = None                      # undo: put provenance back exactly
     intent: str | None = Field(default=None, max_length=20)   # reading (misread) or emendation (source is wrong)
@@ -856,7 +858,7 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
                            clip=req.clip, region_id=req.id, cls=req.cls, status=req.status,
                            confidence=req.confidence, origin=req.origin, pos=req.pos, heeded=req.heeded,
                            edited=req.edited, was=req.was, intent=req.intent or "", clef_change=req.clef_change,
-                           key_signature=req.key_signature)
+                           key_signature=req.key_signature, stem_up=req.stem_up)
         _changed(h, proj)
         return r.model_dump()
 
@@ -874,6 +876,8 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
             extra["heeded"] = req.heeded
         if "key_signature" in given:
             extra["key_signature"] = req.key_signature
+        if "stem_up" in given:
+            extra["stem_up"] = req.stem_up
         if "intent" in given and req.intent is not None:
             extra["intent"] = req.intent
         if "clef_change" in given:

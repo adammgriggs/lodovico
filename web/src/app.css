@@ -89,6 +89,9 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
    other line drawings still use a stroke, because they have no fill. */
 .overlay .shadow-head { fill: #b9dcff; fill-opacity: .5; fill-rule: evenodd; stroke: none; }
 .overlay .shadow-ink { fill: none; stroke: #3d8fd4; stroke-opacity: .85; stroke-width: 1.7; stroke-linecap: butt; }
+/* Score-overlay note stems set their own width from the staff space, so they
+   stay in proportion when the facsimile is zoomed. Other overlay lines keep
+   the fixed width above. */
 .overlay .shadow-ledger { fill: none; stroke: #6aafeb; stroke-opacity: .9; stroke-width: 1.4; }
 .overlay .note-cursor { fill: #3d8fd4; pointer-events: none; }
 .note-input { position: absolute; z-index: 4; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; padding: 5px 8px; background: rgba(231, 243, 255, .94); border-bottom: 1px solid #9dc7ef; color: #16324f; font-size: 13px; pointer-events: none; }
@@ -165,7 +168,7 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .palette .pgroup small { color: #777; width: 100%; }
 .palette .pvalue-grid { display: grid; grid-template-columns: repeat(8, minmax(36px, 1fr)); gap: 4px; width: 100%; }
 .palette .pvalue-col { display: flex; flex-direction: column; gap: 3px; align-items: stretch; }
-.palette button { min-width: 36px; padding: 2px 3px; font-size: 11px; display: inline-flex; flex-direction: column; align-items: center; gap: 1px; }
+.palette button { min-width: 36px; padding: 1px 3px; font-size: 11px; display: inline-flex; flex-direction: column; align-items: center; gap: 0; }
 .palette button .pglyph { display: block; }
 .palette button .tag { font-weight: 600; letter-spacing: .02em; }
 /* Palette drawings use the same filled Parmesan shapes. A stroke on those

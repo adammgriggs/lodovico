@@ -61,7 +61,7 @@ export type Region = {
   id: string; page_id: string; x: number; y: number; w: number; h: number; rotate: number; label: string; kind: string;
   cls?: string; status?: "confirmed" | "suggested"; confidence?: number | null; origin?: string;
   // corrections by the person (symbols): staff position, heeded, key signature, when, and the reader's class
-  pos?: number | null; heeded?: boolean | null; key_signature?: boolean | null; edited?: string; was?: string;
+  pos?: number | null; heeded?: boolean | null; key_signature?: boolean | null; stem_up?: boolean | null; edited?: string; was?: string;
   intent?: "" | "reading" | "emendation";
   clef_change?: boolean;
   lyrics?: { id?: string; text?: string; word_end?: boolean; extends_word?: boolean; hyphen_after?: boolean; editorial?: boolean }[];

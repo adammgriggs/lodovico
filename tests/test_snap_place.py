@@ -14,6 +14,8 @@ CASES = [
     "g_clef_near_g_line",
     "custos_and_accidental",
     "grid",
+    "snap_from_left_neighbour",
+    "snap_falls_back_to_staff_end",
     "magnet",
     "alt_free",
     "mensur_on_middle_line",

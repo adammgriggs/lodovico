@@ -1,7 +1,7 @@
 // Palette ladders and the notes-over-rests grid. Run through web/run-palette-test.mjs.
 import assert from "node:assert/strict";
 import { NOTE_VALUES, PALETTE, REST_VALUES, VALUE_COLUMNS, stepValue } from "./palette";
-import { paletteClefCentred, paletteClefFits, paletteClefGaps, paletteClefNudge } from "./paletteui";
+import { paletteClefCentred, paletteClefFits, paletteClefGaps, paletteClefNudge, paletteGlyphSvgHeight, paletteGlyphViewBox } from "./paletteui";
 
 const tests: Record<string, () => void> = {
   semifusa_rest_is_on_the_palette() {
@@ -25,6 +25,22 @@ const tests: Record<string, () => void> = {
     const f = paletteClefGaps("clef.F")!;
     assert.ok(Math.abs(g.above - g.below) < 0.01);
     assert.ok(Math.abs(f.above - f.below) < 0.01);
+  },
+  palette_glyphs_trim_unused_lower_space() {
+    // Upward-stemmed notes, rests, dots and accidentals sit at or above the
+    // middle of the old square. The shorter box keeps a little room below
+    // the head and drops the empty lower half.
+    assert.equal(paletteGlyphViewBox("note.minima"), "-18 -28 36 40");
+    assert.equal(paletteGlyphViewBox("rest.minima"), "-18 -28 36 40");
+    assert.equal(paletteGlyphViewBox("dot"), "-18 -28 36 40");
+    assert.equal(paletteGlyphViewBox("accid.sharp"), "-18 -28 36 40");
+    assert.ok(paletteGlyphSvgHeight("note.minima") < 36);
+    // Clefs and bar lines still need the taller square.
+    assert.equal(paletteGlyphViewBox("clef.G"), "-18 -28 36 56");
+    assert.equal(paletteGlyphViewBox("clef.F"), "-18 -30 36 60");
+    assert.equal(paletteGlyphViewBox("clef.C"), "-18 -28 36 56");
+    assert.equal(paletteGlyphViewBox("barLine"), "-18 -28 36 56");
+    assert.equal(paletteGlyphSvgHeight("clef.G"), 36);
   },
   notes_sit_over_rests_of_the_same_value() {
     assert.equal(VALUE_COLUMNS.length, NOTE_VALUES.length);
