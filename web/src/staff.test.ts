@@ -1,19 +1,26 @@
 // Checks for the bottom staff pane: which symbols it shows, rest places,
-// editorial accidentals, the glyph-set default, and the sideways follow.
+// editorial accidentals, Fair copy stems, spacing of dots and accidentals,
+// the glyph-set default, and the sideways follow.
 import assert from "node:assert/strict";
 import { PARMESAN } from "./glyphs/parmesan";
 import { chooseGlyphSet, DEFAULT_GLYPH_SET, glyphOutlines, glyphSetName, registerGlyphSet, usesParmesanGlyphs } from "./glyphs/set";
 import {
   collectStaffLine,
+  fictaLiftForMark,
+  fictaShiftForMark,
   isBarLine,
   isConfirmed,
+  STAFF_DOT_STEP,
+  STAFF_FICTA_LIFT,
+  STAFF_PANE_SP,
   STAFF_PANE_TITLE,
+  STAFF_PRINTED_ACCIDENTAL_STEP,
   staffFollowScroll,
   STAFF_STEP,
   storedStaffPos,
 } from "./staff";
 import { FOLLOW_MARGIN, recenterHorizontal } from "./viewer/inset";
-import { noteStemX } from "./viewer/overlays";
+import { FAIR_COPY_STEM, noteStemOriginY, noteStemTipY, noteStemX } from "./viewer/overlays";
 
 const SPACE = 20;
 const X0 = 50;
@@ -216,6 +223,114 @@ const tests: Record<string, () => void> = {
     // The overlay and the Palette still put the stem to one side.
     assert.equal(noteStemX(true, headW, false), headW * 0.42);
     assert.equal(noteStemX(false, headW, false), -headW * 0.42);
+  },
+  fair_copy_stem_starts_at_the_diamond_corner() {
+    const halfH = 0.768 * 10;
+    const sp = 10;
+    // Fair copy: up from the top corner, down from the bottom corner.
+    assert.equal(noteStemOriginY(true, halfH, true), -halfH);
+    assert.equal(noteStemOriginY(false, halfH, true), halfH);
+    // The stem stays centred on the head.
+    assert.equal(noteStemX(true, 1.108 * sp, true), 0);
+    assert.equal(noteStemX(false, 1.108 * sp, true), 0);
+    // The visible stem from the corner is as long as the old stem from the centre.
+    const upOrigin = noteStemOriginY(true, halfH, true);
+    const downOrigin = noteStemOriginY(false, halfH, true);
+    const upTip = noteStemTipY(true, sp, upOrigin, true);
+    const downTip = noteStemTipY(false, sp, downOrigin, true);
+    assert.equal(upOrigin - upTip, FAIR_COPY_STEM * sp);
+    assert.equal(downTip - downOrigin, FAIR_COPY_STEM * sp);
+    assert.ok(upOrigin - upTip >= sp * 2.3 - halfH);
+    assert.ok(downTip - downOrigin >= sp * 2.3 - halfH);
+    // Overlay and Palette still start at the centre and keep the old tip.
+    assert.equal(noteStemOriginY(true, halfH, false), 0);
+    assert.equal(noteStemOriginY(false, halfH, false), 0);
+    assert.equal(noteStemTipY(true, sp, 0, false), -sp * 2.3);
+    assert.equal(noteStemTipY(false, sp, 0, false), sp * 2.3);
+  },
+  dot_and_printed_accidental_sit_closer_to_their_notes() {
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "n3", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("n1", "note.semibrevis", 120, 4),
+        region("d1", "dot", 145, 5),
+        region("n2", "note.minima", 180, 4),
+        region("sh", "accid.sharp", 210, 4),
+        region("n3", "note.minima", 240, 5),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        n1: { staff: 1, pos: 4 },
+        d1: { staff: 1, pos: 5 },
+        n2: { staff: 1, pos: 4 },
+        sh: { staff: 1, pos: 4, role: "source", note: "n3" },
+        n3: { staff: 1, pos: 5, pname: "g", oct: 4, accid: "s", accid_ges: "s" },
+      }, flags: [] } },
+    });
+    const n1 = line.marks.find((m) => m.id === "n1")!;
+    const d1 = line.marks.find((m) => m.id === "d1")!;
+    const n2 = line.marks.find((m) => m.id === "n2")!;
+    const sh = line.marks.find((m) => m.id === "sh")!;
+    const n3 = line.marks.find((m) => m.id === "n3")!;
+    const clef = line.marks.find((m) => m.id === "c")!;
+    assert.equal(d1.x - n1.x, STAFF_DOT_STEP * STAFF_PANE_SP);
+    assert.ok(d1.x - n1.x < STAFF_STEP * STAFF_PANE_SP);
+    assert.equal(n3.x - sh.x, STAFF_PRINTED_ACCIDENTAL_STEP * STAFF_PANE_SP);
+    assert.ok(n3.x - sh.x < STAFF_STEP * STAFF_PANE_SP);
+    // Ordinary notes, the gap after a dot, and the clef keep their old steps.
+    assert.equal(n1.x - clef.x, 2.4 * STAFF_PANE_SP);
+    assert.equal(n2.x - d1.x, STAFF_STEP * STAFF_PANE_SP);
+    assert.equal(sh.x - n2.x, STAFF_STEP * STAFF_PANE_SP);
+  },
+  key_signature_accidental_keeps_its_spacing() {
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "n1", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("ks", "accid.flat", 100, 8),
+        region("n1", "note.minima", 140, 4),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        ks: { staff: 1, pos: 8, role: "signature", pname: "b" },
+        n1: { staff: 1, pos: 4 },
+      }, flags: [] } },
+    });
+    const ks = line.marks.find((m) => m.id === "ks")!;
+    const n1 = line.marks.find((m) => m.id === "n1")!;
+    assert.equal(n1.x - ks.x, STAFF_STEP * STAFF_PANE_SP);
+  },
+  ficta_accidental_sits_closer_to_its_note() {
+    // The old drawing lifted the sign by 2.4 staff spaces.
+    assert.equal(STAFF_FICTA_LIFT, 1.5);
+    assert.ok(STAFF_FICTA_LIFT < 2.4);
+    assert.equal(fictaLiftForMark("note.semibrevis", 4), 1.5);
+    assert.equal(fictaLiftForMark("note.minima", 6, false), 1.5);
+    // A note with no upward stem keeps the sign centred. An upward stem
+    // moves the sign aside so it does not touch the stem.
+    assert.equal(fictaShiftForMark("note.semibrevis", 4), 0);
+    assert.equal(fictaShiftForMark("note.minima", 6, false), 0);
+    assert.ok(fictaShiftForMark("note.minima", 4, true) > 0);
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "n1", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("ed", "accid.sharp", 100, 4, { intent: "emendation" }),
+        region("n1", "note.semibrevis", 130, 4, { intent: "emendation" }),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        ed: { staff: 1, pos: 4, role: "source", editorial: true, note: "n1" },
+        n1: { staff: 1, pos: 4, pname: "f", oct: 4, accid: null, accid_ges: "s", editorial: true },
+      }, flags: [] } },
+    });
+    const note = line.marks.find((m) => m.id === "n1");
+    assert.equal(note?.editorialAbove, "s");
+    assert.equal(fictaLiftForMark(note!.cls, note!.pos, note!.stemUp), STAFF_FICTA_LIFT);
   },
   middle_line_note_keeps_a_downward_source_stem() {
     const head = yOf(4);

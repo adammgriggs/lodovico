@@ -13,6 +13,8 @@ import { loadLayout } from "./project";
 import { getState, setState, useStore } from "./store";
 import {
   collectStaffLine,
+  fictaLiftForMark,
+  fictaShiftForMark,
   FOLLOW_SECONDS,
   STAFF_PANE_SP,
   STAFF_PANE_TITLE,
@@ -159,7 +161,10 @@ export function StaffPanel() {
               >
                 <ShadowMark cls={m.cls} pos={m.pos} sp={STAFF_PANE_SP} sx={m.x} sy={y} free={false} ix={m.x} iy={y} glyphs={glyphs} stemUp={m.stemUp} stemCentered={true} />
                 {m.editorialAbove && (
-                  <g class="staff-pane-editorial" data-testid="editorial-accidental" transform={`translate(0,${-STAFF_PANE_SP * 2.4})`}>
+                  // The ficta sign sits nearer the note than before. When the
+                  // stem goes up, the sign also steps to the right so it does
+                  // not touch the stem or the flag.
+                  <g class="staff-pane-editorial" data-testid="editorial-accidental" transform={`translate(${STAFF_PANE_SP * fictaShiftForMark(m.cls, m.pos, m.stemUp)},${-STAFF_PANE_SP * fictaLiftForMark(m.cls, m.pos, m.stemUp)})`}>
                     <ShadowMark
                       cls={m.editorialAbove === "f" ? "accid.flat" : m.editorialAbove === "s" ? "accid.sharp" : m.editorialAbove === "n" ? "accid.natural" : m.editorialAbove === "ss" || m.editorialAbove === "x" ? "accid.dblsharp" : "accid.dblflat"}
                       pos={m.pos}

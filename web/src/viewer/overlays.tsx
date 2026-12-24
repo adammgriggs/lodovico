@@ -95,6 +95,35 @@ export function noteStemX(up: boolean, headW: number, centered: boolean): number
 }
 
 /**
+ * How far a Fair copy stem runs, in staff spaces. The old drawing used this
+ * length from the centre of the head. Fair copy now measures the same length
+ * from the corner, so the stem outside the head is not shorter than before.
+ */
+export const FAIR_COPY_STEM = 2.3;
+
+/**
+ * Where the stem starts, measured from the centre of the note. Overlay and
+ * Palette still start at the centre. Fair copy starts at the top corner when
+ * the stem goes up, and at the bottom corner when it goes down, so the line
+ * does not run through the hollow middle of the head.
+ */
+export function noteStemOriginY(up: boolean, halfH: number, centered: boolean): number {
+  if (!centered) return 0;
+  return up ? -halfH : halfH;
+}
+
+/**
+ * Where the stem ends. Overlay and Palette keep the old tip. Fair copy keeps
+ * the same stem length, now counted from the corner, and the flag hangs from
+ * that tip.
+ */
+export function noteStemTipY(up: boolean, sp: number, originY: number, centered: boolean): number {
+  const reach = sp * FAIR_COPY_STEM;
+  if (!centered) return up ? -reach : reach;
+  return up ? originY - reach : originY + reach;
+}
+
+/**
  * The stem direction printed in the source. The box of a stemmed note reaches
  * farther on the side of the stem. A correction by the person wins when one
  * is stored. Undefined means the direction cannot be told.
@@ -130,7 +159,11 @@ function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN, stemCentered = fal
   if (head && glyph) {
     const headW = head.width * sp;
     const xStem = noteStemX(up, headW, stemCentered);
-    const yTip = up ? -sp * 2.3 : sp * 2.3;
+    // The Parmesan Petrucci heads reach half their stored height above and
+    // below the centre. Fair copy starts the stem at that corner.
+    const halfH = (head.h / 2) * sp;
+    const yOrigin = noteStemOriginY(up, halfH, stemCentered);
+    const yTip = noteStemTipY(up, sp, yOrigin, stemCentered);
     const flag = nFlags === 2 ? (up ? "flags.mensuralu24" : "flags.mensurald24")
       : nFlags === 1 ? (up ? "flags.mensuralu23" : "flags.mensurald23") : null;
     // Longa and maxima heads already include their stem. Shorter stemmed notes
@@ -139,20 +172,21 @@ function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN, stemCentered = fal
     return (
       <g>
         <ParmesanPath name={glyph} sp={sp} centerX={true} glyphs={glyphs} />
-        {stemmed && !longaOrMaxima && <line class="shadow-ink" x1={xStem} y1={0} x2={xStem} y2={yTip} />}
+        {stemmed && !longaOrMaxima && <line class="shadow-ink" x1={xStem} y1={yOrigin} x2={xStem} y2={yTip} />}
         {flag && <ParmesanPath name={flag} sp={sp} dx={xStem / sp} dy={yTip / sp} glyphs={glyphs} />}
       </g>
     );
   }
   const xStem = stemCentered ? 0 : (up ? hw * 0.82 : -hw * 0.82);
-  const yTip = up ? -sp * 2.3 : sp * 2.3;
+  const yOrigin = noteStemOriginY(up, hh, stemCentered);
+  const yTip = noteStemTipY(up, sp, yOrigin, stemCentered);
   const dir = up ? 1 : -1;
   return (
     <g>
       {diamond
         ? <polygon class="shadow-head" points={`0,${-hh} ${hw},0 0,${hh} ${-hw},0`} />
         : <rect class="shadow-head" x={-hw} y={-hh} width={hw * 2} height={hh * 2} />}
-      {stemmed && <line class="shadow-ink" x1={xStem} y1={0} x2={xStem} y2={yTip} />}
+      {stemmed && <line class="shadow-ink" x1={xStem} y1={yOrigin} x2={xStem} y2={yTip} />}
       {stemmed && Array.from({ length: nFlags }, (_, i) => {
         const y = yTip + dir * i * sp * 0.32;
         return <path key={i} class="shadow-ink" d={`M ${xStem} ${y} c ${sp * 0.2} ${dir * sp * 0.12}, ${sp * 0.7} ${dir * sp * 0.4}, ${sp * 0.22} ${dir * sp * 0.75}`} />;
