@@ -21,7 +21,7 @@ A one-page index of where things live. Lodovico is a work in progress
 | `__init__.py` | Version and project-format number |
 | `cli.py` | Command line (`lodovico serve`, `detect`, `export-mscz`, …) |
 | `project.py` | Create, open, save and repair a project folder |
-| `model.py` | Checked project data: pages, regions, piece metadata, underlay syllables, figured-bass slots |
+| `model.py` | Checked project data: pages, regions, piece metadata, underlay syllables, figured-bass slots. Optional yes/no symbol marks (`heeded`, `key_signature`, `stem_up`) share one list of allowed classes, MEI tokens, and error texts |
 | `mei.py` | Read and write the project's MEI file |
 | `archive.py` | Pack and unpack a `.lodovico` project file |
 | `importer.py`, `iiif.py`, `library.py` | Bring page images in |
@@ -45,7 +45,9 @@ A one-page index of where things live. Lodovico is a work in progress
 | `underlay/learn.py` | Spelling and alignment corrections on the mutable profile |
 | `editions/write_mscz.py` | Thin MuseScore 3.6.2 writer on top of `meaning/` |
 | `editions/lilypond.py` | LilyPond export (Week 5 will sit on the same meaning layer) |
-| `service.py` | Local web API for the screens |
+| `service.py` | Starts the local web API: safety checks, shared tools, and `create_app()` |
+| `service_models.py` | Request bodies for the local web API |
+| `routes/` | Route groups: pages, regions, symbols, editions, the older `/projects` routes, and session/import/jobs |
 | `web/static/` | Built screens (from `web/`) |
 
 ## Screens `web/src/`
@@ -56,19 +58,22 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | --- | --- |
 | `main.tsx` | Start the screens |
 | `facsimile.tsx` | Re-exports the page viewer |
-| `viewer/facsimile.tsx` | Coordinator: tools, keyboard, page image |
+| `viewer/facsimile.tsx` | Coordinator: tools, page image, pointer editing |
+| `viewer/facsimileKeys.ts` | Keyboard shortcuts for the facsimile pane |
 | `viewer/viewport.ts` | Zoom, pan, mini inset, staff-anchored follow |
 | `viewer/inset.ts` | Mini-inset click mapping and staff-band centring, without the page viewer |
 | `viewer/interaction.ts` | Drag, Xfig-style carry, nudge, machine-read test |
-| `viewer/overlays.tsx` | Boxes, hover shadow, score overlay, underlay syllables and links; Parmesan glyphs drawn with fill alone on the facsimile |
+| `viewer/overlays.tsx` | Boxes, hover shadow, score overlay, underlay syllables and links |
+| `glyphs/draw.tsx` | Parmesan and Petrucci drawings shared by the facsimile, Fair copy, and Palette |
 | `staff.ts`, `staffpane.tsx` | Fair copy, the bottom staff pane: confirmed symbols of the current piece up to the current point; later staff-start clefs and key signatures only when they change; custos signs left out |
 | `glyphs/set.ts` | Internal glyph-set lookup for the staff pane; register a set and change the one choice; defaults to Parmesan |
 | `viewer/contextmenu.tsx` | Right-click menu on the facsimile and on symbol boxes |
-| `panels.tsx` | Regions pane: reader, profile choice, and symbol corrections |
+| `panels.tsx` | Re-exports the smaller panes so older imports keep working |
+| `panels/pages.tsx`, `panels/regions.tsx`, `panels/project.tsx`, `panels/jobs.tsx`, `panels/shortcuts.tsx`, `panels/rights.tsx` | One file per smaller pane: pages, regions and symbol corrections, project, jobs, shortcuts, and licences |
 | `progress.tsx` | Tucked-away learning-progress drawer (metrics and profiles) |
 | `keymap.ts`, `palette.ts` | Shortcuts and the list of palette symbols, including the semifusa rest |
 | `paletteui.tsx` | Palette tab: notes and rests lined up by value, other signs in groups; filled glyphs drawn with fill alone |
-| `glyphs/` | Parmesan outlines from LilyPond's Emmentaler font, with source and licence; `set.ts` is the staff pane's glyph-set lookup |
+| `glyphs/` | Parmesan outlines from LilyPond's Emmentaler font, with source and licence; `draw.tsx` draws them; `set.ts` is the staff pane's glyph-set lookup |
 | `workspace.ts` | Pane layout; Pages, Project and Palette share the left-hand tabs; Staff sits under the facsimile |
 | `noteinput.ts` | Keyboard note entry, including a semifusa rest |
 | `lodovicofile.tsx` | Save and open a `.lodovico` file |

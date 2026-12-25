@@ -90,6 +90,11 @@ export function stepValue(cls: string, delta: number): string | null {
 
 export const hasPosition = (cls: string) => cls.startsWith("note.") || cls.startsWith("accid.") || cls === "custos";
 
+/** A minim, semiminim, fusa or semifusa, including a coloured one, has a stem the person may flip. */
+export function isStemmedNote(cls: string): boolean {
+  return /^(note\.(minima|semiminima|fusa|semifusa))(\.colored)?$/.test(cls);
+}
+
 /** A mensuration sign or a proportion figure. It sits on the middle of the staff. */
 export const isTimeSign = (cls: string) => cls.startsWith("mensur.") || cls.startsWith("proport.");
 
