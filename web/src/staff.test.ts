@@ -14,6 +14,7 @@ import {
   isConfirmed,
   STAFF_CLEF_NOTE_STEP,
   STAFF_CLEF_SIG_STEP,
+  STAFF_AFTER_DOT_STEP,
   STAFF_DOT_STEP,
   STAFF_FICTA_LIFT,
   STAFF_PANE_SP,
@@ -28,6 +29,7 @@ import {
 import { centreOnPoint, FOLLOW_MARGIN, recenterHorizontal } from "./viewer/inset";
 import {
   FAIR_COPY_STEM,
+  OVERLAY_STEM_REACH_SP,
   OVERLAY_STEM_WIDTH_SP,
   STEM_HEAD_TUCK_SP,
   noteStemOriginY,
@@ -333,11 +335,61 @@ const tests: Record<string, () => void> = {
     assert.ok(d1.x - n1.x < STAFF_STEP * STAFF_PANE_SP);
     assert.equal(n3.x - sh.x, STAFF_PRINTED_ACCIDENTAL_STEP * STAFF_PANE_SP);
     assert.ok(n3.x - sh.x < STAFF_STEP * STAFF_PANE_SP);
-    // Ordinary notes and the gap after a dot keep their old steps. A clef
-    // followed by a note keeps the wider clef gap.
+    // Ordinary notes keep their old steps. A clef followed by a note keeps
+    // the wider clef gap. The gap after a dot is tighter than 1.7.
     assert.equal(n1.x - clef.x, STAFF_CLEF_NOTE_STEP * STAFF_PANE_SP);
-    assert.equal(n2.x - d1.x, STAFF_STEP * STAFF_PANE_SP);
+    assert.equal(n2.x - d1.x, STAFF_AFTER_DOT_STEP * STAFF_PANE_SP);
     assert.equal(sh.x - n2.x, STAFF_STEP * STAFF_PANE_SP);
+  },
+  fair_copy_leaves_a_tighter_gap_after_a_dot() {
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "n2", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("n1", "note.semibrevis", 120, 4),
+        region("d1", "dot", 145, 5),
+        region("n2", "note.minima", 180, 4),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        n1: { staff: 1, pos: 4 },
+        d1: { staff: 1, pos: 5 },
+        n2: { staff: 1, pos: 4 },
+      }, flags: [] } },
+    });
+    const n1 = line.marks.find((m) => m.id === "n1")!;
+    const d1 = line.marks.find((m) => m.id === "d1")!;
+    const n2 = line.marks.find((m) => m.id === "n2")!;
+    assert.equal(STAFF_AFTER_DOT_STEP, 1.25);
+    assert.equal(d1.x - n1.x, STAFF_DOT_STEP * STAFF_PANE_SP);
+    // A dotted note used to sit 2.7 staff spaces before the next note.
+    // The tighter step after the dot leaves 1.0 + 1.25 = 2.25.
+    assert.equal(n2.x - d1.x, STAFF_AFTER_DOT_STEP * STAFF_PANE_SP);
+    assert.equal(n2.x - n1.x, (STAFF_DOT_STEP + STAFF_AFTER_DOT_STEP) * STAFF_PANE_SP);
+    assert.ok(n2.x - d1.x < STAFF_STEP * STAFF_PANE_SP);
+  },
+  fair_copy_keeps_room_when_a_mensuration_sign_follows_a_dot() {
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "tm", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("n1", "note.semibrevis", 120, 4),
+        region("d1", "dot", 145, 5),
+        region("tm", "mensur.C.slash", 180, 4),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        n1: { staff: 1, pos: 4 },
+        d1: { staff: 1, pos: 5 },
+        tm: { staff: 1, pos: 4 },
+      }, flags: [] } },
+    });
+    const d1 = line.marks.find((m) => m.id === "d1")!;
+    const tm = line.marks.find((m) => m.id === "tm")!;
+    assert.ok(tm.x - d1.x >= STAFF_TIME_BEFORE_STEP * STAFF_PANE_SP);
+    assert.ok(tm.x - d1.x > STAFF_AFTER_DOT_STEP * STAFF_PANE_SP);
   },
   clef_flat_time_and_rest_keep_clear_spacing() {
     const line = collectStaffLine({
@@ -470,6 +522,24 @@ const tests: Record<string, () => void> = {
     const note = line.marks.find((m) => m.id === "n1");
     assert.equal(note?.pos, 4);
     assert.equal(note?.stemUp, false);
+  },
+  note_stem_tip_respects_a_custom_stem_reach() {
+    const halfH = 0.768 * 10;
+    const sp = 10;
+    const upOrigin = noteStemOriginY(true, halfH, true, sp);
+    const downOrigin = noteStemOriginY(false, halfH, true, sp);
+    // Fair copy keeps 3.05. The overlay can ask for a shorter stem.
+    assert.equal(FAIR_COPY_STEM, 3.05);
+    assert.equal(OVERLAY_STEM_REACH_SP, 2.55);
+    const fairUp = noteStemTipY(true, sp, upOrigin, true, halfH);
+    const overlayUp = noteStemTipY(true, sp, upOrigin, true, halfH, OVERLAY_STEM_REACH_SP);
+    const overlayDown = noteStemTipY(false, sp, downOrigin, true, halfH, OVERLAY_STEM_REACH_SP);
+    assert.equal(-halfH - fairUp, FAIR_COPY_STEM * sp);
+    assert.equal(-halfH - overlayUp, OVERLAY_STEM_REACH_SP * sp);
+    assert.equal(overlayDown - halfH, OVERLAY_STEM_REACH_SP * sp);
+    assert.ok(Math.abs(overlayUp) < Math.abs(fairUp));
+    // A side stem still measures the chosen reach from the centre.
+    assert.equal(noteStemTipY(true, sp, 0, false, undefined, OVERLAY_STEM_REACH_SP), -sp * OVERLAY_STEM_REACH_SP);
   },
   overlay_stem_width_follows_the_staff_space() {
     // 0.20 staff spaces, never thinner than 1.2 pixels on screen.
@@ -679,6 +749,36 @@ const tests: Record<string, () => void> = {
     assert.equal(n2.x - n1.x, STAFF_STEP * STAFF_PANE_SP);
     assert.equal(n2.x - n1.x, plain2.x - plain1.x);
     assert.equal(withCustos.width, withoutCustos.width);
+  },
+  fair_copy_spacing_stretches_only_the_gaps() {
+    const opts = {
+      pageIds: ["p1"], pageId: "p1", regionId: "n2", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("n1", "note.semibrevis", 120, 4),
+        region("n2", "note.minima", 180, 5),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        n1: { staff: 1, pos: 4 },
+        n2: { staff: 1, pos: 5 },
+      }, flags: [] } },
+    };
+    const plain = collectStaffLine(opts);
+    const tight = collectStaffLine({ ...opts, spacing: 0.8 });
+    const wide = collectStaffLine({ ...opts, spacing: 2.0 });
+    const gap = (line: typeof plain, a: string, b: string) =>
+      line.marks.find((m) => m.id === b)!.x - line.marks.find((m) => m.id === a)!.x;
+    const plainClef = gap(plain, "c", "n1");
+    const plainNotes = gap(plain, "n1", "n2");
+    assert.equal(gap(tight, "c", "n1"), plainClef * 0.8);
+    assert.equal(gap(tight, "n1", "n2"), plainNotes * 0.8);
+    assert.equal(gap(wide, "c", "n1"), plainClef * 2.0);
+    assert.equal(gap(wide, "n1", "n2"), plainNotes * 2.0);
+    // The first symbol stays at the same left inset. Only the gaps change.
+    assert.equal(plain.marks[0].x, tight.marks[0].x);
+    assert.equal(plain.marks[0].x, wide.marks[0].x);
   },
   follow_centres_the_current_symbol() {
     // The manuscript still uses the middle-60% band. Fair copy now keeps the
