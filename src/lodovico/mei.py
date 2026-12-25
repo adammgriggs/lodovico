@@ -19,7 +19,7 @@ from lxml import etree
 
 from . import __version__
 from .errors import InputRejected, ProjectDamaged
-from .model import ProjectData
+from .model import BOOL_SYMBOL_ATTRS, ProjectData
 from .vocab import LICENCES
 
 MEI_NS = "http://www.music-encoding.org/ns/mei"
@@ -207,12 +207,10 @@ def build(data: ProjectData) -> bytes:
                 # corrections by the person (provenance: when, and what the reader had said)
                 if r.pos is not None:
                     tokens.append(f"pos:{r.pos}")
-                if r.heeded is not None:
-                    tokens.append("heeded:" + ("yes" if r.heeded else "no"))
-                if r.key_signature is not None:
-                    tokens.append("key-signature:" + ("yes" if r.key_signature else "no"))
-                if r.stem_up is not None:
-                    tokens.append("stem-up:" + ("yes" if r.stem_up else "no"))
+                for spec in BOOL_SYMBOL_ATTRS:
+                    flag = getattr(r, spec["field"])
+                    if flag is not None:
+                        tokens.append(spec["mei"] + ":" + ("yes" if flag else "no"))
                 if r.edited:
                     tokens.append(f"edited:{r.edited}")
                 if r.was:
@@ -441,12 +439,9 @@ def facsimile_from_mei(data: bytes) -> dict:
                         reg["origin"] = tok[7:]
                     elif tok.startswith("pos:"):
                         reg["pos"] = int(tok[4:])
-                    elif tok in ("heeded:yes", "heeded:no"):
-                        reg["heeded"] = tok == "heeded:yes"
-                    elif tok in ("key-signature:yes", "key-signature:no"):
-                        reg["key_signature"] = tok == "key-signature:yes"
-                    elif tok in ("stem-up:yes", "stem-up:no"):
-                        reg["stem_up"] = tok == "stem-up:yes"
+                    elif any(tok in (spec["mei"] + ":yes", spec["mei"] + ":no") for spec in BOOL_SYMBOL_ATTRS):
+                        spec = next(s for s in BOOL_SYMBOL_ATTRS if tok.startswith(s["mei"] + ":"))
+                        reg[spec["field"]] = tok == spec["mei"] + ":yes"
                     elif tok.startswith("edited:"):
                         reg["edited"] = tok[7:]
                     elif tok.startswith("was:"):

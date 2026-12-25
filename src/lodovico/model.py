@@ -186,6 +186,42 @@ def has_stem(cls: str) -> bool:
     return base in ("note.minima", "note.semiminima", "note.fusa", "note.semifusa")
 
 
+def _accidental_cls(cls: str) -> bool:
+    return (cls or "").startswith("accid.")
+
+
+# Optional yes/no marks the person can set on a symbol. Each row names the
+# stored field, the MEI token prefix, which classes may keep the mark, and
+# the error texts used when a value is refused.
+BOOL_SYMBOL_ATTRS = (
+    {
+        "field": "heeded",
+        "mei": "heeded",
+        "allowed": _accidental_cls,
+        "model_error": "only accidentals are heeded or unheeded",
+        "type_error": "Heeded must be true or false.",
+        "class_error": "Only accidentals can be heeded or unheeded.",
+    },
+    {
+        "field": "key_signature",
+        "mei": "key-signature",
+        "allowed": _accidental_cls,
+        "model_error": "only accidentals can be marked as a key signature or not",
+        "type_error": "Say whether this accidental is a key signature: true, false, or leave it unset.",
+        "class_error": "Only accidentals can be marked as a key signature or not.",
+    },
+    {
+        "field": "stem_up",
+        "mei": "stem-up",
+        "allowed": has_stem,
+        "model_error": "only a stemmed note can record which way the stem goes",
+        "type_error": "Say whether the stem goes up: true, false, or leave it unset.",
+        "class_error": "Only a minim, semiminim, fusa or semifusa can record which way the stem goes.",
+    },
+)
+BOOL_SYMBOL_ATTR = {row["field"]: row for row in BOOL_SYMBOL_ATTRS}
+
+
 def stores_place(cls: str) -> bool:
     """The person may record the line or space this symbol is drawn on.
 
@@ -284,17 +320,14 @@ class Region(_Strict):
                 raise ValueError("unknown original symbol class")
             if self.pos is not None and not stores_place(self.cls):
                 raise ValueError("this symbol cannot record a staff position")
-            if self.heeded is not None and not self.cls.startswith("accid."):
-                raise ValueError("only accidentals are heeded or unheeded")
-            if self.key_signature is not None and not self.cls.startswith("accid."):
-                raise ValueError("only accidentals can be marked as a key signature or not")
-            if self.stem_up is not None and not has_stem(self.cls):
-                raise ValueError("only a stemmed note can record which way the stem goes")
+            for spec in BOOL_SYMBOL_ATTRS:
+                if getattr(self, spec["field"]) is not None and not spec["allowed"](self.cls):
+                    raise ValueError(spec["model_error"])
             if self.intent not in ("", "reading", "emendation"):
                 raise ValueError("intent must be reading or emendation")
-        elif (self.cls or self.was or self.pos is not None or self.heeded is not None
-              or self.key_signature is not None or self.stem_up is not None or self.intent
-              or self.clef_change or self.lyrics or self.figured_bass):
+        elif (self.cls or self.was or self.pos is not None
+              or any(getattr(self, spec["field"]) is not None for spec in BOOL_SYMBOL_ATTRS)
+              or self.intent or self.clef_change or self.lyrics or self.figured_bass):
             raise ValueError("only symbol regions have a symbol class, position or accidental setting")
         if self.clef_change and not (self.kind == "symbol" and str(self.cls).startswith("clef.")):
             raise ValueError("only a clef can be marked as a deliberate clef change")
