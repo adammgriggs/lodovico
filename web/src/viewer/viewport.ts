@@ -11,7 +11,7 @@
 import OpenSeadragon from "openseadragon";
 
 export type { ViewRect, ViewPoint } from "./inset";
-export { fittedPageInInset, insetClickOnPage, staffVerticalTarget, FOLLOW_MARGIN, FOLLOW_SECONDS, recenterHorizontal } from "./inset";
+export { fittedPageInInset, insetClickOnPage, staffVerticalTarget, FOLLOW_MARGIN, FOLLOW_SECONDS, recenterHorizontal, centreOnPoint } from "./inset";
 import { fittedPageInInset, insetClickOnPage } from "./inset";
 export type Xf = { ox: number; oy: number; s: number };
 

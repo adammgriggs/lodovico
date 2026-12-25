@@ -20,6 +20,16 @@ export function recenterHorizontal(bounds: ViewRect, center: ViewPoint, point: V
   return xOut ? point.x : null;
 }
 
+/**
+ * Where to pan when Fair copy asks to bring a symbol into view. Unlike the
+ * keyboard follow, this always returns the symbol's own centre, even when
+ * that symbol is already on screen or sitting near the edge.
+ */
+export function centreOnPoint(point: ViewPoint): ViewPoint | null {
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+  return { x: point.x, y: point.y };
+}
+
 /** Keep a staff in view. Returns a new centre y, or null when the staff is already visible. */
 export function staffVerticalTarget(bounds: ViewRect, center: ViewPoint, staffTop: number, staffBottom: number): number | null {
   if (!(bounds.height > 0)) return null;
