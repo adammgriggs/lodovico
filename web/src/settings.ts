@@ -9,6 +9,10 @@ export type Settings = {
   noteLanguage?: string;
   showScoreOverlay?: boolean;
   showUnderlay?: boolean;
+  /** Fair copy drawing size. 1 is the ordinary size; 2 is twice as large. */
+  fairCopyScale?: number;
+  /** Fair copy gaps between symbols. 1 keeps the ordinary gaps. */
+  fairCopySpacing?: number;
 };
 
 let settings: Settings = {};
