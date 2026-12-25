@@ -1314,6 +1314,15 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
         _changed(h, proj)
         return {"forgotten": n}
 
+    @app.delete("/api/p/{h}/pages/{pid}/symbols")
+    def clear_page_symbols(h: str, pid: str) -> dict:
+        proj = _project(h)
+        if proj.data.page(pid) is None:
+            raise E.UsageError("There is no such page in this project.")
+        result = ops.clear_page_symbols(proj, pid)
+        _changed(h, proj)
+        return result
+
     @app.delete("/api/p/{h}/pages/{pid}")
     def remove_page(h: str, pid: str) -> dict:
         proj = _project(h)

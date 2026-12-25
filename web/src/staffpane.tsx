@@ -3,9 +3,10 @@
 // The pane sits under the facsimile. The dock tab already names it Fair copy,
 // so the pane itself shows a heading only when the piece has a name.
 // It draws with the glyph set chosen in glyphs/set.ts, which defaults to the
-// same Parmesan marks as the score overlay. Moving along the staff is by
-// click, by the scrollbar arrows or track, or by the same sideways follow
-// the manuscript view uses. Dragging is never required.
+// same Parmesan marks as the score overlay. The line starts in the middle of
+// the pane, and the current symbol stays in that middle as the line grows.
+// Moving along the staff is by click, by the scrollbar, or by that follow.
+// Dragging is never required.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, type Layout, type PageReading } from "./api";
 import { glyphOutlines, glyphSetName } from "./glyphs/set";
@@ -139,6 +140,7 @@ export function StaffPanel() {
         </div>
       ) : null}
       <div class="staff-pane-scroll" ref={scroller} data-testid="staff-pane-scroll">
+        <div class="staff-pane-pad">
         <svg class="staff-pane-svg" width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} role="img" aria-label={STAFF_PANE_TITLE} data-glyph-set={glyphSetName()}>
           {[0, 2, 4, 6, 8].map((pos) => (
             <line key={pos} class="staff-pane-line" x1={8} x2={svgW - 8} y1={staffPaneY(pos, svgH)} y2={staffPaneY(pos, svgH)} />
@@ -181,6 +183,7 @@ export function StaffPanel() {
             );
           })}
         </svg>
+        </div>
       </div>
     </div>
   );

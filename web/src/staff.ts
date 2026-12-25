@@ -9,8 +9,10 @@
 // they are never moved to a default height. An accidental the editor
 // supplied is marked so the pane can draw it above the note; a printed
 // accidental stays beside the note. A dot sits close to the note before it,
-// and a printed accidental sits close to the note after it. Key-signature
-// accidentals keep the ordinary step.
+// and a printed accidental sits close to the note after it. A printed
+// accidental before a mensuration sign keeps a wider gap. A clef sits closer
+// to a following key signature. Key-signature accidentals keep the ordinary
+// step, unless a mensuration sign follows.
 //
 // The source often reprints the same clef and the same key signature at the
 // start of later staves. Fair copy is one continuous line, so it keeps the
@@ -19,7 +21,7 @@
 import type { Layout, PageReading, Region, ScorePiece, SymbolReading } from "./api";
 import { staffAt } from "./snap";
 import { printedStemUp } from "./viewer/overlays";
-import { FOLLOW_SECONDS, recenterHorizontal } from "./viewer/inset";
+import { FOLLOW_SECONDS } from "./viewer/inset";
 
 /** The bottom pane is called Fair copy. */
 export const STAFF_PANE_TITLE = "Fair copy";
@@ -33,8 +35,17 @@ export const STAFF_PANE_SP = 10;
  * are about 1.1 staff spaces wide, so this step still leaves a gap.
  */
 export const STAFF_STEP = 1.7;
-export const STAFF_CLEF_STEP = 2.4;
+/** Gap after a clef when the next sign is not a key-signature accidental. */
+export const STAFF_CLEF_STEP = 2.1;
+/** Wider gap after a clef when a note or a mensuration sign follows. */
+export const STAFF_CLEF_NOTE_STEP = 2.4;
+/** Tighter gap from a clef to the first key-signature accidental. */
+export const STAFF_CLEF_SIG_STEP = 1.65;
 export const STAFF_MAXIMA_STEP = 2.2;
+/** Least space before a wide mensuration or time sign. */
+export const STAFF_TIME_BEFORE_STEP = 1.85;
+/** Space after a mensuration or time sign, so the next note or rest is clear. */
+export const STAFF_TIME_STEP = 2.0;
 
 /**
  * Step from a note to the augmentation dot that belongs to it, in staff
@@ -409,18 +420,34 @@ function nextDrawnClass(shown: WalkItem[], from: number): string | undefined {
   return undefined;
 }
 
+/** A mensuration or time sign. These drawings are wide, so they need extra room. */
+function isWideTimeSign(cls: string | undefined): boolean {
+  return !!cls && (cls.startsWith("time.") || cls.startsWith("mensur.") || cls.startsWith("proport."));
+}
+
 /**
- * How far to move after drawing one Fair copy symbol. Clefs, maxima, ordinary
- * notes and key-signature accidentals keep their old steps. A note followed
- * by its dot takes a shorter step, and a printed accidental takes a shorter
- * step toward the note after it.
+ * How far to move after drawing one Fair copy symbol. A clef sits closer to
+ * a following key signature, and keeps a wider gap before a note or a
+ * mensuration sign. A printed accidental sits close only when a note follows.
+ * A wide mensuration sign needs room before it and after it.
  */
 function markAdvance(cls: string, role: string | undefined, nextCls: string | undefined): number {
-  if (cls.startsWith("clef.")) return STAFF_CLEF_STEP;
-  if (cls.startsWith("note.maxima")) return STAFF_MAXIMA_STEP;
-  if (cls.startsWith("note.") && nextCls === "dot") return STAFF_DOT_STEP;
-  if (cls.startsWith("accid.") && role !== "signature") return STAFF_PRINTED_ACCIDENTAL_STEP;
-  return STAFF_STEP;
+  let step = STAFF_STEP;
+  if (cls.startsWith("clef.")) {
+    if (nextCls?.startsWith("accid.")) step = STAFF_CLEF_SIG_STEP;
+    else if (nextCls?.startsWith("note.") || isWideTimeSign(nextCls)) step = STAFF_CLEF_NOTE_STEP;
+    else step = STAFF_CLEF_STEP;
+  } else if (cls.startsWith("note.maxima")) {
+    step = STAFF_MAXIMA_STEP;
+  } else if (cls.startsWith("note.") && nextCls === "dot") {
+    step = STAFF_DOT_STEP;
+  } else if (cls.startsWith("accid.") && role !== "signature" && !!nextCls && nextCls.startsWith("note.")) {
+    step = STAFF_PRINTED_ACCIDENTAL_STEP;
+  } else if (isWideTimeSign(cls)) {
+    step = STAFF_TIME_STEP;
+  }
+  if (isWideTimeSign(nextCls) && step < STAFF_TIME_BEFORE_STEP) step = STAFF_TIME_BEFORE_STEP;
+  return step;
 }
 
 function layoutMarks(
@@ -473,6 +500,11 @@ function layoutMarks(
   // source is not reprinting that same clef, and no earlier confirmed music
   // already put the clef in force.
   const firstIsClef = firstShown && (firstShown.region.cls || "").startsWith("clef.");
+  const shownHasSignature = shown.some((it) => readingOf(readings, it.pageId, it.region.id)?.role === "signature");
+  const carriedSig: { letter: string; acc: string }[] = [];
+  if (!shownHasSignature && !firstSigRepeat && !earlierConfirmed) {
+    for (const [letter, acc] of Object.entries(carried.sig)) carriedSig.push({ letter, acc });
+  }
   if (carried.clef && !firstIsClef && !firstClefRepeat && !earlierConfirmed) {
     marks.push({
       id: "carried-clef",
@@ -482,14 +514,9 @@ function layoutMarks(
       x,
       carried: true,
     });
-    x += sp * 2.4;
+    const nextAfterClef = carriedSig.length ? "accid.flat" : nextDrawnClass(shown, -1);
+    x += sp * markAdvance(clefClass(carried.clef.shape), undefined, nextAfterClef);
     drewClef = true;
-  }
-
-  const shownHasSignature = shown.some((it) => readingOf(readings, it.pageId, it.region.id)?.role === "signature");
-  const carriedSig: { letter: string; acc: string }[] = [];
-  if (!shownHasSignature && !firstSigRepeat && !earlierConfirmed) {
-    for (const [letter, acc] of Object.entries(carried.sig)) carriedSig.push({ letter, acc });
   }
   if (carriedSig.length) {
     for (const s of carriedSig) {
@@ -604,28 +631,24 @@ function layoutMarks(
 }
 
 /**
- * Sideways follow for the staff pane. Uses the same middle-60% rule as the
- * manuscript view: stay still while the current symbol is inside that band,
- * and return a new scroll position when it leaves. The manuscript view is
- * not changed.
+ * Sideways follow for Fair copy. The staff line is padded by half the pane
+ * on each side, so setting the scroll to the symbol's place puts that symbol
+ * in the middle of the pane. Stay still when it is already there.
  */
 export function staffFollowScroll(scrollLeft: number, viewWidth: number, symbolX: number): number | null {
   if (!(viewWidth > 0) || !Number.isFinite(scrollLeft) || !Number.isFinite(symbolX)) return null;
-  const bounds = { x: scrollLeft, y: 0, width: viewWidth, height: 1 };
-  const center = { x: scrollLeft + viewWidth / 2, y: 0 };
-  const point = { x: symbolX, y: 0 };
-  const xTarget = recenterHorizontal(bounds, center, point);
-  if (xTarget == null) return null;
-  return xTarget - viewWidth / 2;
+  if (Math.abs(scrollLeft - symbolX) < 0.5) return null;
+  return symbolX;
 }
 
-/** Height of the staff drawing, including room above for editorial accidentals. */
+/** Height of the staff drawing, including room above for editorial accidentals
+ *  and below for a downward stem of the Fair copy length. */
 export function staffPaneSvgHeight(): number {
-  return STAFF_PANE_SP * 12;
+  return STAFF_PANE_SP * 13;
 }
 
 /** Y of a staff position: 0 is the bottom line, 8 is the top line. */
 export function staffPaneY(pos: number, svgHeight = staffPaneSvgHeight()): number {
-  const bottom = svgHeight - STAFF_PANE_SP * 3.2;
+  const bottom = svgHeight - STAFF_PANE_SP * 4.2;
   return bottom - (pos * STAFF_PANE_SP) / 2;
 }
