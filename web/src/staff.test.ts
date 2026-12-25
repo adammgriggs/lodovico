@@ -1,7 +1,8 @@
 // Checks for the bottom staff pane: which symbols it shows, rest places,
 // editorial accidentals, Fair copy stems, spacing of dots and accidentals,
 // the glyph-set default, the sideways follow, the omission of repeated clefs
-// and key signatures, and the omission of custos signs.
+// and key signatures, the omission of custos signs, and that Fair copy keeps
+// drawing confirmed symbols after the one now selected.
 import assert from "node:assert/strict";
 import { PARMESAN } from "./glyphs/parmesan";
 import { chooseGlyphSet, DEFAULT_GLYPH_SET, glyphOutlines, glyphSetName, registerGlyphSet, usesParmesanGlyphs } from "./glyphs/set";
@@ -24,7 +25,7 @@ import {
   STAFF_TIME_STEP,
   storedStaffPos,
 } from "./staff";
-import { FOLLOW_MARGIN, recenterHorizontal } from "./viewer/inset";
+import { centreOnPoint, FOLLOW_MARGIN, recenterHorizontal } from "./viewer/inset";
 import {
   FAIR_COPY_STEM,
   OVERLAY_STEM_WIDTH_SP,
@@ -145,7 +146,7 @@ const tests: Record<string, () => void> = {
     assert.equal(rests[0].pos, 7);
     assert.equal(rests[1].pos, 1);
   },
-  stops_at_the_current_symbol_and_skips_bar_lines() {
+  shows_symbols_after_the_current_one_and_skips_bar_lines() {
     const regions = [
       region("c", "clef.C", 70, 4),
       region("n1", "note.semibrevis", 120, 4),
@@ -169,7 +170,12 @@ const tests: Record<string, () => void> = {
       }, flags: [] } },
     });
     const ids = line.marks.filter((m) => !m.carried).map((m) => m.id);
-    assert.deepEqual(ids, ["c", "n1", "n2"]);
+    // Confirmed notes after the selection stay on the line. A suggestion and
+    // a bar line stay out. The selected note is still the current point.
+    assert.deepEqual(ids, ["c", "n1", "n2", "n4"]);
+    assert.equal(line.currentId, "n2");
+    assert.equal(line.marks.find((m) => m.id === "n2")?.current, true);
+    assert.equal(line.marks.find((m) => m.id === "n4")?.current, false);
     assert.equal(line.marks.some((m) => m.cls === "barLine"), false);
     assert.equal(line.pieceName, "Kyrie");
   },
@@ -190,6 +196,7 @@ const tests: Record<string, () => void> = {
     });
     const ids = line.marks.filter((m) => !m.carried).map((m) => m.id);
     assert.deepEqual(ids, ["c", "n1"]);
+    assert.equal(line.currentId, "c");
   },
   nothing_selected_shows_every_confirmed_symbol_on_the_staff() {
     const line = collectStaffLine({
@@ -216,6 +223,7 @@ const tests: Record<string, () => void> = {
     });
     const ids = line.marks.filter((m) => !m.carried).map((m) => m.id);
     assert.deepEqual(ids, ["c", "n1", "n2", "r1", "n3", "n5"]);
+    assert.equal(line.currentId, "c");
   },
   editorial_accidental_is_marked_above_the_note() {
     const line = collectStaffLine({
@@ -541,6 +549,27 @@ const tests: Record<string, () => void> = {
     assert.equal(line.marks.some((m) => m.id === "c2" || m.id === "ks2"), false);
     assert.equal(line.marks.some((m) => m.carried), false);
   },
+  selecting_an_early_symbol_still_shows_later_staves() {
+    const line = collectStaffLine({
+      pieces: [{ id: "pc", name: "Kyrie", pages: ["p1"] }],
+      pageIds: ["p1"], pageId: "p1", regionId: "n1", lastStaff: null,
+      regions: [
+        region("c1", "clef.C", 70, 4),
+        region("n1", "note.semibrevis", 140, 4),
+        regionOnStaff("n2", "note.minima", 140, 5, 1),
+      ] as any,
+      layouts: { p1: twoStaffLayout() as any },
+      readings: { p1: { page: "p1", staves: 2, symbols: {
+        c1: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        n1: { staff: 1, pos: 4 },
+        n2: { staff: 2, pos: 5 },
+      }, flags: [] } },
+    });
+    const ids = line.marks.filter((m) => !m.carried).map((m) => m.id);
+    assert.deepEqual(ids, ["c1", "n1", "n2"]);
+    assert.equal(line.currentId, "n1");
+    assert.equal(line.marks.find((m) => m.id === "n1")?.current, true);
+  },
   fair_copy_keeps_a_clef_or_signature_that_actually_changes() {
     const line = collectStaffLine({
       pieces: [{ id: "pc", name: "Kyrie", pages: ["p1"] }],
@@ -575,7 +604,7 @@ const tests: Record<string, () => void> = {
     // moves the C clef to another line, which is also a change.
     assert.deepEqual(ids, ["c1", "ks1", "n1", "c2", "ks2", "ks3", "n2", "c3", "n3"]);
   },
-  later_staff_alone_does_not_carry_a_repeated_clef_or_signature() {
+  nothing_selected_shows_the_whole_page_and_marks_the_current_staff() {
     const line = collectStaffLine({
       pieces: [{ id: "pc", name: "Kyrie", pages: ["p1"] }],
       pageIds: ["p1"], pageId: "p1", regionId: null, lastStaff: { pageId: "p1", staff: 1 },
@@ -598,7 +627,11 @@ const tests: Record<string, () => void> = {
       }, flags: [] } },
     });
     const ids = line.marks.map((m) => m.id);
-    assert.deepEqual(ids, ["n2"]);
+    // Both staves stay on the line. The repeated clef and signature are left
+    // out, and the current point is the first drawn symbol of the later staff.
+    assert.deepEqual(ids, ["c1", "ks1", "n1", "n2"]);
+    assert.equal(line.currentId, "n2");
+    assert.equal(line.marks.find((m) => m.id === "n2")?.current, true);
     assert.equal(line.marks.some((m) => m.id === "carried-clef" || String(m.id).startsWith("carried-sig-")), false);
   },
   fair_copy_omits_a_confirmed_custos_and_leaves_no_gap() {
@@ -660,6 +693,18 @@ const tests: Record<string, () => void> = {
     assert.equal(staffFollowScroll(0, 100, 50), 50);
     assert.equal(staffFollowScroll(0, 100, 10), 10);
     assert.equal(staffFollowScroll(40, 100, 90), 90);
+  },
+  fair_copy_click_centres_even_when_the_symbol_is_already_on_screen() {
+    // Keyboard stepping leaves a symbol alone while it stays in the middle
+    // band. A Fair copy click still pans to that symbol's own centre, even
+    // when the symbol is already in view or sitting near the edge.
+    const bounds = { x: 0, y: 0, width: 100, height: 10 };
+    const center = { x: 50, y: 5 };
+    assert.equal(recenterHorizontal(bounds, center, { x: 50, y: 5 }), null);
+    assert.deepEqual(centreOnPoint({ x: 50, y: 5 }), { x: 50, y: 5 });
+    assert.equal(recenterHorizontal(bounds, center, { x: 10, y: 5 }), 10);
+    assert.deepEqual(centreOnPoint({ x: 10, y: 8 }), { x: 10, y: 8 });
+    assert.equal(centreOnPoint({ x: Number.NaN, y: 5 }), null);
   },
 };
 

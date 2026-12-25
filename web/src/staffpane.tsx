@@ -1,10 +1,12 @@
-// The bottom staff pane: one line of the current piece, as confirmed so far.
+// The bottom staff pane: one line of the current piece, every confirmed symbol.
 //
 // The pane sits under the facsimile. The dock tab already names it Fair copy,
 // so the pane itself shows a heading only when the piece has a name.
 // It draws with the glyph set chosen in glyphs/set.ts, which defaults to the
-// same Parmesan marks as the score overlay. The line starts in the middle of
-// the pane, and the current symbol stays in that middle as the line grows.
+// same Parmesan marks as the score overlay. The line shows the whole piece,
+// including confirmed symbols after the one now selected. The selected symbol
+// stays in the middle of the pane. A click on a mark selects that symbol and
+// pans the facsimile so the same symbol sits in the middle of the page view.
 // Moving along the staff is by click, by the scrollbar, or by that follow.
 // Dragging is never required.
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -157,7 +159,9 @@ export function StaffPanel() {
                 data-editorial={m.editorialAbove || undefined}
                 data-stem-up={m.stemUp == null ? undefined : m.stemUp ? "1" : "0"}
                 onClick={m.carried ? undefined : () => {
-                  setState({ regionId: m.id, pageId: m.pageId });
+                  // Select the symbol, switch page if needed, and ask the
+                  // facsimile to centre on it once that page is open.
+                  setState({ regionId: m.id, pageId: m.pageId, centerOnSymbol: true });
                 }}
               >
                 <ShadowMark cls={m.cls} pos={m.pos} sp={STAFF_PANE_SP} sx={m.x} sy={y} free={false} ix={m.x} iy={y} glyphs={glyphs} stemUp={m.stemUp} stemCentered={true} />
