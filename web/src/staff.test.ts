@@ -11,6 +11,8 @@ import {
   isBarLine,
   isCustos,
   isConfirmed,
+  STAFF_CLEF_NOTE_STEP,
+  STAFF_CLEF_SIG_STEP,
   STAFF_DOT_STEP,
   STAFF_FICTA_LIFT,
   STAFF_PANE_SP,
@@ -18,12 +20,15 @@ import {
   STAFF_PRINTED_ACCIDENTAL_STEP,
   staffFollowScroll,
   STAFF_STEP,
+  STAFF_TIME_BEFORE_STEP,
+  STAFF_TIME_STEP,
   storedStaffPos,
 } from "./staff";
 import { FOLLOW_MARGIN, recenterHorizontal } from "./viewer/inset";
 import {
   FAIR_COPY_STEM,
   OVERLAY_STEM_WIDTH_SP,
+  STEM_HEAD_TUCK_SP,
   noteStemOriginY,
   noteStemTipY,
   noteStemX,
@@ -263,26 +268,31 @@ const tests: Record<string, () => void> = {
   fair_copy_stem_starts_at_the_diamond_corner() {
     const halfH = 0.768 * 10;
     const sp = 10;
-    // Fair copy: up from the top corner, down from the bottom corner.
-    assert.equal(noteStemOriginY(true, halfH, true), -halfH);
-    assert.equal(noteStemOriginY(false, halfH, true), halfH);
+    const tuck = sp * STEM_HEAD_TUCK_SP;
+    // Fair copy: start a little inside the top corner when the stem goes up,
+    // and a little inside the bottom corner when it goes down.
+    assert.equal(noteStemOriginY(true, halfH, true, sp), -(halfH - tuck));
+    assert.equal(noteStemOriginY(false, halfH, true, sp), halfH - tuck);
+    assert.ok(noteStemOriginY(true, halfH, true, sp) < 0);
+    assert.ok(noteStemOriginY(false, halfH, true, sp) > 0);
     // The stem stays centred on the head.
     assert.equal(noteStemX(true, 1.108 * sp, true), 0);
     assert.equal(noteStemX(false, 1.108 * sp, true), 0);
-    // The visible stem from the corner is as long as the old stem from the centre.
-    const upOrigin = noteStemOriginY(true, halfH, true);
-    const downOrigin = noteStemOriginY(false, halfH, true);
-    const upTip = noteStemTipY(true, sp, upOrigin, true);
-    const downTip = noteStemTipY(false, sp, downOrigin, true);
-    assert.equal(upOrigin - upTip, FAIR_COPY_STEM * sp);
-    assert.equal(downTip - downOrigin, FAIR_COPY_STEM * sp);
-    assert.ok(upOrigin - upTip >= sp * 2.3 - halfH);
-    assert.ok(downTip - downOrigin >= sp * 2.3 - halfH);
-    // A side stem still starts at the centre and keeps the old tip.
-    assert.equal(noteStemOriginY(true, halfH, false), 0);
-    assert.equal(noteStemOriginY(false, halfH, false), 0);
-    assert.equal(noteStemTipY(true, sp, 0, false), -sp * 2.3);
-    assert.equal(noteStemTipY(false, sp, 0, false), sp * 2.3);
+    // The visible stem from the outer tip stays the Fair copy length.
+    const upOrigin = noteStemOriginY(true, halfH, true, sp);
+    const downOrigin = noteStemOriginY(false, halfH, true, sp);
+    const upTip = noteStemTipY(true, sp, upOrigin, true, halfH);
+    const downTip = noteStemTipY(false, sp, downOrigin, true, halfH);
+    assert.equal(-halfH - upTip, FAIR_COPY_STEM * sp);
+    assert.equal(downTip - halfH, FAIR_COPY_STEM * sp);
+    assert.equal(FAIR_COPY_STEM, 3.05);
+    assert.ok(upOrigin - upTip > FAIR_COPY_STEM * sp);
+    assert.ok(downTip - downOrigin > FAIR_COPY_STEM * sp);
+    // A side stem still starts at the centre and keeps the tip from the centre.
+    assert.equal(noteStemOriginY(true, halfH, false, sp), 0);
+    assert.equal(noteStemOriginY(false, halfH, false, sp), 0);
+    assert.equal(noteStemTipY(true, sp, 0, false), -sp * FAIR_COPY_STEM);
+    assert.equal(noteStemTipY(false, sp, 0, false), sp * FAIR_COPY_STEM);
   },
   dot_and_printed_accidental_sit_closer_to_their_notes() {
     const line = collectStaffLine({
@@ -315,10 +325,73 @@ const tests: Record<string, () => void> = {
     assert.ok(d1.x - n1.x < STAFF_STEP * STAFF_PANE_SP);
     assert.equal(n3.x - sh.x, STAFF_PRINTED_ACCIDENTAL_STEP * STAFF_PANE_SP);
     assert.ok(n3.x - sh.x < STAFF_STEP * STAFF_PANE_SP);
-    // Ordinary notes, the gap after a dot, and the clef keep their old steps.
-    assert.equal(n1.x - clef.x, 2.4 * STAFF_PANE_SP);
+    // Ordinary notes and the gap after a dot keep their old steps. A clef
+    // followed by a note keeps the wider clef gap.
+    assert.equal(n1.x - clef.x, STAFF_CLEF_NOTE_STEP * STAFF_PANE_SP);
     assert.equal(n2.x - d1.x, STAFF_STEP * STAFF_PANE_SP);
     assert.equal(sh.x - n2.x, STAFF_STEP * STAFF_PANE_SP);
+  },
+  clef_flat_time_and_rest_keep_clear_spacing() {
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "r1", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("fl", "accid.flat", 100, 8),
+        region("tm", "mensur.C.slash", 130, 4),
+        region("r1", "rest.minima", 170, 4),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        fl: { staff: 1, pos: 8, role: "signature", pname: "b" },
+        tm: { staff: 1, pos: 4 },
+        r1: { staff: 1, pos: 4 },
+      }, flags: [] } },
+    });
+    const clef = line.marks.find((m) => m.id === "c")!;
+    const fl = line.marks.find((m) => m.id === "fl")!;
+    const tm = line.marks.find((m) => m.id === "tm")!;
+    const r1 = line.marks.find((m) => m.id === "r1")!;
+    assert.equal(fl.x - clef.x, STAFF_CLEF_SIG_STEP * STAFF_PANE_SP);
+    assert.ok(tm.x - fl.x >= STAFF_TIME_BEFORE_STEP * STAFF_PANE_SP);
+    assert.equal(r1.x - tm.x, STAFF_TIME_STEP * STAFF_PANE_SP);
+  },
+  printed_accidental_before_note_or_time_sign() {
+    const beforeNote = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "n1", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("fl", "accid.flat", 110, 4),
+        region("n1", "note.minima", 140, 4),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        fl: { staff: 1, pos: 4, role: "source", note: "n1" },
+        n1: { staff: 1, pos: 4 },
+      }, flags: [] } },
+    });
+    const beforeTime = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "tm", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("fl", "accid.flat", 110, 4),
+        region("tm", "mensur.C.slash", 150, 4),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        fl: { staff: 1, pos: 4, role: "source" },
+        tm: { staff: 1, pos: 4 },
+      }, flags: [] } },
+    });
+    const nFl = beforeNote.marks.find((m) => m.id === "fl")!;
+    const n1 = beforeNote.marks.find((m) => m.id === "n1")!;
+    const tFl = beforeTime.marks.find((m) => m.id === "fl")!;
+    const tm = beforeTime.marks.find((m) => m.id === "tm")!;
+    assert.equal(n1.x - nFl.x, STAFF_PRINTED_ACCIDENTAL_STEP * STAFF_PANE_SP);
+    assert.ok(tm.x - tFl.x >= STAFF_TIME_BEFORE_STEP * STAFF_PANE_SP);
+    assert.ok(tm.x - tFl.x > n1.x - nFl.x);
   },
   key_signature_accidental_keeps_its_spacing() {
     const line = collectStaffLine({
@@ -335,8 +408,10 @@ const tests: Record<string, () => void> = {
         n1: { staff: 1, pos: 4 },
       }, flags: [] } },
     });
+    const clef = line.marks.find((m) => m.id === "c")!;
     const ks = line.marks.find((m) => m.id === "ks")!;
     const n1 = line.marks.find((m) => m.id === "n1")!;
+    assert.equal(ks.x - clef.x, STAFF_CLEF_SIG_STEP * STAFF_PANE_SP);
     assert.equal(n1.x - ks.x, STAFF_STEP * STAFF_PANE_SP);
   },
   ficta_accidental_sits_closer_to_its_note() {
@@ -572,15 +647,19 @@ const tests: Record<string, () => void> = {
     assert.equal(n2.x - n1.x, plain2.x - plain1.x);
     assert.equal(withCustos.width, withoutCustos.width);
   },
-  follow_reuses_the_manuscript_middle_band() {
+  follow_centres_the_current_symbol() {
+    // The manuscript still uses the middle-60% band. Fair copy now keeps the
+    // current symbol in the middle of its pane: with half-pane padding,
+    // scrolling to the symbol's place puts it in the centre.
     assert.equal(FOLLOW_MARGIN, 0.2);
     const bounds = { x: 0, y: 0, width: 100, height: 10 };
     const center = { x: 50, y: 5 };
     assert.equal(recenterHorizontal(bounds, center, { x: 50, y: 5 }), null);
     assert.equal(recenterHorizontal(bounds, center, { x: 10, y: 5 }), 10);
-    assert.equal(staffFollowScroll(0, 100, 50), null);
-    assert.equal(staffFollowScroll(0, 100, 10), 10 - 50);
-    assert.equal(staffFollowScroll(0, 100, 90), 90 - 50);
+    assert.equal(staffFollowScroll(50, 100, 50), null);
+    assert.equal(staffFollowScroll(0, 100, 50), 50);
+    assert.equal(staffFollowScroll(0, 100, 10), 10);
+    assert.equal(staffFollowScroll(40, 100, 90), 90);
   },
 };
 

@@ -554,6 +554,27 @@ export async function forgetRejections(pageId: string) {
   }
 }
 
+// Remove every symbol on the page so Find symbols can read it again. Ctrl+Z
+// puts the symbols back exactly as they were.
+export async function clearPageSymbols(pageId: string) {
+  const h = handle();
+  const symbols = (getState().project?.regions || []).filter((r) => r.page_id === pageId && r.kind === "symbol");
+  return perform({
+    label: "clear page symbols",
+    redo: async () => {
+      await api("DELETE", `/api/p/${h}/pages/${pageId}/symbols`);
+      await refresh();
+    },
+    undo: async () => {
+      for (const r of symbols) await api("POST", `/api/p/${h}/regions`, restoreBody(r));
+      await refresh();
+    },
+  }).catch((e) => {
+    showError(e);
+    refresh();
+  });
+}
+
 // Turn a page only when the person asks (Lodovico never turns pages by itself).
 export async function turnPage(pageId: string, degrees: 90 | 180 | 270) {
   try {

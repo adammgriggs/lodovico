@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, fetchProfiles, type Layout, type ProfileRecord, type Region, type Rights, type Source } from "./api";
 import { ACTIONS, assign, bindings, clearBinding, comboFromEvent, resetKeymap, setCapturing } from "./keymap";
-import { acceptRegion, bulkSuggestions, changeRegion, checkStaff, copyAndUseProfile, correctSymbol, deleteRegion, detectLayout, detectSymbols, exportMscz, exportTraining, forgetRejections, KIND_COLOURS, KINDS, loadLayout, loadVocabulary, openProject, pageSuggestions, refresh, rejectRegion, resetReader, savePiece, saveRights, setAdapt, setReader, stepPitch, stepSymbolValue, toggleDot, toggleHeeded, useProfile, vocabulary } from "./project";
+import { acceptRegion, bulkSuggestions, changeRegion, checkStaff, clearPageSymbols, copyAndUseProfile, correctSymbol, deleteRegion, detectLayout, detectSymbols, exportMscz, exportTraining, forgetRejections, KIND_COLOURS, KINDS, loadLayout, loadVocabulary, openProject, pageSuggestions, refresh, rejectRegion, resetReader, savePiece, saveRights, setAdapt, setReader, stepPitch, stepSymbolValue, toggleDot, toggleHeeded, useProfile, vocabulary } from "./project";
 import { NOTE_LANGUAGES, spell, spellLetter } from "./notenames";
 import { readingOrder, showSymbol } from "./review";
 import { updateSettings } from "./settings";
@@ -265,6 +265,7 @@ export function RegionsPanel() {
   const sel = regions.find((r) => r.id === regionId);
   const nSugg = pageSuggestions(pageId).length;
   const nRejected = project.pages.find((p) => p.id === pageId)?.rejected ?? 0;
+  const nSymbols = regions.filter((r) => r.kind === "symbol").length;
   return (
     <div class="regions">
       <div class="suggest-bar" data-testid="suggest-bar">
@@ -319,6 +320,14 @@ export function RegionsPanel() {
         </>}
         {nRejected > 0 && <button class="quiet" data-testid="forget-rejected" onClick={() => forgetRejections(pageId)}
           title="Rejected suggestions are not suggested again. Click to let detection suggest them again.">{nRejected} rejected · forget</button>}
+        {(nSymbols > 0 || nRejected > 0) && <button class="danger quiet" data-testid="clear-page-symbols"
+          title="Remove every symbol on this page, and forget its rejections, so Find symbols can read the page again. Staves stay. Ctrl+Z puts the symbols back."
+          onClick={() => {
+            const bits: string[] = [];
+            if (nSymbols) bits.push(`${nSymbols} symbol(s)`);
+            if (nRejected) bits.push(`${nRejected} rejection(s)`);
+            if (confirm(`Clear ${bits.join(" and ")} on this page? Staves stay. You can undo this.`)) void clearPageSymbols(pageId);
+          }}>Clear page symbols</button>}
         <label class="toggle">Show
           <select data-testid="review-filter" value={reviewShow} onChange={(e) => setState({ reviewShow: (e.target as HTMLSelectElement).value as typeof reviewShow })}>
             <option value="all">All</option>

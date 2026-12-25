@@ -433,6 +433,30 @@ def forget_rejections(project: Project, page_id: str | None = None) -> int:
         return before - len(d.rejections)
 
 
+def clear_page_symbols(project: Project, page_id: str) -> dict:
+    """Remove every notation symbol on one page so Find symbols can read it again.
+
+    Staves and other regions stay. Rejections and checked-staff marks for the
+    page are cleared too: a checked staff would otherwise keep the reader from
+    writing a fresh reading. Lyric syllables stay, but they are unlinked from
+    notes that are gone.
+    """
+    with project.transaction() as d:
+        if d.page(page_id) is None:
+            raise E.UsageError(f"There is no page '{str(page_id)[:40]}' in this project.")
+        gone = {r.id for r in d.regions if r.page_id == page_id and r.kind == "symbol"}
+        n_symbols = len(gone)
+        d.regions = [r for r in d.regions if r.id not in gone]
+        _drop_targets(d, gone)
+        for i, syl in enumerate(d.underlay):
+            if syl.note_id and syl.note_id in gone:
+                d.underlay[i] = syl.model_copy(update={"note_id": ""})
+        n_rejections = sum(1 for j in d.rejections if j.page_id == page_id)
+        d.rejections = [j for j in d.rejections if j.page_id != page_id]
+        d.staff_checks = [c for c in d.staff_checks if c.page_id != page_id]
+        return {"symbols": n_symbols, "rejections": n_rejections}
+
+
 def _iou(a, b) -> float:
     ax, ay, aw, ah = a
     bx, by, bw, bh = b

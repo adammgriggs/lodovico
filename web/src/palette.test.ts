@@ -30,10 +30,10 @@ const tests: Record<string, () => void> = {
     // Upward-stemmed notes, rests, dots and accidentals sit at or above the
     // middle of the old square. The shorter box keeps a little room below
     // the head and drops the empty lower half.
-    assert.equal(paletteGlyphViewBox("note.minima"), "-18 -28 36 40");
-    assert.equal(paletteGlyphViewBox("rest.minima"), "-18 -28 36 40");
-    assert.equal(paletteGlyphViewBox("dot"), "-18 -28 36 40");
-    assert.equal(paletteGlyphViewBox("accid.sharp"), "-18 -28 36 40");
+    assert.equal(paletteGlyphViewBox("note.minima"), "-18 -32 36 44");
+    assert.equal(paletteGlyphViewBox("rest.minima"), "-18 -32 36 44");
+    assert.equal(paletteGlyphViewBox("dot"), "-18 -32 36 44");
+    assert.equal(paletteGlyphViewBox("accid.sharp"), "-18 -32 36 44");
     assert.ok(paletteGlyphSvgHeight("note.minima") < 36);
     // Clefs and bar lines still need the taller square.
     assert.equal(paletteGlyphViewBox("clef.G"), "-18 -28 36 56");
