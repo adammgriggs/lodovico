@@ -15,7 +15,11 @@ from pathlib import Path
 from . import errors as E
 from . import mei
 from .fsio import atomic_write_bytes, read_limited, safe_join, sha256_file
-from .model import POS_MAX, POS_MIN, REGION_KINDS, SYMBOL_CLASSES, ProjectData, Region, clean_text, edit_time, found_by_reader, has_position, has_stem, now_iso, stores_place
+from .model import (
+    BOOL_SYMBOL_ATTR, BOOL_SYMBOL_ATTRS, POS_MAX, POS_MIN, REGION_KINDS, SYMBOL_CLASSES,
+    ProjectData, Region, clean_text, edit_time, found_by_reader, has_position,
+    now_iso, stores_place,
+)
 from .project import MANIFEST, MEI_FILE, Project
 
 # ----------------------------------------------------------------- regions
@@ -240,25 +244,19 @@ def update_region(project: Project, region_id: str, *, box=None, rotate=None, la
                        clef_change=False)
         else:
             new_pos = r.pos if pos is UNSET else pos
-            new_heeded = r.heeded if heeded is UNSET else heeded
-            new_key_signature = r.key_signature if key_signature is UNSET else key_signature
-            new_stem_up = r.stem_up if stem_up is UNSET else stem_up
+            given_flags = {"heeded": heeded, "key_signature": key_signature, "stem_up": stem_up}
             # a class change drops a position the new class cannot store (a ligature has none)
             if not stores_place(new_cls) and pos is UNSET:
                 new_pos = None
-            if not new_cls.startswith("accid.") and heeded is UNSET:
-                new_heeded = None
-            # Changing away from an accidental drops the owner's key-signature choice,
-            # the same way heeded is dropped.
-            if not new_cls.startswith("accid.") and key_signature is UNSET:
-                new_key_signature = None
-            # Changing to a note or sign without a stem drops the stored stem direction.
-            if not has_stem(new_cls) and stem_up is UNSET:
-                new_stem_up = None
             upd["pos"] = _check_pos(new.kind, new_cls, new_pos)
-            upd["heeded"] = _check_heeded(new.kind, new_cls, new_heeded)
-            upd["key_signature"] = _check_key_signature(new.kind, new_cls, new_key_signature)
-            upd["stem_up"] = _check_stem_up(new.kind, new_cls, new_stem_up)
+            for spec in BOOL_SYMBOL_ATTRS:
+                field = spec["field"]
+                given = given_flags[field]
+                new_val = getattr(r, field) if given is UNSET else given
+                # A class that cannot keep this mark drops it, unless the caller set it now.
+                if not spec["allowed"](new_cls) and given is UNSET:
+                    new_val = None
+                upd[field] = _check_bool_attr(new.kind, new_cls, new_val, spec)
             if clef_change is UNSET:
                 upd["clef_change"] = bool(r.clef_change) and new_cls.startswith("clef.")
             else:
@@ -298,7 +296,7 @@ def update_region(project: Project, region_id: str, *, box=None, rotate=None, la
 def _corrected(old: Region, new: Region) -> bool:
     """Did the person change what the symbol *is* (not only accept it or rename it)?"""
     return any(getattr(old, k) != getattr(new, k)
-               for k in ("cls", "pos", "heeded", "key_signature", "stem_up", "x", "y", "w", "h", "kind"))
+               for k in ("cls", "pos", *(spec["field"] for spec in BOOL_SYMBOL_ATTRS), "x", "y", "w", "h", "kind"))
 
 
 def _check_pos(kind: str, cls: str, pos):
@@ -323,36 +321,29 @@ def _check_intent(kind: str, intent) -> str:
     return intent
 
 
-def _check_heeded(kind: str, cls: str, heeded):
-    if heeded is None:
+def _check_bool_attr(kind: str, cls: str, value, spec):
+    """Accept true, false, or unset for one optional symbol mark."""
+    if value is None:
         return None
-    if not isinstance(heeded, bool):
-        raise E.BadRegion("Heeded must be true or false.")
-    if kind != "symbol" or not cls.startswith("accid."):
-        raise E.BadRegion("Only accidentals can be heeded or unheeded.")
-    return heeded
+    if not isinstance(value, bool):
+        raise E.BadRegion(spec["type_error"])
+    if kind != "symbol" or not spec["allowed"](cls):
+        raise E.BadRegion(spec["class_error"])
+    return value
+
+
+def _check_heeded(kind: str, cls: str, heeded):
+    return _check_bool_attr(kind, cls, heeded, BOOL_SYMBOL_ATTR["heeded"])
 
 
 def _check_key_signature(kind: str, cls: str, key_signature):
     """The owner's choice: True = key signature, False = not, None = follow the reading."""
-    if key_signature is None:
-        return None
-    if not isinstance(key_signature, bool):
-        raise E.BadRegion("Say whether this accidental is a key signature: true, false, or leave it unset.")
-    if kind != "symbol" or not cls.startswith("accid."):
-        raise E.BadRegion("Only accidentals can be marked as a key signature or not.")
-    return key_signature
+    return _check_bool_attr(kind, cls, key_signature, BOOL_SYMBOL_ATTR["key_signature"])
 
 
 def _check_stem_up(kind: str, cls: str, stem_up):
     """The owner's stem direction: True = up, False = down, None = follow the print."""
-    if stem_up is None:
-        return None
-    if not isinstance(stem_up, bool):
-        raise E.BadRegion("Say whether the stem goes up: true, false, or leave it unset.")
-    if kind != "symbol" or not has_stem(cls):
-        raise E.BadRegion("Only a minim, semiminim, fusa or semifusa can record which way the stem goes.")
-    return stem_up
+    return _check_bool_attr(kind, cls, stem_up, BOOL_SYMBOL_ATTR["stem_up"])
 
 
 def _check_was(kind: str, was) -> str:
