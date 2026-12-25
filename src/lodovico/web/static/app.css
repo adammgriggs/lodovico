@@ -278,8 +278,18 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
    makes them heavier, so Fair copy draws the shapes with fill alone.
    evenodd keeps the hollow heads open. Stems and other line drawings still
    use a stroke, because they have no fill. */
-.staff-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #fff; }
+.staff-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #fff; position: relative; }
 .staff-pane-head { display: flex; gap: 8px; align-items: baseline; padding: 3px 8px; border-bottom: 1px solid #eee; font-size: 12px; }
+/* The Fair copy display menu sits in the top-right corner of the pane. */
+.staff-pane-menu { position: absolute; top: 0; right: 0; z-index: 5; }
+.staff-pane-menu-btn { position: absolute; top: 4px; right: 6px; z-index: 5; padding: 0 6px; min-width: 22px; line-height: 18px; border-color: transparent; background: transparent; color: #666; font-size: 16px; }
+.staff-pane-menu-btn:hover:not(:disabled) { background: #f3f3f3; border-color: #ddd; color: #222; }
+.staff-pane-menu-pop { position: absolute; top: 26px; right: 6px; z-index: 5; min-width: 240px; padding: 8px 10px; border: 1px solid #ccc; border-radius: 6px; background: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.staff-pane-menu-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; margin: 0 0 8px; font-size: 12px; color: #333; }
+.staff-pane-menu-row:last-child { margin-bottom: 0; }
+.staff-pane-menu-row span { grid-column: 1 / -1; }
+.staff-pane-menu-row input[type=range] { display: block; width: 150px; margin: 0; padding: 0; border: 0; }
+.staff-pane-menu-row input[type=text] { display: block; width: 3.4em; margin: 0; padding: 2px 4px; font-size: 12px; }
 .staff-pane-piece { color: #555; }
 .staff-pane-scroll { flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; }
 /* Half a pane of empty space on each side lets the staff start in the middle
