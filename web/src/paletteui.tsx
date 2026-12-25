@@ -59,7 +59,9 @@ export function paletteGlyphViewBox(cls: string): string {
   if (cls === "clef.F") return "-18 -30 36 60";
   // Notes with upward stems, rests, dots and accidentals sit at or above the
   // middle. The old square left the whole lower half empty above the tag.
-  if (!paletteGlyphIsTall(cls)) return "-18 -28 36 40";
+  // The Fair copy stem is longer now, so the top of the square is a little
+  // higher and the drawing is not cut off.
+  if (!paletteGlyphIsTall(cls)) return "-18 -32 36 44";
   return "-18 -28 36 56";
 }
 
