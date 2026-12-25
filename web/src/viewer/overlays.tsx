@@ -108,6 +108,13 @@ export function noteStemX(up: boolean, headW: number, centered: boolean): number
 export const FAIR_COPY_STEM = 3.05;
 
 /**
+ * How far a stem on the facsimile score overlay runs, in staff spaces.
+ * Half a staff space shorter than the Fair copy stem, so the overlay sits
+ * closer to the printed notes without changing Fair copy or the Palette.
+ */
+export const OVERLAY_STEM_REACH_SP = 2.55;
+
+/**
  * How far a centred stem starts inside the diamond tip, in staff spaces.
  * The thicker overlay stem has square corners that would otherwise stick
  * out past the point of the head. This tuck buries that end in the solid
@@ -146,12 +153,14 @@ export function noteStemOriginY(up: boolean, halfH: number, centered: boolean, s
 
 /**
  * Where the stem ends. A side stem keeps the old tip from the centre. A
- * centred stem still measures the Fair copy length from the outer tip of
- * the head, so tucking the start does not shorten the visible stem. The
- * flag hangs from that tip.
+ * centred stem still measures the stem length from the outer tip of the
+ * head, so tucking the start does not shorten the visible stem. The flag
+ * hangs from that tip. Fair copy and the Palette keep the Fair copy length.
+ * The facsimile score overlay can pass a shorter reach.
  */
-export function noteStemTipY(up: boolean, sp: number, originY: number, centered: boolean, halfH?: number): number {
-  const reach = sp * FAIR_COPY_STEM;
+export function noteStemTipY(up: boolean, sp: number, originY: number, centered: boolean, halfH?: number, stemReach?: number): number {
+  const reachSp = stemReach != null && Number.isFinite(stemReach) && stemReach > 0 ? stemReach : FAIR_COPY_STEM;
+  const reach = sp * reachSp;
   if (!centered) return up ? -reach : reach;
   const outer = halfH != null && halfH > 0 ? halfH : Math.abs(originY) + sp * STEM_HEAD_TUCK_SP;
   return up ? -(outer + reach) : outer + reach;
@@ -177,7 +186,7 @@ export function printedStemUp(
   return undefined;
 }
 
-function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN, stemCentered = false, stemWidth }: { cls: string; pos: number; sp: number; stemUp?: boolean; glyphs?: GlyphMap; stemCentered?: boolean; stemWidth?: number }) {
+function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN, stemCentered = false, stemWidth, stemReach }: { cls: string; pos: number; sp: number; stemUp?: boolean; glyphs?: GlyphMap; stemCentered?: boolean; stemWidth?: number; stemReach?: number }) {
   const coloured = cls.endsWith(".colored");
   const base = coloured ? cls.slice(0, -8) : cls;
   const stemmed = base === "note.minima" || base === "note.semiminima" || base === "note.fusa" || base === "note.semifusa";
@@ -197,7 +206,7 @@ function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN, stemCentered = fal
     // below the centre. A centred stem starts at that corner.
     const halfH = (head.h / 2) * sp;
     const yOrigin = noteStemOriginY(up, halfH, stemCentered, sp);
-    const yTip = noteStemTipY(up, sp, yOrigin, stemCentered, halfH);
+    const yTip = noteStemTipY(up, sp, yOrigin, stemCentered, halfH, stemReach);
     const flag = nFlags === 2 ? (up ? "flags.mensuralu24" : "flags.mensurald24")
       : nFlags === 1 ? (up ? "flags.mensuralu23" : "flags.mensurald23") : null;
     // Longa and maxima heads already include their stem. Shorter stemmed notes
@@ -213,7 +222,7 @@ function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN, stemCentered = fal
   }
   const xStem = stemCentered ? 0 : (up ? hw * 0.82 : -hw * 0.82);
   const yOrigin = noteStemOriginY(up, hh, stemCentered, sp);
-  const yTip = noteStemTipY(up, sp, yOrigin, stemCentered, hh);
+  const yTip = noteStemTipY(up, sp, yOrigin, stemCentered, hh, stemReach);
   const dir = up ? 1 : -1;
   return (
     <g>
@@ -420,7 +429,7 @@ function SignGlyph({ cls, sp, pos, glyphs = PARMESAN }: { cls: string; sp: numbe
   return <circle class="shadow-head" cx="0" cy="0" r={sp * 0.28} />;
 }
 
-export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp, glyphs = PARMESAN, stemCentered = false, stemWidth }: { cls: string; pos: number; sp: number; sx: number; sy: number; free: boolean; ix: number; iy: number; stemUp?: boolean; glyphs?: GlyphMap; stemCentered?: boolean; stemWidth?: number }) {
+export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp, glyphs = PARMESAN, stemCentered = false, stemWidth, stemReach }: { cls: string; pos: number; sp: number; sx: number; sy: number; free: boolean; ix: number; iy: number; stemUp?: boolean; glyphs?: GlyphMap; stemCentered?: boolean; stemWidth?: number; stemReach?: number }) {
   const ledgers = free ? [] : ledgerPositions(pos);
   const half = sp * 1.25;
   const ixText = Number.isFinite(ix) ? String(Math.round(ix * 100) / 100) : "";
@@ -431,7 +440,7 @@ export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp, glyphs 
       {ledgers.map((p) => (
         <line key={p} class="shadow-ledger" data-testid="shadow-ledger" x1={-half} x2={half} y1={((pos - p) * sp) / 2} y2={((pos - p) * sp) / 2} />
       ))}
-      {cls.startsWith("rest.") ? <RestGlyph cls={cls} sp={sp} glyphs={glyphs} /> : cls.startsWith("note.") ? <NoteGlyph cls={cls} pos={pos} sp={sp} stemUp={stemUp} glyphs={glyphs} stemCentered={stemCentered} stemWidth={stemWidth} /> : <SignGlyph cls={cls} sp={sp} pos={pos} glyphs={glyphs} />}
+      {cls.startsWith("rest.") ? <RestGlyph cls={cls} sp={sp} glyphs={glyphs} /> : cls.startsWith("note.") ? <NoteGlyph cls={cls} pos={pos} sp={sp} stemUp={stemUp} glyphs={glyphs} stemCentered={stemCentered} stemWidth={stemWidth} stemReach={stemReach} /> : <SignGlyph cls={cls} sp={sp} pos={pos} glyphs={glyphs} />}
     </g>
   );
 }
@@ -603,8 +612,9 @@ export const scoreOverlayLayer: OverlayLayer = {
               {/* The score overlay uses the same stem drawing as Fair copy:
                   the stem sits on the middle of the head and starts at the
                   corner it points from. The printed stem still chooses the
-                  direction. */}
-              <ShadowMark cls={r.cls || "other"} pos={spot.pos} sp={sp} sx={sx} sy={sy} free={spot.free} ix={spot.x} iy={spot.y} stemUp={stemGoesUp(r, ctx)} stemCentered={true} stemWidth={Math.max(1.2, sp * OVERLAY_STEM_WIDTH_SP)} />
+                  direction. The overlay stem is a little shorter than Fair
+                  copy, so it sits closer to the printed notes. */}
+              <ShadowMark cls={r.cls || "other"} pos={spot.pos} sp={sp} sx={sx} sy={sy} free={spot.free} ix={spot.x} iy={spot.y} stemUp={stemGoesUp(r, ctx)} stemCentered={true} stemWidth={Math.max(1.2, sp * OVERLAY_STEM_WIDTH_SP)} stemReach={OVERLAY_STEM_REACH_SP} />
             </g>
           );
         })}

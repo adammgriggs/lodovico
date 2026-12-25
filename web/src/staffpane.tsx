@@ -9,10 +9,15 @@
 // pans the facsimile so the same symbol sits in the middle of the page view.
 // Moving along the staff is by click, by the scrollbar, or by that follow.
 // Dragging is never required.
+//
+// A small menu in the top-right corner lets the reader enlarge Fair copy and
+// stretch or tighten the gaps between symbols. Those two choices are kept
+// with the other screen settings.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, type Layout, type PageReading } from "./api";
 import { glyphOutlines, glyphSetName } from "./glyphs/set";
 import { loadLayout } from "./project";
+import { getSettings, updateSettings } from "./settings";
 import { getState, setState, useStore } from "./store";
 import {
   collectStaffLine,
@@ -44,6 +49,30 @@ async function loadReading(pageId: string): Promise<PageReading | null> {
   }
 }
 
+/** Keep a Fair copy scale between 1 and 2. A missing value stays at 1. */
+function clampFairCopyScale(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return 1;
+  return Math.min(2, Math.max(1, n));
+}
+
+/** Keep Fair copy spacing between 0.8 and 2. A missing value stays at 1. */
+function clampFairCopySpacing(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return 1;
+  return Math.min(2, Math.max(0.8, n));
+}
+
+function savedFairCopyScale(): number {
+  const v = getSettings().fairCopyScale;
+  return typeof v === "number" ? clampFairCopyScale(v) : 1;
+}
+
+function savedFairCopySpacing(): number {
+  const v = getSettings().fairCopySpacing;
+  return typeof v === "number" ? clampFairCopySpacing(v) : 1;
+}
+
 export function StaffPanel() {
   const project = useStore((s) => s.project);
   const pageId = useStore((s) => s.pageId);
@@ -52,8 +81,14 @@ export function StaffPanel() {
   const layoutVersion = useStore((s) => s.layoutVersion);
   const [layouts, setLayouts] = useState<Record<string, Layout | null>>({});
   const [readings, setReadings] = useState<Record<string, PageReading | null>>({});
+  const [scale, setScale] = useState(savedFairCopyScale);
+  const [spacing, setSpacing] = useState(savedFairCopySpacing);
+  const [scaleText, setScaleText] = useState(() => String(savedFairCopyScale()));
+  const [spacingText, setSpacingText] = useState(() => String(savedFairCopySpacing()));
+  const [menuOpen, setMenuOpen] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const followAnim = useRef<number>(0);
+  const menuWrap = useRef<HTMLDivElement>(null);
 
   const pages = project?.pages || [];
   const regions = project?.regions || [];
@@ -95,6 +130,42 @@ export function StaffPanel() {
     if (idx != null) lastStaff = { pageId: r.page_id, staff: idx };
   }, [regionId, project, pageId, reading, layouts, readings]);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointer = (e: PointerEvent) => {
+      const root = menuWrap.current;
+      if (root && e.target instanceof Node && root.contains(e.target)) return;
+      setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  const applyScale = (next: number) => {
+    const v = clampFairCopyScale(next);
+    setScale(v);
+    setScaleText(String(v));
+    updateSettings((s) => {
+      s.fairCopyScale = v;
+    });
+  };
+
+  const applySpacing = (next: number) => {
+    const v = clampFairCopySpacing(next);
+    setSpacing(v);
+    setSpacingText(String(v));
+    updateSettings((s) => {
+      s.fairCopySpacing = v;
+    });
+  };
+
   const mergedReadings: Record<string, PageReading | null> = { ...readings };
   if (pageId && reading?.page === pageId) mergedReadings[pageId] = reading;
 
@@ -107,6 +178,7 @@ export function StaffPanel() {
     regions,
     layouts,
     readings: mergedReadings,
+    spacing,
   });
 
   const currentMark = line.marks.find((m) => m.id === line.currentId);
@@ -114,7 +186,9 @@ export function StaffPanel() {
   useEffect(() => {
     const el = scroller.current;
     if (!el || currentX == null) return;
-    const next = staffFollowScroll(el.scrollLeft, el.clientWidth, currentX);
+    // The drawing is magnified as a whole, so the follow has to use the
+    // on-screen place of the symbol, not the unscaled staff coordinate.
+    const next = staffFollowScroll(el.scrollLeft, el.clientWidth, currentX * scale);
     if (next == null) return;
     const start = el.scrollLeft;
     const target = Math.max(0, next);
@@ -128,7 +202,7 @@ export function StaffPanel() {
     };
     followAnim.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(followAnim.current);
-  }, [line.currentId, currentX, regionId]);
+  }, [line.currentId, currentX, regionId, scale]);
 
   const svgH = staffPaneSvgHeight();
   const svgW = Math.max(line.width, 160);
@@ -136,6 +210,68 @@ export function StaffPanel() {
 
   return (
     <div class="staff-pane" data-testid="staff-pane">
+      <div class="staff-pane-menu" ref={menuWrap}>
+        <button
+          type="button"
+          class="staff-pane-menu-btn"
+          data-testid="fair-copy-menu"
+          aria-label="Fair copy display options"
+          aria-expanded={menuOpen ? "true" : "false"}
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          …
+        </button>
+        {menuOpen ? (
+          <div class="staff-pane-menu-pop" role="dialog" aria-label="Fair copy display options">
+            <div class="staff-pane-menu-row">
+              <span>Scale</span>
+              <input
+                type="range"
+                min="1"
+                max="2"
+                step="0.05"
+                value={scale}
+                data-testid="fair-copy-scale-slider"
+                onInput={(e) => applyScale(Number((e.target as HTMLInputElement).value))}
+              />
+              <input
+                type="text"
+                inputMode="decimal"
+                value={scaleText}
+                data-testid="fair-copy-scale-input"
+                onInput={(e) => setScaleText((e.target as HTMLInputElement).value)}
+                onBlur={() => applyScale(Number(scaleText))}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") applyScale(Number(scaleText));
+                }}
+              />
+            </div>
+            <div class="staff-pane-menu-row">
+              <span>Horizontal spacing</span>
+              <input
+                type="range"
+                min="0.8"
+                max="2"
+                step="0.05"
+                value={spacing}
+                data-testid="fair-copy-spacing-slider"
+                onInput={(e) => applySpacing(Number((e.target as HTMLInputElement).value))}
+              />
+              <input
+                type="text"
+                inputMode="decimal"
+                value={spacingText}
+                data-testid="fair-copy-spacing-input"
+                onInput={(e) => setSpacingText((e.target as HTMLInputElement).value)}
+                onBlur={() => applySpacing(Number(spacingText))}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") applySpacing(Number(spacingText));
+                }}
+              />
+            </div>
+          </div>
+        ) : null}
+      </div>
       {line.pieceName ? (
         <div class="staff-pane-head">
           <span class="staff-pane-piece">{line.pieceName}</span>
@@ -143,7 +279,7 @@ export function StaffPanel() {
       ) : null}
       <div class="staff-pane-scroll" ref={scroller} data-testid="staff-pane-scroll">
         <div class="staff-pane-pad">
-        <svg class="staff-pane-svg" width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} role="img" aria-label={STAFF_PANE_TITLE} data-glyph-set={glyphSetName()}>
+        <svg class="staff-pane-svg" width={svgW * scale} height={svgH * scale} viewBox={`0 0 ${svgW} ${svgH}`} role="img" aria-label={STAFF_PANE_TITLE} data-glyph-set={glyphSetName()}>
           {[0, 2, 4, 6, 8].map((pos) => (
             <line key={pos} class="staff-pane-line" x1={8} x2={svgW - 8} y1={staffPaneY(pos, svgH)} y2={staffPaneY(pos, svgH)} />
           ))}

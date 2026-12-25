@@ -12,7 +12,8 @@
 // they are never moved to a default height. An accidental the editor
 // supplied is marked so the pane can draw it above the note; a printed
 // accidental stays beside the note. A dot sits close to the note before it,
-// and a printed accidental sits close to the note after it. A printed
+// and the next note sits a little closer after the dot than an ordinary step.
+// A printed accidental sits close to the note after it. A printed
 // accidental before a mensuration sign keeps a wider gap. A clef sits closer
 // to a following key signature. Key-signature accidentals keep the ordinary
 // step, unless a mensuration sign follows.
@@ -56,6 +57,14 @@ export const STAFF_TIME_STEP = 2.0;
  * One staff space keeps the dot close, with a small gap still visible.
  */
 export const STAFF_DOT_STEP = 1.0;
+
+/**
+ * Step from an augmentation dot to the next symbol, in staff spaces.
+ * The ordinary step of 1.7 left 2.7 staff spaces from a dotted note to the
+ * next note. 1.25 after the dot tightens that gap, while a following
+ * mensuration sign still keeps the wider floor used for those signs.
+ */
+export const STAFF_AFTER_DOT_STEP = 1.25;
 
 /**
  * Step from a printed accidental to the note after it, in staff spaces.
@@ -296,8 +305,11 @@ export function collectStaffLine(opts: {
   regions: Region[];
   layouts: Record<string, Layout | null | undefined>;
   readings: Record<string, PageReading | null | undefined>;
+  /** Horizontal stretch of the Fair copy line. 1 keeps the ordinary gaps. */
+  spacing?: number;
 }): StaffLine {
   const { pieces, pageIds, pageId, regionId, lastStaff, regions, layouts, readings } = opts;
+  const spacing = typeof opts.spacing === "number" && Number.isFinite(opts.spacing) && opts.spacing > 0 ? opts.spacing : 1;
   const piece = pieceForPage(pieces, pageId);
   const pages = piecePageIds(pieces, pageId, pageIds);
   const selected = regionId ? regions.find((r) => r.id === regionId) : undefined;
@@ -351,13 +363,13 @@ export function collectStaffLine(opts: {
     }
   }
 
-  let marks = layoutMarks(shown, before, layouts, readings, currentId);
+  let marks = layoutMarks(shown, before, layouts, readings, currentId, spacing);
   if (!hasSelection) {
     const drawn = new Set(marks.filter((m) => !m.carried).map((m) => m.id));
     const currentPage = lastStaff?.pageId || pageId;
     const onStaff = shown.find((it) => drawn.has(it.region.id) && it.pageId === currentPage && it.staff === staff);
     currentId = onStaff?.region.id || marks.find((m) => !m.carried)?.id || shown[0]?.region.id || null;
-    marks = layoutMarks(shown, before, layouts, readings, currentId);
+    marks = layoutMarks(shown, before, layouts, readings, currentId, spacing);
   }
   const last = marks.length ? marks[marks.length - 1] : null;
   return {
@@ -389,7 +401,8 @@ function isWideTimeSign(cls: string | undefined): boolean {
  * How far to move after drawing one Fair copy symbol. A clef sits closer to
  * a following key signature, and keeps a wider gap before a note or a
  * mensuration sign. A printed accidental sits close only when a note follows.
- * A wide mensuration sign needs room before it and after it.
+ * A wide mensuration sign needs room before it and after it. A dot sits
+ * closer to the next symbol than the ordinary step.
  */
 function markAdvance(cls: string, role: string | undefined, nextCls: string | undefined): number {
   let step = STAFF_STEP;
@@ -401,6 +414,8 @@ function markAdvance(cls: string, role: string | undefined, nextCls: string | un
     step = STAFF_MAXIMA_STEP;
   } else if (cls.startsWith("note.") && nextCls === "dot") {
     step = STAFF_DOT_STEP;
+  } else if (cls === "dot") {
+    step = STAFF_AFTER_DOT_STEP;
   } else if (cls.startsWith("accid.") && role !== "signature" && !!nextCls && nextCls.startsWith("note.")) {
     step = STAFF_PRINTED_ACCIDENTAL_STEP;
   } else if (isWideTimeSign(cls)) {
@@ -416,8 +431,12 @@ function layoutMarks(
   layouts: Record<string, Layout | null | undefined>,
   readings: Record<string, PageReading | null | undefined>,
   currentId: string | null,
+  spacing = 1,
 ): StaffMark[] {
   const sp = STAFF_PANE_SP;
+  // Spacing stretches only the gaps between symbols. The drawings themselves
+  // stay the same size. A missing or invalid value keeps the ordinary gaps.
+  const stretch = typeof spacing === "number" && Number.isFinite(spacing) && spacing > 0 ? spacing : 1;
   let x = 28;
   const marks: StaffMark[] = [];
   const carried: { clef: ClefInForce | null; sig: Record<string, string> } = { clef: null, sig: {} };
@@ -475,7 +494,7 @@ function layoutMarks(
       carried: true,
     });
     const nextAfterClef = carriedSig.length ? "accid.flat" : nextDrawnClass(shown, -1);
-    x += sp * markAdvance(clefClass(carried.clef.shape), undefined, nextAfterClef);
+    x += sp * markAdvance(clefClass(carried.clef.shape), undefined, nextAfterClef) * stretch;
     drewClef = true;
   }
   if (carriedSig.length) {
@@ -490,10 +509,10 @@ function layoutMarks(
         x,
         carried: true,
       });
-      x += sp * 1.3;
+      x += sp * 1.3 * stretch;
       drewSig = true;
     }
-    x += sp * 0.4;
+    x += sp * 0.4 * stretch;
   }
 
   const editorialByNote = new Map<string, string>();
@@ -584,7 +603,7 @@ function layoutMarks(
       current: r.id === currentId,
       stemUp: stemmed ? printedStemUp(r, headY, corrected) : undefined,
     });
-    x += sp * markAdvance(r.cls || "", rd?.role, nextDrawnClass(shown, i));
+    x += sp * markAdvance(r.cls || "", rd?.role, nextDrawnClass(shown, i)) * stretch;
   }
 
   return marks;
