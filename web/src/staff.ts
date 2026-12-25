@@ -1,8 +1,11 @@
 // Which confirmed symbols the bottom staff pane shows, and where they sit.
 //
-// The pane draws one staff line: the current piece, as the person has
-// confirmed it, up to the symbol they are working on. A symbol counts as
-// confirmed when its status is not "suggested". Bar lines are left out.
+// The pane draws one staff line: every confirmed symbol of the current
+// piece, in reading order, including symbols after the one now selected.
+// When the page is not in a named piece, the line shows every confirmed
+// symbol on that page's staves. The selected symbol stays marked as the
+// current point, so it can stay highlighted and in the middle of the pane.
+// A symbol counts as confirmed when its status is not "suggested". Bar lines are left out.
 // Custos signs are left out too: a custos points from the end of one staff
 // to the first note of the next, and Fair copy is one continuous line.
 // Rests keep the staff position stored on the region (or in the reading);
@@ -278,9 +281,11 @@ type WalkItem = { region: Region; staff: number; pageId: string };
 
 /**
  * Walk the piece in reading order and collect the confirmed symbols to draw.
- * When a symbol is selected, the walk starts at the beginning of the piece
- * and stops at that symbol. When nothing is selected, only the current
- * page's last staff (or the first staff) is shown.
+ * The walk always covers the whole piece, or every staff of the current page
+ * when that page is not in a named piece. A selected symbol stays the current
+ * point; symbols after it are still drawn. When nothing is selected, the
+ * current point is the first confirmed symbol of the current staff, or of
+ * the piece when no staff is remembered.
  */
 export function collectStaffLine(opts: {
   pieces?: ScorePiece[];
@@ -301,16 +306,13 @@ export function collectStaffLine(opts: {
   const selectedReading = selected ? readingOf(readings, selected.page_id, selected.id) : undefined;
   let staff = 0;
   let stopPage = pageId;
-  let stopStaff = 0;
-  let stopId: string | null = selected && selected.kind === "symbol" ? selected.id : null;
-  let walkWholePiece = false;
+  let currentId: string | null = selected && selected.kind === "symbol" ? selected.id : null;
+  const hasSelection = !!(selected && selected.kind === "symbol");
 
-  if (selected && selected.kind === "symbol") {
+  if (hasSelection && selected) {
     const idx = staffIndexOf(selected, selectedLayout, selectedReading);
     staff = idx == null ? 0 : idx;
     stopPage = selected.page_id;
-    stopStaff = staff;
-    walkWholePiece = true;
   } else if (pageId) {
     const n = staffCount(layouts[pageId], regions, pageId, readings[pageId]);
     if (lastStaff && lastStaff.pageId === pageId && lastStaff.staff >= 0 && lastStaff.staff < Math.max(n, 1)) {
@@ -321,91 +323,49 @@ export function collectStaffLine(opts: {
       staff = 0;
     }
     stopPage = pageId;
-    stopStaff = staff;
-    walkWholePiece = false;
   }
 
   const before: WalkItem[] = [];
   const shown: WalkItem[] = [];
-  let stopped = false;
 
-  const consider = (item: WalkItem, includeStaff: boolean) => {
-    if (stopped) return;
+  const consider = (item: WalkItem) => {
     const r = item.region;
-    const atStop = stopId && r.id === stopId;
-    if (includeStaff && isConfirmed(r) && !omittedFromFairCopy(r.cls)) {
+    if (isConfirmed(r) && !omittedFromFairCopy(r.cls)) {
       shown.push(item);
-    }
-    // Earlier clefs and key-signature accidentals are kept even when they are
-    // still suggestions, so the staff can carry the clef and key in force.
-    if (!includeStaff && (isConfirmed(r) || (r.cls || "").startsWith("clef.") || (r.cls || "").startsWith("accid."))) {
+    } else if (!shown.length && ((r.cls || "").startsWith("clef.") || (r.cls || "").startsWith("accid."))) {
+      // An opening clef or key-signature accidental that is still a suggestion
+      // is kept so the staff can carry the clef and key in force.
       before.push(item);
-    }
-    if (includeStaff && !isConfirmed(r) && ((r.cls || "").startsWith("clef.") || (r.cls || "").startsWith("accid."))) {
-      before.push(item);
-    }
-    if (atStop) stopped = true;
-    // When nothing is selected, stopId starts empty. The first confirmed
-    // symbol becomes the current point for follow and highlighting. Later
-    // confirmed symbols still appear: atStop only matches that first id,
-    // and this assignment does not run again, so the walk is not cut short.
-    if (!stopId && includeStaff && isConfirmed(r) && !omittedFromFairCopy(r.cls)) {
-      stopId = r.id;
     }
   };
 
-  if (walkWholePiece) {
+  if (pageId || hasSelection) {
     for (const pid of pages) {
       const layout = layouts[pid];
       const reading = readings[pid];
       const n = staffCount(layout, regions, pid, reading);
       for (let s = 0; s < n; s++) {
         const onStaff = symbolsOnStaff(regions, pid, s, layout, reading);
-        const reachedStopStaff = pid === stopPage && s === stopStaff;
-        const pastStop = pages.indexOf(pid) > pages.indexOf(stopPage || "")
-          || (pid === stopPage && s > stopStaff);
-        if (pastStop) {
-          stopped = true;
-          break;
-        }
-        for (const r of onStaff) {
-          if (stopped) break;
-          if (stopId && r.id === stopId) {
-            consider({ region: r, staff: s, pageId: pid }, true);
-            break;
-          }
-          consider({ region: r, staff: s, pageId: pid }, true);
-        }
-        if (reachedStopStaff && stopId) stopped = true;
-      }
-      if (stopped) break;
-    }
-  } else if (pageId) {
-    // Carry the clef and key from earlier pages and earlier staves of this page.
-    for (const pid of pages) {
-      const layout = layouts[pid];
-      const reading = readings[pid];
-      const n = staffCount(layout, regions, pid, reading);
-      const pageIndex = pages.indexOf(pid);
-      const currentIndex = pages.indexOf(pageId);
-      if (pageIndex > currentIndex) break;
-      for (let s = 0; s < n; s++) {
-        const onStaff = symbolsOnStaff(regions, pid, s, layout, reading);
-        const showThis = pid === pageId && s === staff;
-        if (pid === pageId && s > staff) break;
-        for (const r of onStaff) consider({ region: r, staff: s, pageId: pid }, showThis);
+        for (const r of onStaff) consider({ region: r, staff: s, pageId: pid });
       }
     }
   }
 
-  const marks = layoutMarks(shown, before, layouts, readings, stopId);
+  let marks = layoutMarks(shown, before, layouts, readings, currentId);
+  if (!hasSelection) {
+    const drawn = new Set(marks.filter((m) => !m.carried).map((m) => m.id));
+    const currentPage = lastStaff?.pageId || pageId;
+    const onStaff = shown.find((it) => drawn.has(it.region.id) && it.pageId === currentPage && it.staff === staff);
+    currentId = onStaff?.region.id || marks.find((m) => !m.carried)?.id || shown[0]?.region.id || null;
+    marks = layoutMarks(shown, before, layouts, readings, currentId);
+  }
   const last = marks.length ? marks[marks.length - 1] : null;
   return {
     pieceName: piece?.name || "",
     staff,
     pageId: stopPage || pageId || "",
     marks,
-    currentId: stopId,
+    currentId,
     width: last ? last.x + 48 : 120,
   };
 }
