@@ -166,7 +166,7 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .palette .ptitle { font-weight: 600; }
 .palette .pgroup { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding-bottom: 6px; border-bottom: 1px solid #e3e3e3; }
 .palette .pgroup small { color: #777; width: 100%; }
-.palette .pvalue-grid { display: grid; grid-template-columns: repeat(8, minmax(36px, 1fr)); gap: 4px; width: 100%; }
+.palette .pvalue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 4px; width: 100%; }
 .palette .pvalue-col { display: flex; flex-direction: column; gap: 3px; align-items: stretch; }
 .palette button { min-width: 36px; padding: 1px 3px; font-size: 11px; display: inline-flex; flex-direction: column; align-items: center; gap: 0; }
 .palette button .pglyph { display: block; }
@@ -282,6 +282,9 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .staff-pane-head { display: flex; gap: 8px; align-items: baseline; padding: 3px 8px; border-bottom: 1px solid #eee; font-size: 12px; }
 .staff-pane-piece { color: #555; }
 .staff-pane-scroll { flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; }
+/* Half a pane of empty space on each side lets the staff start in the middle
+   and lets the current symbol sit in the centre as the line grows. */
+.staff-pane-pad { padding-inline: 50%; width: max-content; box-sizing: content-box; }
 .staff-pane-svg { display: block; }
 .staff-pane-line { stroke: #222; stroke-width: 1; }
 .staff-pane .shadow-head { fill: #1a1a1a; fill-opacity: 1; fill-rule: evenodd; stroke: none; }

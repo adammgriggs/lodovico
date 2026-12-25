@@ -100,11 +100,20 @@ export function noteStemX(up: boolean, headW: number, centered: boolean): number
 }
 
 /**
- * How far a Fair copy stem runs, in staff spaces. The old drawing used this
- * length from the centre of the head. Fair copy now measures the same length
- * from the corner, so the stem outside the head is not shorter than before.
+ * How far a Fair copy stem runs, in staff spaces, measured from the outer
+ * tip of the note head. The Canzon print has a median total height of about
+ * 4.32 staff spaces, of which the head is about 1.11, so the stem is about
+ * 3.05 staff spaces.
  */
-export const FAIR_COPY_STEM = 2.3;
+export const FAIR_COPY_STEM = 3.05;
+
+/**
+ * How far a centred stem starts inside the diamond tip, in staff spaces.
+ * The thicker overlay stem has square corners that would otherwise stick
+ * out past the point of the head. This tuck buries that end in the solid
+ * bevel of the diamond, without reaching the hollow middle of a minim.
+ */
+export const STEM_HEAD_TUCK_SP = 0.15;
 
 /**
  * Stem thickness on the facsimile score overlay, in staff spaces.
@@ -124,24 +133,28 @@ function overlayStemStroke(stemWidth?: number): { strokeWidth?: number; style?: 
 
 /**
  * Where the stem starts, measured from the centre of the note. A side stem
- * starts at the centre. A centred stem starts at the top corner when it
- * goes up, and at the bottom corner when it goes down, so the line does
- * not run through the hollow middle of the head.
+ * starts at the centre. A centred stem starts a little inside the top corner
+ * when it goes up, and a little inside the bottom corner when it goes down,
+ * so the square end of the stem sits in the diamond instead of hanging off
+ * the point. The start never crosses the centre of the head.
  */
-export function noteStemOriginY(up: boolean, halfH: number, centered: boolean): number {
+export function noteStemOriginY(up: boolean, halfH: number, centered: boolean, sp = 0): number {
   if (!centered) return 0;
-  return up ? -halfH : halfH;
+  const inset = Math.max(0, halfH - sp * STEM_HEAD_TUCK_SP);
+  return up ? -inset : inset;
 }
 
 /**
  * Where the stem ends. A side stem keeps the old tip from the centre. A
- * centred stem keeps the same stem length, now counted from the corner,
- * and the flag hangs from that tip.
+ * centred stem still measures the Fair copy length from the outer tip of
+ * the head, so tucking the start does not shorten the visible stem. The
+ * flag hangs from that tip.
  */
-export function noteStemTipY(up: boolean, sp: number, originY: number, centered: boolean): number {
+export function noteStemTipY(up: boolean, sp: number, originY: number, centered: boolean, halfH?: number): number {
   const reach = sp * FAIR_COPY_STEM;
   if (!centered) return up ? -reach : reach;
-  return up ? originY - reach : originY + reach;
+  const outer = halfH != null && halfH > 0 ? halfH : Math.abs(originY) + sp * STEM_HEAD_TUCK_SP;
+  return up ? -(outer + reach) : outer + reach;
 }
 
 /**
@@ -183,8 +196,8 @@ function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN, stemCentered = fal
     // The Parmesan Petrucci heads reach half their stored height above and
     // below the centre. A centred stem starts at that corner.
     const halfH = (head.h / 2) * sp;
-    const yOrigin = noteStemOriginY(up, halfH, stemCentered);
-    const yTip = noteStemTipY(up, sp, yOrigin, stemCentered);
+    const yOrigin = noteStemOriginY(up, halfH, stemCentered, sp);
+    const yTip = noteStemTipY(up, sp, yOrigin, stemCentered, halfH);
     const flag = nFlags === 2 ? (up ? "flags.mensuralu24" : "flags.mensurald24")
       : nFlags === 1 ? (up ? "flags.mensuralu23" : "flags.mensurald23") : null;
     // Longa and maxima heads already include their stem. Shorter stemmed notes
@@ -199,8 +212,8 @@ function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN, stemCentered = fal
     );
   }
   const xStem = stemCentered ? 0 : (up ? hw * 0.82 : -hw * 0.82);
-  const yOrigin = noteStemOriginY(up, hh, stemCentered);
-  const yTip = noteStemTipY(up, sp, yOrigin, stemCentered);
+  const yOrigin = noteStemOriginY(up, hh, stemCentered, sp);
+  const yTip = noteStemTipY(up, sp, yOrigin, stemCentered, hh);
   const dir = up ? 1 : -1;
   return (
     <g>
