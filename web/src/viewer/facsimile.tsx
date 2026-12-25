@@ -22,7 +22,7 @@ import { redo, undo } from "../undo";
 import { applyResize, clampBox, cycleStack, HANDLES, machineRead, MIN_SIZE, norm, nudgeBox, NUDGE, NUDGE_FAR, stackAtPoint, largestFirst, type Box, type Carry, type Drag, type UnderlayLink } from "./interaction";
 import { boxesLayer, overlayLayers, ShadowMark } from "./overlays";
 import { updateSettings } from "../settings";
-import { clampZoom, clientPoint, FOLLOW_SECONDS, jumpFromInset, osdOptions, panByWheel, pointInElement, recenterHorizontal, staffVerticalTarget, wheelPixels, zoomAtPixel, type Xf } from "./viewport";
+import { centreOnPoint, clampZoom, clientPoint, FOLLOW_SECONDS, jumpFromInset, osdOptions, panByWheel, pointInElement, recenterHorizontal, staffVerticalTarget, wheelPixels, zoomAtPixel, type Xf } from "./viewport";
 import { ContextMenu, emptyMenuEntries, symbolMenuEntries, type ContextMenuState } from "./contextmenu";
 import { ProgressButton } from "../progress";
 
@@ -73,7 +73,10 @@ export function FacsimilePanel() {
   const page = project?.pages.find((p) => p.id === pageId) || null;
   const regions = useMemo(() => pageRegions(pageId), [project, pageId]);
   const openKey = useRef<string | null>(null);
+  const openedPageId = useRef<string | null>(null);
+  const [openTick, setOpenTick] = useState(0);
   const [retry, setRetry] = useState(0);
+  const centerOnSymbol = useStore((s) => s.centerOnSymbol);
   const newCls = useStore((s) => s.newCls);
   const showStaves = useStore((s) => s.showStaves);
   const showOverlay = useStore((s) => s.showOverlay);
@@ -166,6 +169,10 @@ export function FacsimilePanel() {
     });
     v.addHandler("open" as any, () => {
       failed = 0;
+      // Remember which page finished opening, so a Fair copy click can pan
+      // only after this page's tiles are ready.
+      openedPageId.current = getState().pageId;
+      setOpenTick((n) => n + 1);
     });
     // The overlay assumes an unrotated, unflipped view: switch off the viewer's own R (rotate) and F (flip) keys.
     v.addHandler("canvas-key" as any, (e: any) => {
@@ -271,6 +278,7 @@ export function FacsimilePanel() {
     if (!v) return;
     if (!project || !page) {
       openKey.current = null;
+      openedPageId.current = null;
       v.close();
       setStatus({ text: project ? "This project has no pages yet. Import some from the Project pane." : "Open or create a project to begin." });
       return;
@@ -284,6 +292,7 @@ export function FacsimilePanel() {
         if (cancelled) return;
         if (info.status !== "ready") {
           openKey.current = null;
+          openedPageId.current = null;
           v.close();
           setStatus({ text: "Preparing this page for zooming…", job: info.job?.id });
           return;
@@ -562,6 +571,41 @@ export function FacsimilePanel() {
       /* the page image is not open yet */
     }
   }, [regionId, page?.id, carry]);
+
+  // Fair copy click: centre on the symbol itself, even when it is already
+  // on screen. Keyboard stepping still uses the middle-band follow above.
+  useEffect(() => {
+    if (!centerOnSymbol) return;
+    const v = viewerRef.current;
+    const r = getState().project?.regions.find((x) => x.id === regionId);
+    if (!v || !r || !page || dragRef.current || carryRef.current) return;
+    // Another page of the piece may still be opening. Wait until that page
+    // is the one on screen.
+    if (r.page_id !== page.id || openedPageId.current !== page.id) return;
+    try {
+      const vp = v.viewport;
+      if (!vp || !v.world?.getItemAt(0)) return;
+      const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+      const p = vp.imageToViewportCoordinates(cx, cy);
+      const target = centreOnPoint({ x: p.x, y: p.y });
+      if (!target) {
+        setState({ centerOnSymbol: false });
+        return;
+      }
+      const sx = vp.centerSpringX;
+      const sy = vp.centerSpringY;
+      const ax = sx?.animationTime;
+      const ay = sy?.animationTime;
+      if (sx) sx.animationTime = FOLLOW_SECONDS;
+      if (sy) sy.animationTime = FOLLOW_SECONDS;
+      vp.panTo(new OpenSeadragon.Point(target.x, target.y), false);
+      if (sx && ax != null) sx.animationTime = ax;
+      if (sy && ay != null) sy.animationTime = ay;
+      setState({ centerOnSymbol: false });
+    } catch {
+      /* the page image is not open yet */
+    }
+  }, [centerOnSymbol, regionId, page?.id, carry, openTick]);
 
   // ------------------------------------------------------------ pointer work
   const svgRef = useRef<SVGSVGElement>(null);
