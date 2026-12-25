@@ -23,8 +23,9 @@
 // opening clef and signature, keeps a later clef or signature only when that
 // value actually changes, and leaves out the repeats.
 import type { Layout, PageReading, Region, ScorePiece, SymbolReading } from "./api";
+import { isStemmedNote } from "./palette";
 import { staffAt } from "./snap";
-import { printedStemUp } from "./viewer/overlays";
+import { printedStemUp } from "./glyphs/draw";
 import { FOLLOW_SECONDS } from "./viewer/inset";
 
 /** The bottom pane is called Fair copy. */
@@ -586,7 +587,7 @@ function layoutMarks(
       if (supplied && ges) editorialAbove = ges === "n" ? "n" : ges;
       if (!printed && r.intent === "emendation" && ges && soundingDiffers(ges, fromSig)) editorialAbove = ges;
     }
-    const stemmed = /^(note\.(minima|semiminima|fusa|semifusa))(\.colored)?$/.test(r.cls || "");
+    const stemmed = isStemmedNote(r.cls || "");
     const headY = typeof rd?.y === "number" ? rd.y : null;
     const corrected = typeof r.stem_up === "boolean"
       ? r.stem_up

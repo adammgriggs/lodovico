@@ -31,7 +31,7 @@ import {
   staffPaneY,
   type StaffMemory,
 } from "./staff";
-import { ShadowMark } from "./viewer/overlays";
+import { ShadowMark } from "./glyphs/draw";
 
 let lastStaff: StaffMemory = null;
 

@@ -9,7 +9,7 @@ import { PALETTE, VALUE_COLUMNS } from "./palette";
 import { correctSymbol } from "./project";
 import { getState, setState, useStore } from "./store";
 import { PARMESAN } from "./glyphs/parmesan";
-import { ShadowMark } from "./viewer/overlays";
+import { ShadowMark } from "./glyphs/draw";
 
 /** Palette click: change the selected symbol's type, or choose what the Add tool puts down. */
 export function pickPalette(cls: string) {
