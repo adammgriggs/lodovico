@@ -75,16 +75,83 @@ export const STAFF_AFTER_DOT_STEP = 1.25;
 export const STAFF_PRINTED_ACCIDENTAL_STEP = 1.15;
 
 /**
- * How far Fair copy lifts a ficta accidental above its note, in staff spaces.
- * The old lift of 2.4 left the sign high above the staff. 1.9 sits nearer
- * the note than that, and a little higher than 1.5, so the sign stays clear
- * of an upward stem and flag while remaining centred above the note.
+ * The gap Fair copy leaves between the bottom of a ficta accidental and
+ * whatever sits highest directly beneath it, in staff spaces. The same gap
+ * is used every time, so the sign always looks attached to its note without
+ * touching the staff or the note.
  */
-export const STAFF_FICTA_LIFT = 1.9;
+export const STAFF_FICTA_CLEARANCE = 0.45;
 
-/** The Fair copy place of a ficta accidental: centred on the note, lifted above it. */
-export function fictaAccidentalTransform(sp: number): string {
-  return `translate(0,${-sp * STAFF_FICTA_LIFT})`;
+/**
+ * Fair copy draws the ficta sign a little smaller than the staff's own
+ * symbols, at this share of the staff space (see staffpane.tsx).
+ */
+export const STAFF_FICTA_SCALE = 0.85;
+
+/**
+ * How far the bottom of each ficta sign reaches below the point it is drawn
+ * around, in its own staff spaces, before the 0.85 scaling.
+ *
+ * The sharp and the flat are the Parmesan outlines, whose stored boxes give
+ * these edges (the sharp runs from -0.44 to 0.44, the flat ends at 0.364).
+ * The natural, double sharp and double flat are drawn as plain lines, so
+ * their edges are the ends of those lines plus half the line thickness
+ * (about 0.06 of the sign's own staff space at the Fair copy size).
+ */
+const FICTA_BOTTOM_SP: Record<string, number> = {
+  s: 0.44,
+  f: 0.364,
+  n: 0.759,
+  ss: 0.339,
+  x: 0.339,
+  ff: 0.609,
+};
+
+/**
+ * How far the top of a note reaches above the centre of its head, in staff
+ * spaces, and how far an upward stem reaches when the note has one.
+ *
+ * Diamond heads (semibreve and shorter) reach 0.768 above the centre, and
+ * the square breve, longa and maxima heads reach 0.78. A minim, semiminim,
+ * fusa or semifusa with its stem up adds the Fair copy stem of 3.05 above
+ * the top of the head. Its flag hangs down from the stem tip, so the tip is
+ * the highest point. A longa or maxima draws its stem as part of the head,
+ * and that stem reaches 2.532 above the centre when it points up.
+ */
+function noteTopAboveCentre(cls: string, pos: number, stemUp: boolean | undefined): number {
+  const base = cls.endsWith(".colored") ? cls.slice(0, -8) : cls;
+  // The drawing follows the stored stem direction, and when none is stored it
+  // puts the stem up on the middle line and below. Use the same choice here.
+  const up = stemUp ?? pos <= 4;
+  if (base === "note.longa" || base === "note.maxima") return up ? 2.532 : 0.78;
+  if (base === "note.brevis") return 0.78;
+  const headTop = 0.768;
+  const stemmed = base === "note.minima" || base === "note.semiminima" || base === "note.fusa" || base === "note.semifusa";
+  return stemmed && up ? headTop + 3.05 : headTop;
+}
+
+/**
+ * How far Fair copy lifts a ficta accidental above the centre of its note,
+ * in staff spaces.
+ *
+ * The sign used to be lifted by a fixed 1.9 staff spaces. That left it
+ * floating far above a stem-down note high on the staff, and too close to
+ * the top line when the note sat inside the staff. Instead, find the highest
+ * thing directly beneath the sign: the top staff line, the top of the note
+ * head, or the top of an upward stem. Then put the bottom edge of the sign
+ * the fixed clearance above that point. Heights are measured upward from the
+ * centre of the note head.
+ */
+export function fictaLiftStaffSpaces(mark: { cls: string; pos: number; stemUp?: boolean; editorialAbove?: string | null }): number {
+  const topStaffLine = (8 - mark.pos) / 2;
+  const highest = Math.max(topStaffLine, noteTopAboveCentre(mark.cls, mark.pos, mark.stemUp));
+  const bottom = (FICTA_BOTTOM_SP[mark.editorialAbove || "s"] ?? 0.75) * STAFF_FICTA_SCALE;
+  return highest + STAFF_FICTA_CLEARANCE + bottom;
+}
+
+/** The Fair copy place of a ficta accidental: centred on the note, lifted above whatever is beneath it. */
+export function fictaAccidentalTransform(sp: number, mark: { cls: string; pos: number; stemUp?: boolean; editorialAbove?: string | null }): string {
+  return `translate(0,${-sp * fictaLiftStaffSpaces(mark)})`;
 }
 
 export { FOLLOW_SECONDS };
@@ -621,10 +688,18 @@ export function staffFollowScroll(scrollLeft: number, viewWidth: number, symbolX
   return symbolX;
 }
 
+/**
+ * Extra room above the staff, in staff spaces. A ficta sign above an upward
+ * stem on a high note now reaches higher than the old fixed lift did, and
+ * without this extra room the top of the sign would be cut off by the top
+ * edge of the drawing.
+ */
+export const STAFF_PANE_TOP_ROOM = 4.5;
+
 /** Height of the staff drawing, including room above for editorial accidentals
  *  and below for a downward stem of the Fair copy length. */
 export function staffPaneSvgHeight(): number {
-  return STAFF_PANE_SP * 13;
+  return STAFF_PANE_SP * (13 + STAFF_PANE_TOP_ROOM);
 }
 
 /** Y of a staff position: 0 is the bottom line, 8 is the top line. */

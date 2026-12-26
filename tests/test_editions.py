@@ -388,3 +388,62 @@ def test_alignment_prefers_keeping_pitches_together():
     rd = [ev("g", "1/2"), ev("g", 1), ev("f", 1), ev("f", 1), ev("e", 1)]
     a = align(rd, ed)
     assert "pitch" not in a["counts"], a["counts"]
+
+
+# ---------------------------------------------------------------------- MuseScore export
+
+def test_export_writes_dots_before_duration_type():
+    """MuseScore reads <dots> only before <durationType>. Written the other way
+    round, a dotted note is timed without its dot and the bar ends with a
+    phantom rest as long as the dot."""
+    from xml.etree import ElementTree as ET
+    from lodovico.editions.write_mscz import write_mscx
+    v = {"staves": [{"n": 1, "signature": {}, "events": [
+        {"kind": "clef", "shape": "C", "line": 3},
+        {"kind": "note", "dur": "minima", "pname": "c", "oct": 4, "minims": Fr(3, 2)},
+        {"kind": "rest", "dur": "semiminima", "minims": Fr(3, 4)},
+        {"kind": "note", "dur": "semiminima", "pname": "d", "oct": 4, "minims": Fr(1, 2)},
+    ]}], "flags": [], "mensuration": {"sign": "C"}, "profile": "late16", "title": "Dots"}
+    data, _ = write_mscx(v)
+    root = ET.fromstring(data)
+    dotted = 0
+    for el in root.iter():
+        if el.tag not in ("Chord", "Rest"):
+            continue
+        tags = [c.tag for c in el]
+        if "dots" in tags:
+            dotted += 1
+            assert tags.index("dots") < tags.index("durationType"), (el.tag, tags)
+    assert dotted == 2
+    text = data.decode("utf-8")
+    assert text.index("<dots>1</dots>") < text.index("<durationType>half</durationType>")
+
+
+def test_export_leaves_out_suggested_symbols(project):
+    """A symbol that is still only a suggestion is not shown in Fair copy, so
+    the MuseScore export must leave it out as well."""
+    from lodovico import ops
+    from lodovico.detect import detect_page
+    from lodovico.editions.write_mscz import voice_from_pages
+    from lodovico.importer import import_files
+    from conftest import FIXTURES
+
+    import_files(project, [FIXTURES / "bsb" / "frottole1-2r.jpg"])
+    pid = project.data.pages[-1].id
+    detect_page(project, pid)
+    # Put a confirmed clef and note, and a suggested rest, on the first staff.
+    from lodovico.detect import read_layout
+    from lodovico.reading import _staff_lines
+    lines = _staff_lines(read_layout(project, pid)["layout"]["staves"])
+    L = lines[0]
+    mid = int(round(L["at"](300)[2]))     # the middle line of the staff, at x = 300
+    sp = L["space"]
+    h = int(round(sp))
+    ops.add_region(project, pid, (300, mid - 2 * h, int(2 * sp), 4 * h), kind="symbol", cls="clef.C", status="confirmed")
+    ops.add_region(project, pid, (380, mid - h // 2, int(sp), h), kind="symbol", cls="note.semibrevis", status="confirmed")
+    ops.add_region(project, pid, (440, mid - h, int(sp // 2), 2 * h), kind="symbol", cls="rest.semiminima", status="suggested")
+    voice = voice_from_pages(project, [pid])
+    kinds = [e.get("kind") for s in voice["staves"] for e in s["events"]]
+    classes = [e.get("cls") for s in voice["staves"] for e in s["events"]]
+    assert "rest" not in kinds, (kinds, classes)
+    assert kinds.count("note") == 1, (kinds, classes)
