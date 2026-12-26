@@ -430,9 +430,16 @@ def write_mscx(voice: dict, *, title: str = "", label: str = "Voice", composer: 
             if k == "mensur":
                 continue
             typ, dots, length = ev["_typ"], ev["_dots"], ev["_len"]
-            inner = [f"            <durationType>{typ}</durationType>"]
+            # MuseScore (both version 3 and version 4) works out how long a note
+            # or rest lasts when it reads <durationType>. It only counts a dot
+            # if <dots> has already been read by then. So <dots> is written
+            # first. If it came second, MuseScore would time the note without
+            # its dot but still draw the dot, and would pad the end of the bar
+            # with a rest as long as the missing dot.
+            inner = []
             if dots:
                 inner.append(f"            <dots>{dots}</dots>")
+            inner.append(f"            <durationType>{typ}</durationType>")
             fb = _figured_bass_xml(ev.get("figured_bass") or [])
             if k == "rest":
                 parts.append("          <Rest>\n" + "\n".join(inner) + "\n            </Rest>")
@@ -662,7 +669,11 @@ def voice_from_pages(project, page_ids: list[str] | None = None) -> dict:
             raise E.UsageError(
                 f"Page {pg.label or pg.id} has no staves to export.",
                 "Find the staves first (in the screens: Find staves), then export.")
-        regs = [r for r in project.data.regions if r.page_id == pg.id and r.kind == "symbol"]
+        # Leave out symbols that are still only suggestions. Fair copy shows
+        # confirmed symbols only, so the MuseScore file should match it and
+        # never contain a suggested symbol the person has not accepted.
+        regs = [r for r in project.data.regions
+                if r.page_id == pg.id and r.kind == "symbol" and getattr(r, "status", None) != "suggested"]
         if not regs:
             raise E.UsageError(
                 f"Page {pg.label or pg.id} has no symbols to export.",
