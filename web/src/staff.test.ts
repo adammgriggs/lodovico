@@ -16,7 +16,8 @@ import {
   STAFF_CLEF_SIG_STEP,
   STAFF_AFTER_DOT_STEP,
   STAFF_DOT_STEP,
-  STAFF_FICTA_LIFT,
+  STAFF_FICTA_CLEARANCE,
+  fictaLiftStaffSpaces,
   STAFF_PANE_SP,
   STAFF_PANE_TITLE,
   STAFF_PRINTED_ACCIDENTAL_STEP,
@@ -474,12 +475,38 @@ const tests: Record<string, () => void> = {
     assert.equal(ks.x - clef.x, STAFF_CLEF_SIG_STEP * STAFF_PANE_SP);
     assert.equal(n1.x - ks.x, STAFF_STEP * STAFF_PANE_SP);
   },
-  ficta_accidental_sits_closer_to_its_note() {
-    // The old drawing lifted the sign by 2.4 staff spaces. The sign stays
-    // centred above the note, a bit higher than 1.5, and still below 2.4.
-    assert.equal(STAFF_FICTA_LIFT, 1.9);
-    assert.ok(STAFF_FICTA_LIFT > 1.5);
-    assert.ok(STAFF_FICTA_LIFT < 2.4);
+  ficta_accidental_keeps_a_fixed_clearance() {
+    // The bottom of a sharp ficta sign is 0.44 of its own staff space below
+    // its centre, and the sign is drawn at 0.85 of the staff space.
+    const sharpBottom = 0.44 * 0.85;
+    assert.equal(STAFF_FICTA_CLEARANCE, 0.45);
+
+    // A stem-down note inside the staff: the top staff line is the highest
+    // thing beneath the sign, so the sign clears that line by the fixed gap.
+    const inside = { cls: "note.minima", pos: 4, stemUp: false, editorialAbove: "s" };
+    const insideLift = fictaLiftStaffSpaces(inside);
+    assert.ok(Math.abs((insideLift - sharpBottom) - (2 + STAFF_FICTA_CLEARANCE)) < 1e-9);
+
+    // A stem-down note on or above the top line: the top of the diamond head
+    // is the highest thing beneath, so the sign sits snug above the head
+    // instead of floating high above it.
+    for (const pos of [8, 10]) {
+      const high = { cls: "note.minima", pos, stemUp: false, editorialAbove: "s" };
+      const lift = fictaLiftStaffSpaces(high);
+      assert.ok(Math.abs((lift - sharpBottom) - (0.768 + STAFF_FICTA_CLEARANCE)) < 1e-9);
+      assert.ok(lift < 1.9);
+    }
+
+    // A stem-up note whose stem rises above the top line: the sign clears
+    // the stem tip by the same fixed gap.
+    const stemUp = { cls: "note.minima", pos: 6, stemUp: true, editorialAbove: "s" };
+    const stemLift = fictaLiftStaffSpaces(stemUp);
+    assert.ok(Math.abs((stemLift - sharpBottom) - (0.768 + 3.05 + STAFF_FICTA_CLEARANCE)) < 1e-9);
+
+    // The ficta sign stays on the note's own x, with no sideways shift.
+    assert.equal(fictaAccidentalTransform(STAFF_PANE_SP, inside), `translate(0,${-STAFF_PANE_SP * insideLift})`);
+    assert.match(fictaAccidentalTransform(STAFF_PANE_SP, stemUp), /^translate\(0,/);
+
     const line = collectStaffLine({
       pageIds: ["p1"], pageId: "p1", regionId: "n1", lastStaff: null,
       regions: [
@@ -496,9 +523,6 @@ const tests: Record<string, () => void> = {
     });
     const note = line.marks.find((m) => m.id === "n1");
     assert.equal(note?.editorialAbove, "s");
-    // The ficta sign stays on the note's own x, with no sideways shift.
-    assert.equal(fictaAccidentalTransform(STAFF_PANE_SP), `translate(0,${-STAFF_PANE_SP * STAFF_FICTA_LIFT})`);
-    assert.match(fictaAccidentalTransform(STAFF_PANE_SP), /^translate\(0,/);
   },
   middle_line_note_keeps_a_downward_source_stem() {
     const head = yOf(4);
