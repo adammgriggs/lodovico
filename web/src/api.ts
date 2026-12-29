@@ -64,6 +64,7 @@ export type Region = {
   pos?: number | null; heeded?: boolean | null; key_signature?: boolean | null; stem_up?: boolean | null; edited?: string; was?: string;
   intent?: "" | "reading" | "emendation";
   clef_change?: boolean;
+  ligature?: string | null;
   lyrics?: { id?: string; text?: string; word_end?: boolean; extends_word?: boolean; hyphen_after?: boolean; editorial?: boolean }[];
 };
 export type UnderlaySyllable = {

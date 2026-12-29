@@ -419,6 +419,44 @@ def test_export_writes_dots_before_duration_type():
     assert text.index("<dots>1</dots>") < text.index("<durationType>half</durationType>")
 
 
+def test_export_imperfect_breve_before_semibreve_rest_fills_the_bar():
+    """A breve before a semibreve rest in O is imperfect, so the bar fills
+    and MuseScore does not invent a leftover rest."""
+    from xml.etree import ElementTree as ET
+    from lodovico.editions.write_mscz import write_mscx
+    from lodovico.rhythm import read_voice
+    r = read_voice([{"t": "B"}, {"t": "rest", "dur": "S"}], {"sign": "O"})
+    v = {"staves": [{"n": 1, "signature": {}, "events": [
+        {"kind": "clef", "shape": "C", "line": 3},
+        {"kind": "mensur", "sign": "O"},
+        {"kind": "note", "dur": "brevis", "pname": "c", "oct": 4, "minims": r.minims[0]},
+        {"kind": "rest", "dur": "semibrevis", "minims": r.minims[1]},
+    ]}], "flags": [], "mensuration": {"sign": "O"}, "profile": "late16", "title": "Imperfect"}
+    data, _ = write_mscx(v)
+    root = ET.fromstring(data)
+    rests = [el for el in root.iter() if el.tag == "Rest"]
+    notes = [el for el in root.iter() if el.tag == "Chord"]
+    measures = [el for el in root.iter() if el.tag == "Measure"]
+    assert len(notes) == 1
+    assert len(rests) == 1
+    assert measures
+    durs = [c.find("durationType").text for c in notes + rests if c.find("durationType") is not None]
+    assert "breve" in durs
+    assert r.minims[0] == Fr(4)
+
+
+def test_grouped_notes_write_ligature_brackets():
+    from lodovico.editions.write_mscz import write_mscx
+    v = {"staves": [{"n": 1, "signature": {}, "events": [
+        {"kind": "clef", "shape": "C", "line": 3},
+        {"kind": "note", "id": "a", "dur": "brevis", "pname": "c", "oct": 4, "minims": 4, "ligature": 1, "ligOn": True},
+        {"kind": "note", "id": "b", "dur": "brevis", "pname": "d", "oct": 4, "minims": 4, "ligature": 1, "ligOff": True},
+    ]}], "flags": [], "mensuration": {"sign": "C"}, "profile": "late16", "title": "Lig"}
+    data, _ = write_mscx(v)
+    assert b"TextLine" in data
+    assert b"\\ligOn" in data and b"\\ligOff" in data
+
+
 def test_export_leaves_out_suggested_symbols(project):
     """A symbol that is still only a suggestion is not shown in Fair copy, so
     the MuseScore export must leave it out as well."""

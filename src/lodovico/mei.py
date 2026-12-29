@@ -219,6 +219,8 @@ def build(data: ProjectData) -> bytes:
                     tokens.append(f"intent:{r.intent}")
                 if r.clef_change:
                     tokens.append("clef-change")
+                if r.ligature:
+                    tokens.append(f"ligature:{r.ligature}")
                 z.set("type", " ".join(tokens))
                 if r.label:
                     z.set("label", r.label)
@@ -450,6 +452,8 @@ def facsimile_from_mei(data: bytes) -> dict:
                         reg["intent"] = tok[7:]
                     elif tok == "clef-change":
                         reg["clef_change"] = True
+                    elif tok.startswith("ligature:"):
+                        reg["ligature"] = tok[9:]
                 out["regions"].append(reg)
             except (TypeError, ValueError):
                 continue

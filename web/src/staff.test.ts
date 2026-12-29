@@ -22,6 +22,8 @@ import {
   STAFF_PANE_TITLE,
   STAFF_PRINTED_ACCIDENTAL_STEP,
   staffFollowScroll,
+  staffPaneSvgHeight,
+  staffPaneTopRoom,
   STAFF_STEP,
   STAFF_TIME_BEFORE_STEP,
   STAFF_TIME_STEP,
@@ -173,13 +175,13 @@ const tests: Record<string, () => void> = {
       }, flags: [] } },
     });
     const ids = line.marks.filter((m) => !m.carried).map((m) => m.id);
-    // Confirmed notes after the selection stay on the line. A suggestion and
-    // a bar line stay out. The selected note is still the current point.
-    assert.deepEqual(ids, ["c", "n1", "n2", "n4"]);
+    // Confirmed notes after the selection stay on the line. A suggestion
+    // stays out. A bar line is drawn. The selected note is still the current point.
+    assert.deepEqual(ids, ["c", "n1", "bar", "n2", "n4"]);
     assert.equal(line.currentId, "n2");
     assert.equal(line.marks.find((m) => m.id === "n2")?.current, true);
     assert.equal(line.marks.find((m) => m.id === "n4")?.current, false);
-    assert.equal(line.marks.some((m) => m.cls === "barLine"), false);
+    assert.equal(line.marks.some((m) => m.cls === "barLine"), true);
     assert.equal(line.pieceName, "Kyrie");
   },
   nothing_selected_shows_last_staff_of_the_page() {
@@ -829,6 +831,131 @@ const tests: Record<string, () => void> = {
     assert.equal(recenterHorizontal(bounds, center, { x: 10, y: 5 }), 10);
     assert.deepEqual(centreOnPoint({ x: 10, y: 8 }), { x: 10, y: 8 });
     assert.equal(centreOnPoint({ x: Number.NaN, y: 5 }), null);
+  },
+  ficta_printed_sharp_on_b_in_b_flat_shows_natural_above_and_on_repeats() {
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "n1", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("sig", "accid.flat", 90, 4),
+        region("sh", "accid.sharp", 110, 6),
+        region("n1", "note.minima", 130, 6),
+        region("n2", "note.minima", 160, 6),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        sig: { staff: 1, pos: 4, role: "signature", pname: "b" },
+        sh: { staff: 1, pos: 6, role: "source", note: "n1" },
+        n1: { staff: 1, pos: 6, pname: "b", oct: 4, accid: "s", accid_ges: null },
+        n2: { staff: 1, pos: 6, pname: "b", oct: 4, accid: null, accid_ges: null },
+      }, flags: [] } },
+    });
+    assert.equal(line.marks.some((m) => m.id === "sh"), true);
+    assert.equal(line.marks.find((m) => m.id === "n1")?.editorialAbove, "n");
+    assert.equal(line.marks.find((m) => m.id === "n2")?.editorialAbove, "n");
+  },
+  ficta_emended_natural_shows_above() {
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "n1", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("sig", "accid.flat", 90, 4),
+        region("n1", "note.minima", 130, 6, { intent: "emendation" }),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        sig: { staff: 1, pos: 4, role: "signature", pname: "b" },
+        n1: { staff: 1, pos: 6, pname: "b", oct: 4, accid: null, accid_ges: null, editorial: true },
+      }, flags: [] } },
+    });
+    assert.equal(line.marks.find((m) => m.id === "n1")?.editorialAbove, "n");
+  },
+  ficta_plain_notes_with_no_signature_show_nothing() {
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "n1", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("n1", "note.minima", 130, 4),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        n1: { staff: 1, pos: 4, pname: "f", oct: 4, accid: null, accid_ges: null },
+      }, flags: [] } },
+    });
+    assert.equal(line.marks.find((m) => m.id === "n1")?.editorialAbove || null, null);
+  },
+  ficta_printed_natural_is_not_repeated_above_its_own_note() {
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "n1", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("sig", "accid.flat", 90, 4),
+        region("nat", "accid.natural", 110, 6),
+        region("n1", "note.minima", 130, 6),
+        region("n2", "note.minima", 160, 6),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        sig: { staff: 1, pos: 4, role: "signature", pname: "b" },
+        nat: { staff: 1, pos: 6, role: "source", note: "n1" },
+        n1: { staff: 1, pos: 6, pname: "b", oct: 4, accid: "n", accid_ges: null },
+        n2: { staff: 1, pos: 6, pname: "b", oct: 4, accid: null, accid_ges: null },
+      }, flags: [] } },
+    });
+    assert.equal(line.marks.find((m) => m.id === "n1")?.editorialAbove || null, null);
+    assert.equal(line.marks.find((m) => m.id === "n2")?.editorialAbove, "n");
+  },
+  fair_copy_draws_bar_lines_and_still_omits_custos() {
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "n1", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("n1", "note.semibrevis", 120, 4),
+        region("bar", "barLine", 150, 4),
+        region("dbl", "barLine.double", 170, 4),
+        region("cu", "custos", 190, 4),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        n1: { staff: 1, pos: 4 },
+        bar: { staff: 1, pos: 4 },
+        dbl: { staff: 1, pos: 4 },
+        cu: { staff: 1, pos: 4 },
+      }, flags: [] } },
+    });
+    assert.equal(line.marks.some((m) => m.cls === "barLine"), true);
+    assert.equal(line.marks.some((m) => m.cls === "barLine.double"), true);
+    assert.equal(line.marks.some((m) => m.cls === "custos"), false);
+  },
+  top_room_stays_zero_when_nothing_rises_above() {
+    assert.equal(staffPaneTopRoom([{ cls: "note.semibrevis", pos: 4 }]), 0);
+    assert.equal(staffPaneSvgHeight(0), STAFF_PANE_SP * 13);
+    const high = staffPaneTopRoom([{ cls: "note.minima", pos: 8, stemUp: true, editorialAbove: "n" }]);
+    assert.ok(high > 0);
+    assert.ok(staffPaneSvgHeight(high) > STAFF_PANE_SP * 13);
+  },
+  ligature_marks_the_group_ends() {
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "n1", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("n1", "note.brevis", 120, 4, { ligature: "lig-a" }),
+        region("n2", "note.brevis", 150, 5, { ligature: "lig-a" }),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        n1: { staff: 1, pos: 4 },
+        n2: { staff: 1, pos: 5 },
+      }, flags: [] } },
+    });
+    assert.equal(line.marks.find((m) => m.id === "n1")?.ligStart, true);
+    assert.equal(line.marks.find((m) => m.id === "n2")?.ligEnd, true);
   },
 };
 

@@ -154,12 +154,30 @@ def register_pages(app: FastAPI, ctx: ServiceContext) -> None:
         return {"forgotten": n}
 
     @app.delete("/api/p/{h}/pages/{pid}/symbols")
-    def clear_page_symbols(h: str, pid: str) -> dict:
+    def clear_page_symbols(h: str, pid: str, scope: str = "symbols") -> dict:
         proj = _project(h)
         if proj.data.page(pid) is None:
             raise E.UsageError("There is no such page in this project.")
+        if scope == "all":
+            result = ops.clear_page(proj, pid)
+            _changed(h, proj)
+            jobs.notify_event({"type": "layout", "handle": h, "page": pid})
+            return result
+        if scope not in ("symbols", "", None):
+            raise E.UsageError("Say whether to clear the symbols only, or the whole page (scope=all).")
         result = ops.clear_page_symbols(proj, pid)
         _changed(h, proj)
+        return result
+
+    @app.post("/api/p/{h}/pages/{pid}/restore")
+    def restore_page(h: str, pid: str, body: dict) -> dict:
+        """Put back a page that Clear page wiped. The screens send the snapshot from that wipe."""
+        proj = _project(h)
+        if proj.data.page(pid) is None:
+            raise E.UsageError("There is no such page in this project.")
+        result = ops.restore_page(proj, pid, body.get("snapshot") if isinstance(body, dict) else None)
+        _changed(h, proj)
+        jobs.notify_event({"type": "layout", "handle": h, "page": pid})
         return result
 
     @app.delete("/api/p/{h}/pages/{pid}")

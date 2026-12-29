@@ -524,7 +524,7 @@ async function insertAt(cls: string, pos: number, acc: "s" | "f" | "n" | null) {
       await addSymbol(pageId, ab, ACC_CLASS[acc], pos, "user-click", false);
       setState({ noteAcc: "" });
     }
-    const box = clampBox(boxAround(cls, spot.x, y, spot.space));
+    const box = clampBox(boxAround(cls, spot.x, y, spot.space, { pos }));
     const keepsPos = cls.startsWith("note.") || cls === "custos" || cls.startsWith("accid.") || cls.startsWith("rest.") || isTimeSign(cls);
     const made = await addSymbol(pageId, box, cls, keepsPos ? pos : null, "user-click", false);
     if (!made) return;

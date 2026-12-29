@@ -268,6 +268,21 @@ def test_gabrieli_owner_verified_reading():
     assert [e["x"] for e in ver["staves"][1]["valid_syncopations"]][-1] == 996
 
 
+def test_breve_before_semibreve_rest_is_imperfect_in_triple_time():
+    r = read_voice([{"t": "B"}, {"t": "rest", "dur": "S"}, {"t": "S"}], {"sign": "O"})
+    assert vals(r)[0] == "4"
+
+
+def test_two_breves_stay_perfect_in_triple_time():
+    r = read_voice([{"t": "B"}, {"t": "B"}], {"sign": "O"})
+    assert vals(r) == ["6", "6"]
+
+
+def test_unreadable_then_breve_and_semibreve_rest_still_imperfects():
+    r = read_voice([{"t": "rest", "dur": "X"}, {"t": "B"}, {"t": "rest", "dur": "S"}], {"sign": "O"})
+    assert vals(r)[-2] == "4"
+
+
 def test_black_minim_read_as_semiminim_in_late16_but_not_in_minor_colour():
     """Iubilemus partbooks: the model's 'coloured minim' is the semiminim's shape (filled head, no
     flag); every one of the 40 aligned with the owner's edition is a semiminim there."""

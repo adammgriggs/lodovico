@@ -275,6 +275,9 @@ class Region(_Strict):
     # None = follow the printed box (or the usual rule). True = stem up.
     # False = stem down. Only minima, semiminima, fusa and semifusa keep this.
     stem_up: bool | None = None
+    # Notes the person has joined into one ligature share this group name.
+    # Empty means the note stands alone. Only a note may carry a group name.
+    ligature: str | None = Field(default=None, max_length=40)
     edited: str = Field(default="", max_length=40)   # when the person last corrected this symbol (UTC, ...Z)
     was: str = Field(default="", max_length=40)      # the class the reader gave, before the person changed it
     # "reading": Lodovico misread the page (may train the staff reader).
@@ -325,9 +328,15 @@ class Region(_Strict):
                     raise ValueError(spec["model_error"])
             if self.intent not in ("", "reading", "emendation"):
                 raise ValueError("intent must be reading or emendation")
+            if self.ligature:
+                if not str(self.cls or "").startswith("note."):
+                    raise ValueError("only a note can belong to a ligature group")
+                if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", self.ligature):
+                    raise ValueError("bad ligature group name")
         elif (self.cls or self.was or self.pos is not None
               or any(getattr(self, spec["field"]) is not None for spec in BOOL_SYMBOL_ATTRS)
-              or self.intent or self.clef_change or self.lyrics or self.figured_bass):
+              or self.intent or self.clef_change or self.lyrics or self.figured_bass
+              or self.ligature):
             raise ValueError("only symbol regions have a symbol class, position or accidental setting")
         if self.clef_change and not (self.kind == "symbol" and str(self.cls).startswith("clef.")):
             raise ValueError("only a clef can be marked as a deliberate clef change")

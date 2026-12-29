@@ -5,19 +5,11 @@
 // snaps to the nearest line, because that line is the clef: position 0 is C1
 // or the bottom line, 2 is G2, 4 is F3, 6 is C4 or F4.
 //
-// Horizontal: a grid of half a staff space. The grid starts at the nearest
-// symbol already on that staff to the left of the pointer, so later notes
-// stay on the same ticks as the notes before them. If nothing sits to the
-// left, the grid starts at the left end of the staff. If the pointer is
-// within 0.4 staff spaces of the centre of another symbol on the same staff,
-// that centre wins over the grid, so a dot or an accidental can line up with
-// a note and stacked rests share one upright line.
-//
-// Alt turns both snaps off. The point is used as given and no staff position
-// is stored. Ligatures are not snapped: one staff step cannot describe them.
+// Sideways, the click keeps the pointer's x, or a best-fit on the ink when
+// the page image is available (see inkfit.ts). Alt keeps the raw cursor x.
+// Vertical snap still runs. Ligatures are not snapped: one staff step cannot
+// describe them.
 
-export const MAGNET_SPACES = 0.4;
-export const GRID_SPACES = 0.5;
 export const POS_MIN = -12;
 export const POS_MAX = 20;
 
@@ -169,58 +161,6 @@ export function ledgerPositions(pos: number): number[] {
   return out;
 }
 
-function centresOnStaff(layout: { staves?: unknown } | null, regions: RegionLike[] | null, staffIndex: number, excludeId: string | null): { id: string; x: number }[] {
-  const out: { id: string; x: number }[] = [];
-  if (!Array.isArray(regions)) return out;
-  for (const r of regions) {
-    if (!r || (r.kind && r.kind !== "symbol")) continue;
-    const id = r.id == null ? "" : String(r.id);
-    if (excludeId && id === excludeId) continue;
-    const x = num(r.x);
-    const y = num(r.y);
-    const w = num(r.w);
-    const h = num(r.h);
-    if (x == null || y == null || w == null || h == null || w <= 0 || h <= 0) continue;
-    let st: StaffHit | null = null;
-    try {
-      st = staffAt(layout, x + w / 2, y + h / 2);
-    } catch {
-      st = null;
-    }
-    if (!st || st.index !== staffIndex) continue;
-    out.push({ id, x: x + w / 2 });
-  }
-  return out;
-}
-
-/** Grid of half a staff space, then a magnetic pull to a neighbour's centre. */
-export function snapX(x: number, space: number, x0: number, neighbours: { id?: string; x: number }[] | null): number {
-  if (!Number.isFinite(x) || !(space > 1)) return Number.isFinite(x) ? x : 0;
-  const half = space * GRID_SPACES;
-  // Start the grid at the nearest symbol to the left, so a drifted run of
-  // notes still lands on half-space ticks from the note before it. The left
-  // end of the staff is used only when nothing sits to the left.
-  const fallback = Number.isFinite(x0) ? x0 : 0;
-  let origin = fallback;
-  let left: number | null = null;
-  for (const n of neighbours || []) {
-    if (!n || !Number.isFinite(n.x) || n.x > x) continue;
-    if (left == null || n.x > left) left = n.x;
-  }
-  if (left != null) origin = left;
-  const grid = origin + Math.round((x - origin) / half) * half;
-  const reach = MAGNET_SPACES * space;
-  const hits: { id: string; x: number; d: number }[] = [];
-  for (const n of neighbours || []) {
-    if (!n || !Number.isFinite(n.x)) continue;
-    const d = Math.abs(x - n.x);
-    if (d <= reach + 1e-6) hits.push({ id: n.id == null ? "" : String(n.id), x: n.x, d });
-  }
-  if (!hits.length) return grid;
-  hits.sort((a, b) => a.d - b.d || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return hits[0].x;
-}
-
 export function placeAt(
   cls: string,
   x: number,
@@ -232,7 +172,6 @@ export function placeAt(
   const fx = Number.isFinite(x) ? x : 0;
   const fy = Number.isFinite(y) ? y : 0;
   const alt = !!(opts && opts.alt);
-  const excludeId = (opts && opts.excludeId) || null;
   let st: StaffHit | null = null;
   try {
     st = staffAt(layout, fx, fy);
@@ -242,7 +181,8 @@ export function placeAt(
   // A ligature keeps the click, including the staff (so its box can be sized), and does not snap.
   if (!storesPlace(cls)) return { x: fx, y: fy, pos: null, anchor: null, st, snapped: false, free: false };
   if (!st) return { x: fx, y: fy, pos: null, anchor: null, st: null, snapped: false, free: alt };
-  if (alt) return { x: fx, y: fy, pos: null, anchor: null, st, snapped: false, free: true };
+  // Alt keeps the raw cursor x. Vertical snap still runs, so the sign sits
+  // on a line or a space.
   let pos = st.pos;
   const raw = typeof st.raw === "number" ? st.raw : st.pos;
   // Round to a line from the real height, not from an already-rounded step.
@@ -261,14 +201,8 @@ export function placeAt(
     pos = 2;
   }
   const ySnap = yForPos(st, pos);
-  let xSnap = fx;
-  try {
-    xSnap = snapX(fx, st.space, st.x0, centresOnStaff(layout, regions, st.index, excludeId));
-  } catch {
-    xSnap = fx;
-  }
-  if (!Number.isFinite(xSnap) || !Number.isFinite(ySnap)) {
+  if (!Number.isFinite(fx) || !Number.isFinite(ySnap)) {
     return { x: fx, y: fy, pos: null, anchor: null, st, snapped: false, free: false };
   }
-  return { x: xSnap, y: ySnap, pos, anchor: pos, st, snapped: true, free: false };
+  return { x: fx, y: ySnap, pos, anchor: pos, st, snapped: true, free: alt };
 }

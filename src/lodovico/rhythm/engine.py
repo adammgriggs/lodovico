@@ -344,7 +344,7 @@ def _prev_item(items, i):
     return items[j] if j >= 0 else None
 
 
-def _choices(items, i, pos, pa_base, settings: Settings):
+def _choices(items, i, pos, pa_base, settings: Settings, prefer_imperfect_rest: bool = False):
     """[(label, value, cost, pa_base_after, rule)] for item i at grid position pos."""
     it = items[i]
     if it.kind == "dot":
@@ -382,8 +382,17 @@ def _choices(items, i, pos, pa_base, settings: Settings):
             return [("rest", P * it.count, Fr(0) if pos == 0 else off, None, "IM5")]
         # similis ante similem: a B before a B (or a B rest) is perfect; a following L allows imperfection
         similar_next = nxt is not None and nxt.sp == "B" and nxt.colored is not True
-        out = [("perfect", P, Fr(0) if pos == 0 else off, None, "IM1/IM2")]
-        if pos == 0 and nxt is not None and nxt.sp in SMALL:
+        perfect_cost = Fr(0) if pos == 0 else off
+        # When a first reading does not fill the bar, a second pass makes a
+        # perfect breve before a smaller rest expensive, so the breve is read
+        # as imperfect and the rest can finish the perfection.
+        if prefer_imperfect_rest and pos == 0 and nxt is not None and nxt.kind == "rest" and nxt.sp in SMALL:
+            perfect_cost = Fr(2)
+        out = [("perfect", P, perfect_cost, None, "IM1/IM2")]
+        # A semibreve rest has species S, the same as a semibreve note, so it
+        # counts as a smaller value that can imperfect the breve before it.
+        nxt_small = nxt is not None and nxt.sp in SMALL
+        if pos == 0 and nxt_small:
             out.append(("imperfect a.p.p.", Fr(4), Fr(1, 2) + (Fr(10) if similar_next else 0), None, "IM3"))
         if pos == 2 and prv is not None and prv.sp in SMALL:
             out.append(("imperfect a.p.a.", Fr(4), Fr(3, 2) + (Fr(10) if similar_next else 0), None, "IM3/IM4"))
@@ -397,11 +406,60 @@ def _choices(items, i, pos, pa_base, settings: Settings):
     return out
 
 
+def _item_unreadable(it) -> bool:
+    return bool(it.review) or (it.kind in ("note", "rest") and it.sp is None)
+
+
 def _read_perfect(sec: Section, entries, flags, settings: Settings, open_end: bool):
     items = sec.items
     n = len(items)
-    if any(it.review or (it.kind in ("note", "rest") and it.sp is None) for it in items):
-        return {}
+    if any(_item_unreadable(it) for it in items):
+        # A gap in the middle used to throw the whole section away, and every
+        # breve then fell back to perfect. Split at the unread items and still
+        # solve each readable run. The run before a gap may end inside a
+        # perfection, because the missing symbol might have filled it.
+        vals: dict[int, Fr] = {}
+        i = 0
+        while i < n:
+            if _item_unreadable(items[i]):
+                i += 1
+                continue
+            j = i
+            while j < n and not _item_unreadable(items[j]):
+                j += 1
+            run_open = open_end or j < n
+            sub = Section(sec.tempus, sec.factor, items=items[i:j], review=sec.review,
+                          label=sec.label, bare3=sec.bare3)
+            vals.update(_read_perfect_run(sub, entries, flags, settings, run_open))
+            i = j
+        return vals
+    return _read_perfect_run(sec, entries, flags, settings, open_end)
+
+
+def _read_perfect_run(sec: Section, entries, flags, settings: Settings, open_end: bool):
+    first_flags: list = []
+    vals, filled = _solve_perfect_run(sec, entries, first_flags, settings, open_end, False)
+    items = sec.items
+    needs_retry = (not filled) and any(
+        it.kind == "note" and it.sp == "B" and (nxt := _next_item(items, i)) is not None
+        and nxt.kind == "rest" and nxt.sp in SMALL
+        for i, it in enumerate(items)
+    )
+    if needs_retry:
+        second_flags: list = []
+        vals2, filled2 = _solve_perfect_run(sec, entries, second_flags, settings, open_end, True)
+        if vals2:
+            flags.extend(second_flags)
+            return vals2
+    flags.extend(first_flags)
+    return vals
+
+
+def _solve_perfect_run(sec: Section, entries, flags, settings: Settings, open_end: bool, prefer_imperfect_rest: bool):
+    items = sec.items
+    n = len(items)
+    if any(_item_unreadable(it) for it in items):
+        return {}, False
     # forward: layers of states (pos, pa_base) -> best cost; keep every edge for the backward pass
     layers = [{(Fr(0), None): Fr(0)}]
     edges = []          # per item: list of (state, choice, new_state, cost)
@@ -410,7 +468,7 @@ def _read_perfect(sec: Section, entries, flags, settings: Settings, open_end: bo
         ed = []
         for st, c in layers[-1].items():
             pos, pa = st
-            for ch in _choices(items, i, pos, pa, settings):
+            for ch in _choices(items, i, pos, pa, settings, prefer_imperfect_rest):
                 label, v, cost, pa2, rule = ch
                 ns = ((pos + v) % P, pa2)
                 ed.append((st, ch, ns, cost))
@@ -440,7 +498,7 @@ def _read_perfect(sec: Section, entries, flags, settings: Settings, open_end: bo
     start = (Fr(0), None)
     best = back[0].get(start)
     if best is None:
-        return {}
+        return {}, False
     # follow the best path
     path = []
     st = start
@@ -457,7 +515,8 @@ def _read_perfect(sec: Section, entries, flags, settings: Settings, open_end: bo
             flags.append(Flag("OUT_OF_PROFILE", "review", [items[k].entry for k in big],
                               "This passage needs a long imperfected by a smaller note (ad partem; Apel pp. 111-112), "
                               "which is outside the late16 profile: not read, for review.", "IM8"))
-            return {}
+            return {}, False
+    filled = st[0] == 0 or elastic
     if end_cost(st) > 0:
         flags.append(Flag("TOTAL", "review", [it.entry for it in items if it.entry is not None][-1:],
                           f"The values do not fill whole perfections: the passage ends {st[0]} minim(s) into a perfection. "
@@ -493,7 +552,7 @@ def _read_perfect(sec: Section, entries, flags, settings: Settings, open_end: bo
         if ch[2] >= 6 and ch[0] in ("perfect", "rest", "perfect-level"):
             flags.append(Flag("SYNCOPATION", "note", [it.entry],
                               "A perfect value that does not start a perfection (syncopation): check it.", "IM9"))
-    return vals
+    return vals, filled
 
 
 # ------------------------------------------------------------- the whole voice

@@ -66,7 +66,7 @@ const offs = [
     if (carryRef.current) { setCarry(null); return; }
     if (dragRef.current) setDrag(null);
     else if (getState().tool === "add") setState({ tool: "select" });
-    else setState({ regionId: null, syllableId: null });
+    else setState({ regionId: null, regionIds: [], syllableId: null });
   }),
   onAction("edit.undo", () => void undo().catch(showError)),
   onAction("edit.redo", () => void redo().catch(showError)),

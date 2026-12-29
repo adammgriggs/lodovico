@@ -92,4 +92,43 @@ def tokens_from_symbols(symbols: list[dict], *, black_minim: str = "coloured"
         else:
             toks.append({"t": "?" + c})          # ligatures, figures, 'other': flagged for review
         src.append(k)
-    return toks, src, mens
+    # Consecutive notes that share a ligature group name become one ligature
+    # token. Each note keeps its own written value, because a hand-made group
+    # has no tails to read.
+    grouped: list[dict] = []
+    grouped_src: list[int | None] = []
+    i = 0
+    while i < len(toks):
+        k = src[i]
+        lig = None
+        if isinstance(k, int) and 0 <= k < len(symbols):
+            lig = symbols[k].get("ligature") or None
+        if lig and toks[i].get("t") in NOTE.values():
+            notes = []
+            members: list[int] = []
+            j = i
+            while j < len(toks):
+                kj = src[j]
+                if not isinstance(kj, int) or kj < 0 or kj >= len(symbols):
+                    break
+                if (symbols[kj].get("ligature") or None) != lig:
+                    break
+                if toks[j].get("t") not in NOTE.values():
+                    break
+                step = symbols[kj].get("user_pos")
+                if step is None:
+                    step = symbols[kj].get("pos")
+                if step is None:
+                    step = 0
+                notes.append({"step": step, "sp": toks[j]["t"]})
+                members.append(kj)
+                j += 1
+            if len(notes) >= 2:
+                grouped.append({"t": "lig", "notes": notes, "symbols": members, "ligature": lig})
+                grouped_src.append(members[0])
+                i = j
+                continue
+        grouped.append(toks[i])
+        grouped_src.append(src[i])
+        i += 1
+    return grouped, grouped_src, mens

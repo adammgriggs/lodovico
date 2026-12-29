@@ -4,6 +4,7 @@
 // ancient-notation glyphs). A few signs have no Parmesan drawing (natural,
 // double sharp, double flat, fermata, signum, ligatures, bar lines, and
 // proportion figures). Those keep the earlier simple shapes.
+import { boxExtents } from "../palette";
 import { ledgerPositions } from "../snap";
 import { PARMESAN, type ParmesanGlyph } from "./parmesan";
 
@@ -268,7 +269,70 @@ function cClefGlyph(pos: number): string {
   return "clefs.petrucci.c5";
 }
 
-export function SignGlyph({ cls, sp, pos, glyphs = PARMESAN }: { cls: string; sp: number; pos: number; glyphs?: GlyphMap }) {
+const CLEF_BBOX = new Map<string, { x: number; y: number; w: number; h: number }>();
+
+/** Glyph bounding box in the path's own units. Cached per glyph name. */
+export function glyphBBox(name: string, glyphs: GlyphMap = PARMESAN): { x: number; y: number; w: number; h: number } | null {
+  const hit = CLEF_BBOX.get(name);
+  if (hit) return hit;
+  const g = glyphs[name];
+  if (!g) return null;
+  let box: { x: number; y: number; w: number; h: number } | null = null;
+  if (g.w > 0 && g.h > 0 && Number.isFinite(g.x) && Number.isFinite(g.y)) {
+    box = { x: g.x, y: g.y, w: g.w, h: g.h };
+  } else {
+    box = pathBBox(g.d);
+  }
+  if (box) CLEF_BBOX.set(name, box);
+  return box;
+}
+
+function pathBBox(d: string): { x: number; y: number; w: number; h: number } | null {
+  const nums = d.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/gi);
+  if (!nums || nums.length < 2) return null;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (let i = 0; i + 1 < nums.length; i += 2) {
+    const x = Number(nums[i]), y = Number(nums[i + 1]);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  }
+  if (!(maxX > minX) || !(maxY > minY)) return null;
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+export type FittedClef = { x: number; y: number; w: number; h: number; scale: number; tx: number; ty: number };
+
+/**
+ * Scale and place a clef so its outline sits inside the class box.
+ * Height matches the box; width uses the smaller scale if the glyph is wide.
+ * The outline is centred on the anchor, and its top sits at -above.
+ */
+export function fittedClefBox(cls: string, name: string, sp: number, glyphs: GlyphMap = PARMESAN): FittedClef | null {
+  const box = glyphBBox(name, glyphs);
+  if (!box || !(sp > 0) || !(box.w > 0) || !(box.h > 0)) return null;
+  const e = boxExtents(cls);
+  const boxW = (e.left + e.right) * sp;
+  const boxH = (e.above + e.below) * sp;
+  if (!(boxW > 0) || !(boxH > 0)) return null;
+  const scale = Math.min(boxH / box.h, boxW / box.w);
+  const w = box.w * scale;
+  const h = box.h * scale;
+  const x = -w / 2;
+  const y = -e.above * sp;
+  return { x, y, w, h, scale, tx: x - box.x * scale, ty: y - box.y * scale };
+}
+
+function FittedClefGlyph({ cls, name, sp, glyphs }: { cls: string; name: string; sp: number; glyphs: GlyphMap }) {
+  const g = glyphs[name];
+  const fit = fittedClefBox(cls, name, sp, glyphs);
+  if (!g || !fit) return null;
+  return <path class="shadow-head" transform={`translate(${fit.tx},${fit.ty}) scale(${fit.scale})`} d={g.d} />;
+}
+
+export function SignGlyph({ cls, sp, pos, glyphs = PARMESAN, fitClefToBox = false }: { cls: string; sp: number; pos: number; glyphs?: GlyphMap; fitClefToBox?: boolean }) {
   if (cls === "accid.flat" && glyphs["accidentals.mensuralM1"]) {
     return <ParmesanPath name="accidentals.mensuralM1" sp={sp} centerX={true} glyphs={glyphs} />;
   }
@@ -331,8 +395,9 @@ export function SignGlyph({ cls, sp, pos, glyphs = PARMESAN }: { cls: string; sp
       </g>
     );
   }
-  if (cls === "clef.C") {
+  if (cls === "clef.C" || (fitClefToBox && cls.startsWith("clef.C"))) {
     const name = cClefGlyph(pos);
+    if (fitClefToBox && glyphs[name]) return <FittedClefGlyph cls={cls} name={name} sp={sp} glyphs={glyphs} />;
     return glyphs[name] ? <ParmesanPath name={name} sp={sp} centerX={true} glyphs={glyphs} /> : (
       <g>
         <rect class="shadow-head" x={-sp * 0.28} y={-sp * 0.95} width={sp * 0.5} height={sp * 0.7} />
@@ -340,7 +405,8 @@ export function SignGlyph({ cls, sp, pos, glyphs = PARMESAN }: { cls: string; sp
       </g>
     );
   }
-  if (cls === "clef.F") {
+  if (cls === "clef.F" || (fitClefToBox && cls.startsWith("clef.F"))) {
+    if (fitClefToBox && glyphs["clefs.petrucci.f"]) return <FittedClefGlyph cls={cls} name="clefs.petrucci.f" sp={sp} glyphs={glyphs} />;
     return glyphs["clefs.petrucci.f"] ? <ParmesanPath name="clefs.petrucci.f" sp={sp} centerX={true} glyphs={glyphs} /> : (
       <g>
         <path class="shadow-ink" d={`M ${sp * 0.15} ${-sp * 0.7} c ${-sp * 0.9} ${sp * 0.15}, ${-sp * 0.2} ${sp * 1.3}, ${sp * 0.15} ${sp * 0.85}`} />
@@ -349,7 +415,8 @@ export function SignGlyph({ cls, sp, pos, glyphs = PARMESAN }: { cls: string; sp
       </g>
     );
   }
-  if (cls === "clef.G") {
+  if (cls === "clef.G" || (fitClefToBox && cls.startsWith("clef.G"))) {
+    if (fitClefToBox && glyphs["clefs.petrucci.g"]) return <FittedClefGlyph cls={cls} name="clefs.petrucci.g" sp={sp} glyphs={glyphs} />;
     return glyphs["clefs.petrucci.g"] ? <ParmesanPath name="clefs.petrucci.g" sp={sp} centerX={true} glyphs={glyphs} /> : (
       <path class="shadow-ink" d={
         `M ${sp * 0.02} ${sp * 0.05}
@@ -379,7 +446,7 @@ export function SignGlyph({ cls, sp, pos, glyphs = PARMESAN }: { cls: string; sp
   return <circle class="shadow-head" cx="0" cy="0" r={sp * 0.28} />;
 }
 
-export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp, glyphs = PARMESAN, stemCentered = false, stemWidth, stemReach }: { cls: string; pos: number; sp: number; sx: number; sy: number; free: boolean; ix: number; iy: number; stemUp?: boolean; glyphs?: GlyphMap; stemCentered?: boolean; stemWidth?: number; stemReach?: number }) {
+export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp, glyphs = PARMESAN, stemCentered = false, stemWidth, stemReach, fitClefToBox = false }: { cls: string; pos: number; sp: number; sx: number; sy: number; free: boolean; ix: number; iy: number; stemUp?: boolean; glyphs?: GlyphMap; stemCentered?: boolean; stemWidth?: number; stemReach?: number; fitClefToBox?: boolean }) {
   const ledgers = free ? [] : ledgerPositions(pos);
   const half = sp * 1.25;
   const ixText = Number.isFinite(ix) ? String(Math.round(ix * 100) / 100) : "";
@@ -390,7 +457,7 @@ export function ShadowMark({ cls, pos, sp, sx, sy, free, ix, iy, stemUp, glyphs 
       {ledgers.map((p) => (
         <line key={p} class="shadow-ledger" data-testid="shadow-ledger" x1={-half} x2={half} y1={((pos - p) * sp) / 2} y2={((pos - p) * sp) / 2} />
       ))}
-      {cls.startsWith("rest.") ? <RestGlyph cls={cls} sp={sp} glyphs={glyphs} /> : cls.startsWith("note.") ? <NoteGlyph cls={cls} pos={pos} sp={sp} stemUp={stemUp} glyphs={glyphs} stemCentered={stemCentered} stemWidth={stemWidth} stemReach={stemReach} /> : <SignGlyph cls={cls} sp={sp} pos={pos} glyphs={glyphs} />}
+      {cls.startsWith("rest.") ? <RestGlyph cls={cls} sp={sp} glyphs={glyphs} /> : cls.startsWith("note.") ? <NoteGlyph cls={cls} pos={pos} sp={sp} stemUp={stemUp} glyphs={glyphs} stemCentered={stemCentered} stemWidth={stemWidth} stemReach={stemReach} /> : <SignGlyph cls={cls} sp={sp} pos={pos} glyphs={glyphs} fitClefToBox={fitClefToBox} />}
     </g>
   );
 }

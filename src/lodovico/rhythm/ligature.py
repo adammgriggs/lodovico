@@ -41,6 +41,18 @@ def species(notes: list) -> tuple[list[str | None], list[str], list[int]]:
             review.append("two notes of the same pitch inside a ligature: probably a recognition error (LG10)")
     if review:
         return [None] * n, review, []
+    # When the notes were marked as a group by hand, each one already has its
+    # own written value and no tails were read. Keep those values. Do not guess
+    # a longa or a c.o.p. pair from the pitch direction alone.
+    own = []
+    no_tails = all(nt.get("tail_left") in (None, "") and nt.get("tail_right") in (None, "") for nt in notes)
+    if no_tails:
+        for nt in notes:
+            sp = nt.get("sp") or nt.get("dur")
+            if sp in ("Mx", "L", "B", "S", "M", "Sm", "F", "Sf"):
+                own.append(sp)
+        if len(own) == n:
+            return own, [], []
     if n == 2 and notes[0].get("oblique_to_next") and steps[1] > steps[0]:
         return [None] * n, ["an ascending oblique binaria: theorists disagree (B B or L B; Apel p. 90 n. 1)"], []
     cop2 = []

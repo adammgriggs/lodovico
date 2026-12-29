@@ -14,7 +14,9 @@ import { spell } from "../notenames";
 import { nextSymbol, readingOrder, showSymbol } from "../review";
 import { acceptRegion, addSymbol, changeRegion, correctSymbol, createRegion, deleteRegion, detectLayout, detectSymbols, KIND_COLOURS, KINDS, loadLayout, loadReading, loadVocabulary, pageRegions, refresh, rejectRegion, stepPage, stepPitch, stepSymbolValue, toggleDot, toggleHeeded, turnPage, vocabulary } from "../project";
 import { cycleEnharmonic, cycleMensuration, durationLabel, enterLetter, enterMensuration, enterRest, leaveNoteInput, octaveSelected, setDuration, setNoteLayout, stepSelected, toggleAccidental, toggleColourKey, toggleDotKey, toggleNoteInput, cursorSpot } from "../noteinput";
-import { boxAround, hasPosition, PALETTE } from "../palette";
+import { boxAround, boxExtents, hasPosition, isStemmedNote, PALETTE } from "../palette";
+import { fitBlob, fitNotehead, lineYAt, stableNotehead, stemFromInk, type InkImage, type StableHead } from "../inkfit";
+import { cropPageInk, darknessFromRgba, type PageInk } from "../pageink";
 import { pickPalette } from "../paletteui";
 import { placeAt, staffAt, staffBandY, storesPlace, yForPos } from "../snap";
 import { getState, setState, showError, toast, useStore } from "../store";
@@ -23,6 +25,37 @@ import { applyResize, clampBox, cycleStack, HANDLES, machineRead, MIN_SIZE, norm
 import { boxesLayer, overlayLayers, ShadowMark } from "./overlays";
 import { updateSettings } from "../settings";
 import { centreOnPoint, clampZoom, clientPoint, FOLLOW_SECONDS, jumpFromInset, osdOptions, panByWheel, pointInElement, recenterHorizontal, staffVerticalTarget, wheelPixels, zoomAtPixel, type Xf } from "./viewport";
+
+type TileInfo = { key: string; width: number; height: number; tileSize: number; overlap: number; maxLevel: number };
+
+/** Stitch the highest-resolution tiles into one native-size darkness buffer. */
+async function loadNativePageInk(handle: string, info: TileInfo): Promise<PageInk | null> {
+  const w = info.width, h = info.height;
+  if (!(w > 1) || !(h > 1)) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  const tile = info.tileSize;
+  const overlap = info.overlap;
+  const cols = Math.ceil(w / tile);
+  const rows = Math.ceil(h / tile);
+  for (let ty = 0; ty < rows; ty++) {
+    for (let tx = 0; tx < cols; tx++) {
+      const res = await fetch(`/api/p/${handle}/tiles/${info.key}/${info.maxLevel}/${tx}_${ty}.jpg`, { credentials: "same-origin" });
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      const bmp = await createImageBitmap(blob);
+      const x0 = Math.max(0, tx * tile - overlap);
+      const y0 = Math.max(0, ty * tile - overlap);
+      ctx.drawImage(bmp, x0, y0);
+      bmp.close();
+    }
+  }
+  const pix = ctx.getImageData(0, 0, w, h).data;
+  return { width: w, height: h, data: darknessFromRgba(pix, w * h) };
+}
 import { ContextMenu, emptyMenuEntries, symbolMenuEntries, type ContextMenuState } from "./contextmenu";
 import { registerFacsimileKeys } from "./facsimileKeys";
 import { ProgressButton } from "../progress";
@@ -66,6 +99,7 @@ export function FacsimilePanel() {
   const project = useStore((s) => s.project);
   const pageId = useStore((s) => s.pageId);
   const regionId = useStore((s) => s.regionId);
+  const regionIds = useStore((s) => s.regionIds);
   const tool = useStore((s) => s.tool);
   const jobs = useStore((s) => s.jobs);
   const newKind = useStore((s) => s.newKind);
@@ -99,30 +133,15 @@ export function FacsimilePanel() {
   regionsRef.current = regions;
   const altRef = useRef(false);
   const [alt, setAlt] = useState(false);
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if (e.key !== "Alt" || e.repeat) return;
-      altRef.current = true;
-      setAlt(true);
-    };
-    const up = (e: KeyboardEvent) => {
-      if (e.key !== "Alt") return;
-      altRef.current = false;
-      setAlt(false);
-    };
-    const blur = () => {
-      altRef.current = false;
-      setAlt(false);
-    };
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    window.addEventListener("blur", blur);
-    return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-      window.removeEventListener("blur", blur);
-    };
-  }, []);
+  const hoverFitRef = useRef<{ x: number; y: number; alt: boolean; place: ReturnType<typeof placeAt>; stemUp?: boolean } | null>(null);
+  const lastHeadRef = useRef<StableHead | null>(null);
+  const pageInkRef = useRef<(PageInk & { pageId: string }) | null>(null);
+  const pageInkLoad = useRef(0);
+  const hoverFitRaf = useRef(0);
+  const refreshHoverShadow = () => {
+    const raw = hoverRaw.current;
+    if (raw) setHover({ x: raw.x, y: raw.y });
+  };
   const paletteCls = useStore((s) => s.paletteCls);
   const reading = useStore((s) => s.reading);
   const noteInput = useStore((s) => s.noteInput);
@@ -183,30 +202,55 @@ export function FacsimilePanel() {
     v.addHandler("canvas-click" as any, (e: any) => {
       const oe = e.originalEvent as MouseEvent | undefined;
       if (oe && pointInElement(v.navigator?.element, oe.clientX, oe.clientY)) return;
-      if (e.quick && getState().tool === "select") setState({ regionId: null });
+      if (e.quick && getState().tool === "select") setState({ regionId: null, regionIds: [] });
     });
-    // The inset never drags the page. A plain click recentres the main view on that spot.
+    // A click on the inset jumps the main view. Press-and-drag pans it continuously.
     const stopInsetNav = (e: any) => { e.preventDefaultAction = true; };
     v.addHandler("navigator-click" as any, stopInsetNav);
     v.addHandler("navigator-drag" as any, stopInsetNav);
     const wrap = wrapRef.current;
     let insetDown: { x: number; y: number } | null = null;
+    let insetDragged = false;
     const onInsetPointer = (e: Event) => {
       const p = clientPoint(e);
-      if (!p || !pointInElement(viewerRef.current?.navigator?.element, p.x, p.y)) return;
+      const nav = viewerRef.current?.navigator?.element as HTMLElement | undefined;
+      if (e.type === "pointermove" || e.type === "mousemove") {
+        if (!insetDown || !p) return;
+        const moved = Math.hypot(p.x - insetDown.x, p.y - insetDown.y);
+        if (moved >= 6) insetDragged = true;
+        if (insetDragged) {
+          e.preventDefault();
+          e.stopPropagation();
+          jumpFromInset(viewerRef.current, p.x, p.y);
+        }
+        return;
+      }
+      if (e.type === "pointerup" || e.type === "mouseup" || e.type === "pointercancel") {
+        if (!insetDown) return;
+        const start = insetDown;
+        insetDown = null;
+        if (nav && "releasePointerCapture" in nav) {
+          try { (nav as HTMLElement).releasePointerCapture((e as PointerEvent).pointerId); } catch { /* already released */ }
+        }
+        if (!insetDragged && p) jumpFromInset(viewerRef.current, start.x, start.y);
+        insetDragged = false;
+        return;
+      }
+      if (!p || !pointInElement(nav, p.x, p.y)) return;
       e.preventDefault();
       e.stopPropagation();
       if ((e.type === "pointerdown" || e.type === "mousedown") && wrap && document.activeElement !== wrap && !wrap.contains(document.activeElement)) {
         wrap.focus({ preventScroll: true });
       }
-      if (e.type === "pointerdown" || e.type === "mousedown") insetDown = { x: p.x, y: p.y };
-      if ((e.type === "click" || e.type === "pointerup") && insetDown) {
-        const moved = Math.hypot(p.x - insetDown.x, p.y - insetDown.y);
-        insetDown = null;
-        if (moved < 6) jumpFromInset(viewerRef.current, p.x, p.y);
+      if (e.type === "pointerdown" || e.type === "mousedown") {
+        insetDown = { x: p.x, y: p.y };
+        insetDragged = false;
+        if (nav && e.type === "pointerdown") {
+          try { nav.setPointerCapture((e as PointerEvent).pointerId); } catch { /* capture is optional */ }
+        }
       }
     };
-    const insetEvents = ["pointerdown", "mousedown", "touchstart", "click", "dblclick", "contextmenu", "auxclick"];
+    const insetEvents = ["pointerdown", "mousedown", "pointermove", "mousemove", "pointerup", "mouseup", "pointercancel", "touchstart", "click", "dblclick", "contextmenu", "auxclick"];
     const onViewerWheel = (e: WheelEvent) => {
       // Non-passive, and on the wrap, so this also sees the draw-mode capture rect.
       e.preventDefault();
@@ -234,6 +278,8 @@ export function FacsimilePanel() {
       }
     };
     const onViewerKey = (e: KeyboardEvent) => {
+      // Bare Alt is handled on window in the capture phase. Do not swallow it here.
+      if (e.key === "Alt") return;
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const view = viewerRef.current;
       if (!view?.viewport) return;
@@ -310,6 +356,14 @@ export function FacsimilePanel() {
           maxLevel: info.maxLevel,
           getTileUrl: (l: number, x: number, y: number) => `/api/p/${h}/tiles/${info.key}/${l}/${x}_${y}.jpg`,
         } as any);
+        const loadId = ++pageInkLoad.current;
+        pageInkRef.current = null;
+        lastHeadRef.current = null;
+        void loadNativePageInk(h, info).then((ink) => {
+          if (cancelled || loadId !== pageInkLoad.current || !ink) return;
+          pageInkRef.current = { ...ink, pageId: page.id };
+          if (hoverRaw.current) scheduleHoverFit();
+        }).catch(() => undefined);
       } catch (e) {
         if (!cancelled) setStatus({ text: (e as any).message || "The page could not be shown.", error: true });
       }
@@ -333,8 +387,15 @@ export function FacsimilePanel() {
 
   const lastStaff = useRef<number | null>(null);
   const lastPage = useRef<string | null>(null);
+  const carryHold = useRef(false);
   // Horizontal: keep the 60% centring band. Vertical: follow the staff, not pitch leaps.
   useEffect(() => {
+    const carrying = !!carry;
+    const justCarried = carryHold.current && !carrying;
+    carryHold.current = carrying;
+    // Do not pan while a box is carried, or on the frame the carry starts or ends,
+    // unless a later explicit follow request arrives after the box is down.
+    if (carrying || justCarried) return;
     if (!getState().followSymbol) return;
     const v = viewerRef.current;
     const id = regionId || getState().noteAfter;
@@ -384,6 +445,7 @@ export function FacsimilePanel() {
   // on screen. Keyboard stepping still uses the middle-band follow above.
   useEffect(() => {
     if (!centerOnSymbol) return;
+    if (carry || carryRef.current || dragRef.current) return;
     const v = viewerRef.current;
     const r = getState().project?.regions.find((x) => x.id === regionId);
     if (!v || !r || !page || dragRef.current || carryRef.current) return;
@@ -441,6 +503,130 @@ export function FacsimilePanel() {
     return { showUnderlay: next };
   });
 
+  /** Read a patch of the native page image around a click, as darkness from 0 to 1. */
+  const sampleInk = (imgX: number, imgY: number, radius: number): { img: InkImage; ox: number; oy: number } | null => {
+    const ink = pageInkRef.current;
+    const pg = pageRef.current;
+    if (!ink || !pg || ink.pageId !== pg.id) return null;
+    return cropPageInk(ink, imgX, imgY, radius);
+  };
+
+  const staffLineYs = (layoutNow: Layout | null, staffIndex: number | undefined, x: number, oy: number): number[] => {
+    if (!layoutNow || staffIndex == null) return [];
+    const st = layoutNow.staves[staffIndex];
+    if (!st || !Array.isArray(st.lines)) return [];
+    const ys: number[] = [];
+    for (const ln of st.lines) {
+      const y = lineYAt(ln, x);
+      if (y != null) ys.push(y - oy);
+    }
+    return ys;
+  };
+
+  /** Snap to the staff, then slide onto nearby ink unless Alt is held. */
+  const placeWithInk = (cls: string, x: number, y: number, alt: boolean, hover = false) => {
+    const layoutNow = layoutRef.current;
+    const regionsNow = regionsRef.current;
+    let px = x, py = y;
+    let stemUp: boolean | undefined;
+    if (!alt) {
+      const st0 = staffAt(layoutNow, x, y);
+      const space = st0?.space ?? 20;
+      const sampled = sampleInk(x, y, Math.max(12, space * 4));
+      if (sampled) {
+        const lx = x - sampled.ox, ly = y - sampled.oy;
+        if (cls.startsWith("note.")) {
+          const rawFit = fitNotehead(sampled.img, lx, ly, space, { lineYs: staffLineYs(layoutNow, st0?.index, x, sampled.oy) });
+          const pageFit = rawFit.found
+            ? { ...rawFit, x: rawFit.x + sampled.ox, y: rawFit.y + sampled.oy }
+            : rawFit;
+          const fit = hover ? stableNotehead(lastHeadRef.current, pageFit, x, y, space) : pageFit;
+          if (hover) {
+            lastHeadRef.current = fit.found
+              ? { x: fit.x, y: fit.y, score: fit.score ?? 0, clickX: x, clickY: y, found: true }
+              : null;
+          }
+          if (fit.found) {
+            px = fit.x;
+            py = fit.y;
+            if (isStemmedNote(cls)) stemUp = stemFromInk(sampled.img, fit.x - sampled.ox, fit.y - sampled.oy, space);
+          }
+        } else {
+          const e = boxExtents(cls, { pos: st0?.pos });
+          const fit = fitBlob(sampled.img, lx, ly, e.left * space, e.right * space, e.above * space, e.below * space);
+          if (fit.found) {
+            px = fit.x + sampled.ox;
+            py = fit.y + sampled.oy;
+          }
+        }
+      }
+    } else if (hover) {
+      lastHeadRef.current = null;
+    }
+    const place = placeAt(cls, px, py, layoutNow, regionsNow, { alt });
+    return { place, stemUp };
+  };
+
+  const runHoverFit = () => {
+    const raw = hoverRaw.current;
+    if (!raw) {
+      hoverFitRef.current = null;
+      lastHeadRef.current = null;
+      return;
+    }
+    const useAlt = altRef.current;
+    const { place, stemUp } = placeWithInk(getState().paletteCls, raw.x, raw.y, useAlt, true);
+    hoverFitRef.current = { x: raw.x, y: raw.y, alt: useAlt, place, stemUp };
+  };
+  const scheduleHoverFit = () => {
+    if (hoverFitRaf.current) return;
+    hoverFitRaf.current = requestAnimationFrame(() => {
+      hoverFitRaf.current = 0;
+      runHoverFit();
+      refreshHoverShadow();
+    });
+  };
+
+  useEffect(() => {
+    const bareAlt = (e: KeyboardEvent) => e.key === "Alt" && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+    const viewerBusy = () => {
+      const wrap = wrapRef.current;
+      const focused = !!(wrap && (document.activeElement === wrap || wrap.contains(document.activeElement)));
+      return focused || getState().tool === "add";
+    };
+    const down = (e: KeyboardEvent) => {
+      if (!bareAlt(e) || e.repeat) return;
+      if (viewerBusy()) e.preventDefault();
+      altRef.current = true;
+      setAlt(true);
+      runHoverFit();
+      refreshHoverShadow();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (!bareAlt(e)) return;
+      if (viewerBusy()) e.preventDefault();
+      altRef.current = false;
+      setAlt(false);
+      runHoverFit();
+      refreshHoverShadow();
+    };
+    const blur = () => {
+      altRef.current = false;
+      setAlt(false);
+      runHoverFit();
+      refreshHoverShadow();
+    };
+    window.addEventListener("keydown", down, true);
+    window.addEventListener("keyup", up, true);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", down, true);
+      window.removeEventListener("keyup", up, true);
+      window.removeEventListener("blur", blur);
+      cancelAnimationFrame(hoverFitRaf.current);
+    };
+  }, []);
+
   /** Put a missed rest or a clef change on the staff under the click. */
   const insertAtClick = (cls: string, x: number, y: number, posOverride: number | null, clefChange: boolean) => {
     const pg = pageRef.current;
@@ -453,23 +639,23 @@ export function FacsimilePanel() {
         toast("Click on or near a staff that was found (Find staves first).", "", "info");
         return;
       }
-      const place = placeAt(cls, x, y, layoutNow, regionsNow);
+      const { place } = placeWithInk(cls, x, y, false);
       const yy = yForPos(st, posOverride);
       const space = st.space;
-      const [bx, by, bw, bh] = boxAround(cls, place.snapped ? place.x : x, yy, space);
+      const [bx, by, bw, bh] = boxAround(cls, place.snapped ? place.x : x, yy, space, { pos: posOverride });
       const c = clampBox({ x: bx, y: by, w: bw, h: bh }, pg);
       void addSymbol(pg.id, [c.x, c.y, c.w, c.h], cls, posOverride, "user-click", true, clefChange);
       return;
     }
-    const place = placeAt(cls, x, y, layoutNow, regionsNow);
+    const { place, stemUp } = placeWithInk(cls, x, y, false);
     if (!place.st && storesPlace(cls)) {
       toast("Click on or near a staff that was found (Find staves first), or drag a box around the symbol.", "", "info");
       return;
     }
     const space = place.st?.space ?? 20;
-    const [bx, by, bw, bh] = boxAround(cls, place.x, place.y, space);
+    const [bx, by, bw, bh] = boxAround(cls, place.x, place.y, space, { pos: place.pos, stemUp });
     const c = clampBox({ x: bx, y: by, w: bw, h: bh }, pg);
-    void addSymbol(pg.id, [c.x, c.y, c.w, c.h], cls, place.pos, "user-click");
+    void addSymbol(pg.id, [c.x, c.y, c.w, c.h], cls, place.pos, "user-click", true, false, "reading", stemUp);
   };
 
   const openContextMenu = (e: MouseEvent) => {
@@ -534,10 +720,31 @@ export function FacsimilePanel() {
 
   const overNavigator = (x: number, y: number) => pointInElement(viewerRef.current?.navigator?.element, x, y);
   const pickRef = useRef<{ x: number; y: number } | null>(null);
+  const releaseCarryCapture = () => {
+    const svg = svgRef.current;
+    const id = lastPointerId.current;
+    if (!svg || id == null) return;
+    try {
+      if (svg.hasPointerCapture?.(id)) svg.releasePointerCapture(id);
+    } catch {
+      /* already released */
+    }
+  };
   const placeCarry = () => {
+    if (placingCarry.current) return;
     const c = carryRef.current;
+    if (!c) return;
+    placingCarry.current = true;
+    carryPointer.current = null;
+    if (carryRaf.current) {
+      cancelAnimationFrame(carryRaf.current);
+      carryRaf.current = 0;
+    }
+    carryRef.current = null;
     setCarry(null);
-    if (!c || !page) return;
+    releaseCarryCapture();
+    placingCarry.current = false;
+    if (!page) return;
     const b = c.box;
     if (c.handle === "body" && c.setPos && c.region.kind === "symbol") {
       correctSymbol(c.region, { box: [b.x, b.y, b.w, b.h], pos: c.placePos ?? null }, "move region");
@@ -599,7 +806,14 @@ export function FacsimilePanel() {
       pickRef.current = { x: e.clientX, y: e.clientY };
     }
     const already = getState().regionId === target.id;
-    setState({ regionId: target.id });
+    if (e.shiftKey) {
+      // Shift+click adds or removes this box from the selection and does not pick it up.
+      const ids = getState().regionIds;
+      const next = ids.includes(target.id) ? ids.filter((id) => id !== target.id) : [...ids, target.id];
+      setState({ regionId: target.id, regionIds: next });
+      return;
+    }
+    setState({ regionId: target.id, regionIds: [target.id] });
     // The first click only selects. A second click on that same box picks it up.
     if (!already) return;
     svgRef.current!.setPointerCapture(e.pointerId);
@@ -607,9 +821,14 @@ export function FacsimilePanel() {
     if (handle === "rotate") setDrag({ mode: "rotate", region: target, rotate: target.rotate });
     else setDrag({ mode: handle === "body" ? "move" : "resize", region: target, handle, px: p.x, py: p.y, box: { x: target.x, y: target.y, w: target.w, h: target.h }, moved: false });
   };
-  const followCarry = (e: PointerEvent) => {
+  const carryPointer = useRef<{ clientX: number; clientY: number; altKey: boolean } | null>(null);
+  const carryRaf = useRef(0);
+  const lastPointerId = useRef<number | null>(null);
+  const placingCarry = useRef(false);
+  const applyCarryMove = (e: { clientX: number; clientY: number; altKey: boolean }) => {
     const c = carryRef.current;
-    if (!c || !xf || !page) return;
+    const pg = pageRef.current;
+    if (!c || !xfRef.current || !pg) return;
     const p = toImage(e);
     const dx = p.x - c.grabX, dy = p.y - c.grabY;
     if (c.handle === "body") {
@@ -638,10 +857,21 @@ export function FacsimilePanel() {
           }
         }
       }
-      setCarry({ ...c, box: clampBox({ x, y, w: c.origin.w, h: c.origin.h }, page), setPos, placePos });
+      setCarry({ ...c, box: clampBox({ x, y, w: c.origin.w, h: c.origin.h }, pg), setPos, placePos });
     } else {
-      setCarry({ ...c, box: applyResize(c.origin, c.handle, dx, dy, page) });
+      // A resize follows the pointer. No ink fit and no staff snap move this edge.
+      setCarry({ ...c, box: applyResize(c.origin, c.handle, dx, dy, pg) });
     }
+  };
+  const followCarry = (e: PointerEvent) => {
+    lastPointerId.current = e.pointerId;
+    carryPointer.current = { clientX: e.clientX, clientY: e.clientY, altKey: e.altKey };
+    if (carryRaf.current) return;
+    carryRaf.current = requestAnimationFrame(() => {
+      carryRaf.current = 0;
+      const latest = carryPointer.current;
+      if (latest) applyCarryMove(latest);
+    });
   };
   const onMove = (e: PointerEvent) => {
     if (carryRef.current) {
@@ -724,15 +954,15 @@ export function FacsimilePanel() {
         const c = clampBox(b, page);
         addSymbol(page.id, [c.x, c.y, c.w, c.h], cls, null, "user");
       } else {
-        const place = placeAt(cls, d.x0, d.y0, layoutRef.current, regionsRef.current, { alt: d.alt || altRef.current });
+        const { place, stemUp } = placeWithInk(cls, d.x0, d.y0, d.alt || altRef.current);
         if (!place.st && storesPlace(cls)) {
           toast("Click on or near a staff that was found (Find staves first), or drag a box around the symbol.", "", "info");
           return;
         }
         const space = place.st?.space ?? 20;
-        const [x, y, w, h] = boxAround(cls, place.x, place.y, space);
+        const [x, y, w, h] = boxAround(cls, place.x, place.y, space, { pos: place.pos, stemUp });
         const c = clampBox({ x, y, w, h }, page);
-        addSymbol(page.id, [c.x, c.y, c.w, c.h], cls, place.pos, "user-click");
+        addSymbol(page.id, [c.x, c.y, c.w, c.h], cls, place.pos, "user-click", true, false, "reading", stemUp);
       }
     } else if (d.mode === "draw") {
       const b = d.box;
@@ -753,6 +983,7 @@ export function FacsimilePanel() {
       }
     } else if (d.mode === "move" || d.mode === "resize") {
       // Click without a drag: pick the box up. It follows the mouse until the next click.
+      releaseCarryCapture();
       setCarry({
         region: d.region,
         handle: d.handle,
@@ -764,11 +995,16 @@ export function FacsimilePanel() {
     }
   };
   const onPointer = (e: PointerEvent) => {
+    lastPointerId.current = e.pointerId;
     onMove(e);
     if (!xf) return;
+    // Carry and drag own the pointer. Hover ink-fit is too heavy to run beside them.
+    if (carryRef.current || dragRef.current) return;
     if (e.altKey !== altRef.current) {
       altRef.current = e.altKey;
       setAlt(e.altKey);
+      runHoverFit();
+      refreshHoverShadow();
     }
     const cls = getState().paletteCls;
     if (underlayLinkRef.current) {
@@ -791,6 +1027,7 @@ export function FacsimilePanel() {
       if (Number.isFinite(p.x) && Number.isFinite(p.y)) {
         hoverRaw.current = p;
         setHover(p);
+        scheduleHoverFit();
       }
     } catch {
       hoverRaw.current = null;
@@ -889,9 +1126,17 @@ export function FacsimilePanel() {
         ref={wrapRef}
         tabIndex={0}
         data-testid="viewer"
-        onPointerDown={() => {
+        onPointerDown={(e) => {
           const w = wrapRef.current;
           if (w && !w.contains(document.activeElement)) w.focus({ preventScroll: true });
+          if (carryRef.current && e.button === 0) {
+            placeCarry();
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }}
+        onPointerMove={(e) => {
+          if (carryRef.current) followCarry(e as any);
         }}
         onContextMenu={openContextMenu as any}
       >
@@ -907,7 +1152,7 @@ export function FacsimilePanel() {
         )}
         <svg
           ref={svgRef}
-          class={`overlay tool-${tool}`}
+          class={`overlay tool-${tool}${carry ? " carrying" : ""}`}
           data-testid="overlay"
           data-image-scale={xf ? String(xf.s) : ""}
           data-image-oy={xf ? String(xf.oy) : ""}
@@ -917,8 +1162,26 @@ export function FacsimilePanel() {
           onPointerCancel={() => { setDrag(null); setCarry(null); setUnderlayLink(null); }}
           onContextMenu={openContextMenu as any}
         >
-          {(tool === "draw" || tool === "add") && xf && page && (
+          {(tool === "draw" || tool === "add") && xf && page && !carry && (
             <rect class="capture" x="0" y="0" width="100%" height="100%" onPointerDown={startDraw as any} data-testid="draw-surface" />
+          )}
+          {carry && xf && page && (
+            <rect
+              class="capture carry-capture"
+              x="0"
+              y="0"
+              width="100%"
+              height="100%"
+              data-testid="carry-surface"
+              onPointerDown={((e: PointerEvent) => {
+                if (e.button === 2) { setCarry(null); e.preventDefault(); e.stopPropagation(); return; }
+                if (e.button !== 0) return;
+                placeCarry();
+                e.preventDefault();
+                e.stopPropagation();
+              }) as any}
+              onPointerMove={followCarry as any}
+            />
           )}
           {underlayLink && xf && page && (
             <rect class="capture" x="0" y="0" width="100%" height="100%" data-testid="underlay-reconnect"
@@ -945,7 +1208,7 @@ export function FacsimilePanel() {
           )}
           {xf && page && overlayLayers().map((layer) => {
             const ctx = {
-              xf, page, regions, regionId, tool, layout, reading, reviewShow, reviewClass,
+              xf, page, regions, regionId, regionIds, tool, layout, reading, reviewShow, reviewClass,
               showStaves, showOverlay, showScoreOverlay, showUnderlay, underlay, syllableId, underlayLink,
               drag, carry, hover, paletteCls, alt, noteInput,
               noteCursor: null, newKind, onStartEdit: startEdit,
@@ -972,17 +1235,20 @@ export function FacsimilePanel() {
           })()}
           {showOverlay && tool === "add" && !drag && !carry && (hoverRaw.current || hover) && xf && storesPlace(paletteCls) && (() => {
             const raw = hoverRaw.current || hover!;
-            const place = placeAt(paletteCls, raw.x, raw.y, layout, regions, { alt });
+            const cached = hoverFitRef.current;
+            const fitted = cached && cached.x === raw.x && cached.y === raw.y && cached.alt === alt ? cached : null;
+            if (!fitted) scheduleHoverFit();
+            const place = fitted ? fitted.place : placeAt(paletteCls, raw.x, raw.y, layout, regions, { alt });
             if (!place.st || (!place.free && place.anchor == null)) return null;
             const sp = place.st.space * xf.s;
             const sx = xf.ox + place.x * xf.s, sy = xf.oy + place.y * xf.s;
             if (!(sp > 0.5) || !Number.isFinite(sx) || !Number.isFinite(sy)) return null;
             // Add-symbol uses the same stem drawing as Fair copy: the stem
             // sits on the middle of the head and starts at the corner it
-            // points from. There is no source stem to read here, so the
-            // usual rule still chooses the direction: up on the middle line
-            // and below, unless a direction was already given.
-            return <ShadowMark cls={paletteCls} pos={place.anchor ?? place.st.pos} sp={sp} sx={sx} sy={sy} free={place.free} ix={place.x} iy={place.y} stemCentered={true} />;
+            // points from. When ink fitting can tell the stem direction, use it.
+            const stemUp = typeof fitted?.stemUp === "boolean" ? fitted.stemUp : ((place.anchor ?? place.st.pos) <= 4);
+            const flagged = paletteCls === "note.fusa" || paletteCls === "note.semifusa" || paletteCls === "note.fusa.colored" || paletteCls === "note.semifusa.colored";
+            return <ShadowMark cls={paletteCls} pos={place.anchor ?? place.st.pos} sp={sp} sx={sx} sy={sy} free={place.free} ix={place.x} iy={place.y} stemUp={stemUp} stemCentered={true} stemReach={flagged ? 3.4 : 3.0} fitClefToBox={true} />;
           })()}
           {showOverlay && (drag?.mode === "draw" || drag?.mode === "add") && xf && (() => {
             const s = S(drag.box);

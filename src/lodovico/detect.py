@@ -47,6 +47,21 @@ def read_layout(project, page_id: str) -> dict | None:
     return obj
 
 
+def write_layout(project, page_id: str, record: dict) -> None:
+    """Save a page analysis that was already read, after the person changed a staff."""
+    pg = project.data.page(page_id)
+    if pg is None:
+        raise E.UsageError(f"There is no page '{str(page_id)[:40]}' in this project.")
+    if not isinstance(record, dict):
+        raise E.UsageError("The page analysis is not readable.")
+    record = dict(record)
+    record["page"] = pg.id
+    record["image_sha256"] = pg.image_sha256
+    f = analysis_file(project, pg)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_bytes(f, json.dumps(record, ensure_ascii=False).encode(), "save the page analysis")
+
+
 def remove_analysis(project_path: Path, page_id: str) -> None:
     with contextlib.suppress(OSError):
         for f in (project_path / ANALYSIS_DIR).glob(f"{page_id}-*.json"):

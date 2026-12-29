@@ -33,17 +33,13 @@ the nearest line, and the stored position is the clef's line (0 = bottom line,
 so 0 is C1, 2 is G2, 4 is F3, 6 is C4 or F4). A rest, dot, fermata or signum
 stores the same kind of position, but only as the place it was drawn: the pitch
 reader, the MuseScore export and the semantic step ignore it, and the rest's
-duration stays the one named by its class. Holding Alt while clicking or dragging
-turns the snap off, vertically and horizontally, and stores no position.
+duration stays the one named by its class. Holding Alt while clicking keeps
+the raw sideways place of the pointer. The sign still snaps up or down onto
+a line or a space.
 
-Sideways, the pointer snaps to a grid of half a staff space. The grid starts
-at the nearest symbol already on that staff to the left of the pointer, so
-later notes stay on the same ticks as the notes before them. If nothing sits
-to the left, the grid starts at the left end of that staff (`x0`). If the
-pointer is within 0.4 staff spaces of the centre of another symbol on the
-same staff, it takes that centre instead, so a dot or an accidental can share
-a note's upright line and stacked rests align. The symbol being moved is not
-a target for itself.
+Sideways, a click looks at the ink near the pointer and slides the sign onto
+that ink. A note uses only a note-head window, so a stem cannot pull it. If
+no ink is found, the click is kept.
 
 A dragged box is the symbol's own box, and its pitch is measured from the ink.
 

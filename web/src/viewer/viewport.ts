@@ -5,7 +5,7 @@
 // head can fill the view. A click on the mini inset jumps the main view to
 // that spot on the page, even near the left or right edge; a click in the
 // empty margin beside the miniature page goes to the nearest page edge.
-// The inset itself is never dragged. When the reader walks from symbol to
+// Press-and-drag on the inset pans the main view. When the reader walks from symbol to
 // symbol, the page follows sideways inside a middle band, and follows up
 // or down only when the staff changes.
 import OpenSeadragon from "openseadragon";

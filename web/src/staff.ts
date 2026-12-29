@@ -5,9 +5,10 @@
 // When the page is not in a named piece, the line shows every confirmed
 // symbol on that page's staves. The selected symbol stays marked as the
 // current point, so it can stay highlighted and in the middle of the pane.
-// A symbol counts as confirmed when its status is not "suggested". Bar lines are left out.
-// Custos signs are left out too: a custos points from the end of one staff
+// A symbol counts as confirmed when its status is not "suggested".
+// Custos signs are left out: a custos points from the end of one staff
 // to the first note of the next, and Fair copy is one continuous line.
+// Bar lines stay, drawn as full-height strokes at their place on the line.
 // Rests keep the staff position stored on the region (or in the reading);
 // they are never moved to a default height. An accidental the editor
 // supplied is marked so the pane can draw it above the note; a printed
@@ -169,6 +170,10 @@ export type StaffMark = {
   current?: boolean;
   /** Printed stem direction. Undefined when it cannot be told, or the mark is not a stemmed note. */
   stemUp?: boolean;
+  /** Shared ligature group name, when the person joined this note to its neighbours. */
+  ligature?: string | null;
+  ligStart?: boolean;
+  ligEnd?: boolean;
 };
 
 export type StaffLine = {
@@ -203,9 +208,9 @@ export function isCustos(cls: string | undefined): boolean {
   return cls === "custos";
 }
 
-/** Bar lines and custos signs are left out of the Fair copy line. */
+/** Custos signs are left out of the Fair copy line. Bar lines stay. */
 function omittedFromFairCopy(cls: string | undefined): boolean {
-  return isBarLine(cls) || isCustos(cls);
+  return isCustos(cls);
 }
 
 export function isEditorialAccidental(r: { cls?: string; intent?: string } | null | undefined): boolean {
@@ -583,20 +588,6 @@ function layoutMarks(
     x += sp * 0.4 * stretch;
   }
 
-  const editorialByNote = new Map<string, string>();
-  for (let i = 0; i < shown.length; i++) {
-    const item = shown[i];
-    if (!isEditorialAccidental(item.region)) continue;
-    const rd = readingOf(readings, item.pageId, item.region.id);
-    const noteId = rd?.note || shown.slice(i + 1).find((n) => (n.region.cls || "").startsWith("note."))?.region.id;
-    const code = item.region.cls === "accid.flat" ? "f"
-      : item.region.cls === "accid.sharp" ? "s"
-      : item.region.cls === "accid.natural" ? "n"
-      : item.region.cls === "accid.dblsharp" ? "ss"
-      : item.region.cls === "accid.dblflat" ? "ff" : null;
-    if (noteId && code) editorialByNote.set(noteId, code);
-  }
-
   // True while we are drawing the accidentals of a signature that did change.
   // Later accidentals of that same group must not be judged on their own.
   let drawingChangedSig = false;
@@ -642,17 +633,11 @@ function layoutMarks(
     applyClefAndSig(item);
     if ((r.cls || "").startsWith("clef.")) drewClef = true;
     if (rd?.role === "signature") drewSig = true;
-    const pos = storedStaffPos(r, layouts[item.pageId], rd);
+    const pos = storedStaffPos(r, layouts[item.pageId], rd) ?? (isBarLine(r.cls) ? 4 : null);
     if (pos == null) continue;
-    let editorialAbove: string | null = editorialByNote.get(r.id) || null;
-    if (!editorialAbove && (r.cls || "").startsWith("note.")) {
-      const printed = rd?.accid || null;
-      const ges = rd?.accid_ges || null;
-      const letter = rd?.pname;
-      const fromSig = signatureAlter(carried.sig, letter);
-      const supplied = !printed && soundingDiffers(ges, fromSig) && (r.intent === "emendation" || !!(rd as { editorial?: boolean } | undefined)?.editorial);
-      if (supplied && ges) editorialAbove = ges === "n" ? "n" : ges;
-      if (!printed && r.intent === "emendation" && ges && soundingDiffers(ges, fromSig)) editorialAbove = ges;
+    let editorialAbove: string | null = null;
+    if ((r.cls || "").startsWith("note.")) {
+      editorialAbove = fictaAboveNote(rd, carried.sig);
     }
     const stemmed = isStemmedNote(r.cls || "");
     const headY = typeof rd?.y === "number" ? rd.y : null;
@@ -670,11 +655,66 @@ function layoutMarks(
       editorialAbove,
       current: r.id === currentId,
       stemUp: stemmed ? printedStemUp(r, headY, corrected) : undefined,
+      ligature: (r.cls || "").startsWith("note.") ? (r.ligature || null) : null,
     });
     x += sp * markAdvance(r.cls || "", rd?.role, nextDrawnClass(shown, i)) * stretch;
   }
 
+  markLigatureEnds(marks);
   return marks;
+}
+
+/**
+ * The sounding accidental Fair copy should show above a note.
+ *
+ * A sign is drawn whenever the sounding pitch differs from the key signature,
+ * unless this note's own printed accidental already states that same sounding
+ * accidental. A printed sign belongs to its own note; a later repeat of the
+ * same pitch gets the sounding accidental above it, because the print does
+ * not write the sign again.
+ */
+function fictaAboveNote(
+  rd: SymbolReading | undefined,
+  sig: Record<string, string>,
+): string | null {
+  const letter = rd?.pname;
+  const fromSig = signatureAlter(sig, letter);
+  // The reading stores a natural as null. Keep that apart from "no reading yet".
+  let sounding: string | null;
+  if (rd && "accid_ges" in rd) sounding = soundingCode(rd.accid_ges) || "n";
+  else if (rd?.accid) sounding = soundingFromPrinted(rd.accid, fromSig);
+  else sounding = fromSig || "n";
+  if (!soundingDiffers(sounding, fromSig)) return null;
+  const printed = rd?.accid || null;
+  // The note's own printed sign already says the sounding accidental: leave
+  // that inline sign alone and do not repeat it above.
+  if (printed && (soundingCode(printed) || "n") === (soundingCode(sounding) || "n")) return null;
+  return sounding === "n" || sounding == null ? "n" : sounding;
+}
+
+function soundingCode(code: string | null | undefined): string | null {
+  if (!code) return null;
+  if (code === "x") return "ss";
+  return code;
+}
+
+/** In this period a sharp on a signature flat sounds natural, and the reverse. */
+function soundingFromPrinted(printed: string, fromSig: string | null): string | null {
+  if (printed === "n") return "n";
+  if (printed === "s") return fromSig === "f" ? "n" : "s";
+  if (printed === "f") return fromSig === "s" ? "n" : "f";
+  return printed;
+}
+
+function markLigatureEnds(marks: StaffMark[]) {
+  for (let i = 0; i < marks.length; i++) {
+    const id = marks[i].ligature;
+    if (!id) continue;
+    const prev = i > 0 ? marks[i - 1].ligature : null;
+    const next = i + 1 < marks.length ? marks[i + 1].ligature : null;
+    marks[i].ligStart = prev !== id;
+    marks[i].ligEnd = next !== id;
+  }
 }
 
 /**
@@ -689,17 +729,54 @@ export function staffFollowScroll(scrollLeft: number, viewWidth: number, symbolX
 }
 
 /**
- * Extra room above the staff, in staff spaces. A ficta sign above an upward
- * stem on a high note now reaches higher than the old fixed lift did, and
- * without this extra room the top of the sign would be cut off by the top
- * edge of the drawing.
+ * Extra room above the staff, in staff spaces. The old drawing was 13 staff
+ * spaces tall. Extra room is added only when a ficta sign, a stem or a ledger
+ * line actually rises above that old top edge.
  */
-export const STAFF_PANE_TOP_ROOM = 4.5;
+export const STAFF_PANE_TOP_ROOM = 0;
+
+/** How far each ficta sign reaches above the point it is drawn around. */
+const FICTA_TOP_SP: Record<string, number> = {
+  s: 0.44,
+  f: 1.55,
+  n: 0.759,
+  ss: 0.339,
+  x: 0.339,
+  ff: 0.609,
+};
+
+/**
+ * Extra staff spaces needed above the old 13-space drawing, from the marks
+ * now on the line. Zero when nothing rises above the old top.
+ */
+export function staffPaneTopRoom(marks: { cls: string; pos: number; stemUp?: boolean; editorialAbove?: string | null }[]): number {
+  const oldAboveTop = 13 - 8.2;
+  let highest = 0;
+  for (const m of marks) {
+    const aboveCentre = noteTopAboveCentre(m.cls, m.pos, m.stemUp);
+    const aboveTopLine = aboveCentre - (8 - m.pos) / 2;
+    if (aboveTopLine > highest) highest = aboveTopLine;
+    if (m.pos >= 10) {
+      const ledger = (m.pos - 8) / 2;
+      if (ledger > highest) highest = ledger;
+    }
+    if (m.editorialAbove) {
+      const lift = fictaLiftStaffSpaces(m);
+      const top = (FICTA_TOP_SP[m.editorialAbove] ?? 0.75) * STAFF_FICTA_SCALE;
+      const fictaTop = lift + top - (8 - m.pos) / 2;
+      if (fictaTop > highest) highest = fictaTop;
+    }
+  }
+  if (highest <= 0) return 0;
+  const needed = highest + 0.5;
+  return Math.max(0, needed - oldAboveTop);
+}
 
 /** Height of the staff drawing, including room above for editorial accidentals
  *  and below for a downward stem of the Fair copy length. */
-export function staffPaneSvgHeight(): number {
-  return STAFF_PANE_SP * (13 + STAFF_PANE_TOP_ROOM);
+export function staffPaneSvgHeight(topRoom = 0): number {
+  const extra = typeof topRoom === "number" && Number.isFinite(topRoom) && topRoom > 0 ? topRoom : 0;
+  return STAFF_PANE_SP * (13 + extra);
 }
 
 /** Y of a staff position: 0 is the bottom line, 8 is the top line. */

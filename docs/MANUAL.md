@@ -107,16 +107,10 @@ start. An old bookmark will not get you in.
      clef, the same way a note does. Accidentals and dots may sit on
      a line or in a space. A time sign sits on the middle line of the
      staff. Click to put the sign down.
-     Sideways, the shadow uses a gentle grid of half a staff space,
-     counted from the nearest sign already on that staff to the left,
-     or from the left end of the staff if nothing sits to the left.
-     If you come within about
-     half a space of a sign already on that staff (a little under half),
-     the new sign lines up with the middle of that one. That is how a
-     dot or an accidental sits with its note, and how stacked rests
-     share one upright line. Hold **Alt** while you move to put the
-     sign exactly where the pointer is, with no snapping up or down
-     or sideways. Escape, or moving off the staff, hides the shadow.
+     Sideways, the click keeps the pointer, or slides onto the nearby
+     ink of the sign. Hold **Alt** to keep the raw sideways place of
+     the pointer. Up and down, the sign still sits on the nearest line
+     or space. Escape, or moving off the staff, hides the shadow.
      You can still drag a box around a sign instead of clicking.
      Ligatures are not snapped. A ligature is several notes at once,
      and it needs its own way of being placed. That is still to do.

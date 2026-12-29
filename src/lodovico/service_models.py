@@ -75,6 +75,7 @@ class RegionCreate(BaseModel):
     heeded: bool | None = None
     key_signature: bool | None = None                         # null = follow Lodovico's reading
     stem_up: bool | None = None                               # null = follow the printed stem
+    ligature: str | None = Field(default=None, max_length=40)  # shared group name, or null
     edited: str | None = Field(default=None, max_length=40)
     was: str = Field(default="", max_length=60)
     intent: str = Field(default="", max_length=20)
@@ -101,6 +102,7 @@ class RegionUpdate(BaseModel):
     heeded: bool | None = None                                # null = back to the default
     key_signature: bool | None = None                         # true / false / null = follow the reading
     stem_up: bool | None = None                               # true / false / null = follow the printed stem
+    ligature: str | None = Field(default=None, max_length=40)  # shared group name, empty or null to clear
     step: int | None = Field(default=None, ge=-8, le=8)       # pitch step from the current position
     restore: RestoreFields | None = None                      # undo: put provenance back exactly
     intent: str | None = Field(default=None, max_length=20)   # reading (misread) or emendation (source is wrong)

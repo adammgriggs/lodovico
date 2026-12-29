@@ -126,7 +126,7 @@ def add_region(project: Project, page_id: str, box: tuple[int, int, int, int], r
                label: str = "", kind: str = "music", clip: bool = False, region_id: str | None = None,
                *, cls: str = "", status: str = "confirmed", confidence=None, origin: str = "",
                pos=None, heeded=None, edited: str | None = None, was: str = "", intent: str = "",
-               clef_change: bool = False, key_signature=None, stem_up=None) -> Region:
+               clef_change: bool = False, key_signature=None, stem_up=None, ligature=None) -> Region:
     """Add a region. A symbol the person adds (confirmed) is stamped with the time ``edited``
     unless one is given (putting a deleted symbol back exactly, for undo)."""
     x, y, w, h = (_int(n, v) for n, v in zip(("x position", "y position", "width", "height"), box))
@@ -141,6 +141,7 @@ def add_region(project: Project, page_id: str, box: tuple[int, int, int, int], r
     hd = _check_heeded(k, c, heeded)
     ks = _check_key_signature(k, c, key_signature)
     su = _check_stem_up(k, c, stem_up)
+    lg = _check_ligature(k, c, ligature)
     wa = _check_was(k, was)
     it = _check_intent(k, intent)
     if edited is None:
@@ -161,7 +162,7 @@ def add_region(project: Project, page_id: str, box: tuple[int, int, int, int], r
         reg = Region(id=region_id or d.next_id("region"), page_id=pg.id, x=x, y=y, w=w, h=h, rotate=rot, label=lab,
                      kind=k, cls=c, status=st, confidence=conf, origin=org, pos=p_, heeded=hd, edited=ed, was=wa,
                      intent=it, clef_change=bool(clef_change) and c.startswith("clef."),
-                     key_signature=ks, stem_up=su)
+                     key_signature=ks, stem_up=su, ligature=lg)
         if st == "suggested" or (region_id is not None and found_by_reader(org)):
             # putting a suggestion or a found symbol back (undo of a rejection or a deletion):
             # it is no longer rejected
@@ -177,7 +178,7 @@ UNSET = object()
 def update_region(project: Project, region_id: str, *, box=None, rotate=None, label=None, kind=None,
                   clip: bool = False, cls=None, status=None, pos=UNSET, heeded=UNSET, step=None,
                   measure=None, restore: dict | None = None, intent=UNSET, clef_change=UNSET,
-                  key_signature=UNSET, stem_up=UNSET) -> Region:
+                  key_signature=UNSET, stem_up=UNSET, ligature=UNSET) -> Region:
     """Change a region. For a symbol, a change by the person is a correction: it is stamped
     with the time (``edited``), a suggestion becomes the person's own (confirmed, so finding
     symbols again never replaces it), and the reader's first class is kept in ``was``.
@@ -240,7 +241,7 @@ def update_region(project: Project, region_id: str, *, box=None, rotate=None, la
         if explicit_intent and new.kind != "symbol":
             _check_intent(new.kind, intent)
         if new.kind != "symbol":
-            upd.update(pos=None, heeded=None, key_signature=None, stem_up=None, was="", edited="", intent="",
+            upd.update(pos=None, heeded=None, key_signature=None, stem_up=None, ligature=None, was="", edited="", intent="",
                        clef_change=False)
         else:
             new_pos = r.pos if pos is UNSET else pos
@@ -261,6 +262,10 @@ def update_region(project: Project, region_id: str, *, box=None, rotate=None, la
                 upd["clef_change"] = bool(r.clef_change) and new_cls.startswith("clef.")
             else:
                 upd["clef_change"] = bool(clef_change) and new_cls.startswith("clef.")
+            new_lig = r.ligature if ligature is UNSET else ligature
+            if not str(new_cls or "").startswith("note.") and ligature is UNSET:
+                new_lig = None
+            upd["ligature"] = _check_ligature(new.kind, new_cls, new_lig)
             if explicit_intent:
                 upd["intent"] = _check_intent(new.kind, intent)
         cand = new.model_copy(update=upd)
@@ -290,6 +295,14 @@ def update_region(project: Project, region_id: str, *, box=None, rotate=None, la
         except ValueError as e:
             raise E.BadRegion("That change does not fit this region.", str(e)[:300]) from None
         out = d.regions[idx]
+        staff_box_changed = (
+            out.kind in ("staff", "music") and box is not None
+            and (out.x, out.y, out.w, out.h) != (r.x, r.y, r.w, r.h)
+        )
+        old_staff_box = (r.x, r.y, r.w, r.h)
+    if staff_box_changed:
+        _sync_staff_layout(project, out, old_staff_box, measure)
+        out = next((x for x in project.data.regions if x.id == region_id), out)
     return out
 
 
@@ -344,6 +357,17 @@ def _check_key_signature(kind: str, cls: str, key_signature):
 def _check_stem_up(kind: str, cls: str, stem_up):
     """The owner's stem direction: True = up, False = down, None = follow the print."""
     return _check_bool_attr(kind, cls, stem_up, BOOL_SYMBOL_ATTR["stem_up"])
+
+
+def _check_ligature(kind: str, cls: str, ligature):
+    """A ligature group name, or None when the note stands alone."""
+    if ligature in (None, ""):
+        return None
+    if not isinstance(ligature, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", ligature):
+        raise E.BadRegion("A ligature group name may use letters, digits, dots, dashes and underscores.")
+    if kind != "symbol" or not str(cls or "").startswith("note."):
+        raise E.BadRegion("Only a note can belong to a ligature group.")
+    return ligature
 
 
 def _check_was(kind: str, was) -> str:
@@ -424,6 +448,241 @@ def forget_rejections(project: Project, page_id: str | None = None) -> int:
         return before - len(d.rejections)
 
 
+def _line_points(ln) -> list[tuple[float, float]]:
+    pts = []
+    if not isinstance(ln, list):
+        return pts
+    for p in ln:
+        if not isinstance(p, (list, tuple)) or len(p) < 2:
+            continue
+        try:
+            x, y = float(p[0]), float(p[1])
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(x) and math.isfinite(y):
+            pts.append((x, y))
+    pts.sort(key=lambda t: t[0])
+    return pts
+
+
+def _y_on_line(pts: list[tuple[float, float]], x: float) -> float:
+    """Height of a staff line at x. Past either end, follow the nearest slope."""
+    if not pts:
+        return 0.0
+    if len(pts) == 1:
+        return pts[0][1]
+    if x <= pts[0][0]:
+        x0, y0 = pts[0]
+        x1, y1 = pts[1]
+        slope = 0.0 if x1 == x0 else (y1 - y0) / (x1 - x0)
+        return y0 + slope * (x - x0)
+    if x >= pts[-1][0]:
+        x0, y0 = pts[-2]
+        x1, y1 = pts[-1]
+        slope = 0.0 if x1 == x0 else (y1 - y0) / (x1 - x0)
+        return y1 + slope * (x - x1)
+    for i in range(1, len(pts)):
+        if x <= pts[i][0]:
+            x0, y0 = pts[i - 1]
+            x1, y1 = pts[i]
+            if x1 == x0:
+                return y1
+            return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    return pts[-1][1]
+
+
+def _reshape_line(ln, x0: float, x1: float, dy: float) -> list[list[float]]:
+    """Move a staff line with its box: shift it by dy, then trim or extend to x0..x1."""
+    pts = [(x, y + dy) for x, y in _line_points(ln)]
+    if not pts:
+        return [[x0, dy], [x1, dy]]
+    kept = [(x, y) for x, y in pts if x0 < x < x1]
+    left_y = _y_on_line(pts, x0)
+    right_y = _y_on_line(pts, x1)
+    out = [[x0, left_y], *[[x, y] for x, y in kept], [x1, right_y]]
+    # Drop a duplicate if an old point already sat on the new end.
+    cleaned: list[list[float]] = []
+    for p in out:
+        if cleaned and abs(cleaned[-1][0] - p[0]) < 1e-6:
+            cleaned[-1] = p
+        else:
+            cleaned.append(p)
+    return cleaned
+
+
+def _staff_index_for_box(staves, box) -> int | None:
+    """The saved staff whose lines sit inside this staff box, or the nearest one."""
+    x, y, w, h = box
+    cx, cy = x + w / 2.0, y + h / 2.0
+    best, best_d = None, None
+    for i, st in enumerate(staves or []):
+        lines = st.get("lines") if isinstance(st, dict) else None
+        if not isinstance(lines, list) or len(lines) < 5:
+            continue
+        mid = _line_points(lines[2])
+        if not mid:
+            continue
+        my = _y_on_line(mid, cx)
+        d = abs(cy - my)
+        try:
+            sx0 = float(st.get("x0"))
+            sx1 = float(st.get("x1"))
+        except (TypeError, ValueError):
+            sx0, sx1 = mid[0][0], mid[-1][0]
+        overlap = min(x + w, sx1) - max(x, sx0)
+        if overlap < -20 and d > h:
+            continue
+        if best_d is None or d < best_d:
+            best, best_d = i, d
+    return best
+
+
+def _staff_space(st) -> float:
+    try:
+        space = float(st.get("spacing"))
+        if space > 1:
+            return space
+    except (TypeError, ValueError, AttributeError):
+        pass
+    lines = st.get("lines") if isinstance(st, dict) else None
+    if isinstance(lines, list) and len(lines) >= 5:
+        top = _line_points(lines[0])
+        bot = _line_points(lines[4])
+        if top and bot:
+            space = (bot[0][1] - top[0][1]) / 4.0
+            if space > 1:
+                return space
+    return 12.0
+
+
+def _staff_mid_y(st) -> float | None:
+    lines = st.get("lines") if isinstance(st, dict) else None
+    if not isinstance(lines, list) or len(lines) < 5:
+        return None
+    mid = _line_points(lines[2])
+    if not mid:
+        return None
+    try:
+        sx0 = float(st.get("x0"))
+        sx1 = float(st.get("x1"))
+    except (TypeError, ValueError):
+        sx0, sx1 = mid[0][0], mid[-1][0]
+    return _y_on_line(mid, (sx0 + sx1) / 2.0)
+
+
+def _staff_x_range(st) -> tuple[float, float] | None:
+    lines = st.get("lines") if isinstance(st, dict) else None
+    if not isinstance(lines, list) or len(lines) < 5:
+        return None
+    mid = _line_points(lines[2])
+    if not mid:
+        return None
+    try:
+        return float(st.get("x0")), float(st.get("x1"))
+    except (TypeError, ValueError):
+        return mid[0][0], mid[-1][0]
+
+
+def _staves_for_music_box(staves, box) -> list[int]:
+    """Layout staves whose midline sits in the old music box and whose x-range overlaps it."""
+    x, y, w, h = box
+    hits = []
+    for i, st in enumerate(staves or []):
+        if not isinstance(st, dict):
+            continue
+        mid_y = _staff_mid_y(st)
+        ends = _staff_x_range(st)
+        if mid_y is None or ends is None:
+            continue
+        if not (y <= mid_y <= y + h):
+            continue
+        sx0, sx1 = ends
+        if min(x + w, sx1) - max(x, sx0) <= 0:
+            continue
+        hits.append(i)
+    return hits
+
+
+def _sync_staff_layout(project: Project, staff: Region, old_box, measure) -> None:
+    """When a staff or music box is resized or moved, keep the saved staff lines with it.
+
+    Find staves stores the staff area as a music region, padded by half a
+    staff space. Notes placed in a newly uncovered stretch need those lines,
+    otherwise the reader cannot give them a staff position or a pitch.
+    """
+    from .detect import read_layout, write_layout
+    rec = read_layout(project, staff.page_id)
+    if rec is None:
+        return
+    layout = rec.get("layout")
+    if not isinstance(layout, dict):
+        return
+    staves = layout.get("staves")
+    if not isinstance(staves, list) or not staves:
+        return
+    if staff.kind == "music":
+        indexes = _staves_for_music_box(staves, old_box)
+    else:
+        idx = _staff_index_for_box(staves, old_box)
+        indexes = [idx] if idx is not None else []
+    if not indexes:
+        return
+    old_x, old_y, old_w, old_h = old_box
+    # Shift the lines only when the whole box moved. A sideways resize keeps
+    # the printed staff height.
+    whole_move = staff.w == old_w and staff.h == old_h and (staff.x != old_x or staff.y != old_y)
+    dy = float(staff.y - old_y) if whole_move else 0.0
+    synced = []
+    for idx in indexes:
+        st = dict(staves[idx])
+        space = _staff_space(st)
+        pad = 0.5 * space if staff.kind == "music" else 0.0
+        x0 = float(staff.x) + pad
+        x1 = float(staff.x + staff.w) - pad
+        if x1 < x0 + 1:
+            x0, x1 = float(staff.x), float(staff.x + staff.w)
+        lines = st.get("lines") or []
+        st["lines"] = [_reshape_line(ln, x0, x1, dy) for ln in lines]
+        st["x0"] = x0
+        st["x1"] = x1
+        staves[idx] = st
+        synced.append((x0, x1, space))
+    layout["staves"] = staves
+    rec["layout"] = layout
+    write_layout(project, staff.page_id, rec)
+    if measure is None or not synced:
+        return
+    # Re-measure every symbol that now sits on a synced staff, so a note in
+    # the extended stretch gets a staff position.
+    updates = []
+    for r in project.data.regions:
+        if r.page_id != staff.page_id or r.kind != "symbol" or not stores_place(r.cls or ""):
+            continue
+        cx, cy = r.x + r.w / 2.0, r.y + r.h / 2.0
+        on_staff = False
+        for x0, x1, space in synced:
+            if x0 - 3 * space <= cx <= x1 + 3 * space:
+                on_staff = True
+                break
+        if not on_staff:
+            continue
+        try:
+            pos = measure(r)
+        except Exception:
+            pos = None
+        # Keep a position the person set by hand. Fill in a missing one, which
+        # is the usual case for a note that sat outside the old staff ends.
+        if isinstance(pos, int) and r.pos is None:
+            updates.append((r.id, pos))
+    if not updates:
+        return
+    with project.transaction() as d:
+        by_id = {rid: pos for rid, pos in updates}
+        for i, r in enumerate(d.regions):
+            if r.id in by_id:
+                d.regions[i] = r.model_copy(update={"pos": by_id[r.id]})
+
+
 def clear_page_symbols(project: Project, page_id: str) -> dict:
     """Remove every notation symbol on one page so Find symbols can read it again.
 
@@ -446,6 +705,71 @@ def clear_page_symbols(project: Project, page_id: str) -> dict:
         d.rejections = [j for j in d.rejections if j.page_id != page_id]
         d.staff_checks = [c for c in d.staff_checks if c.page_id != page_id]
         return {"symbols": n_symbols, "rejections": n_rejections}
+
+
+def clear_page(project: Project, page_id: str) -> dict:
+    """Wipe everything the reading keeps on one page.
+
+    Symbols, staff boxes, text and underlay regions, lyric syllables,
+    rejections, checked-staff marks, and the saved staff lines all go.
+    The page picture itself stays. The returned snapshot is enough to
+    put the page back exactly as it was.
+    """
+    from .detect import read_layout, remove_analysis
+    from .model import Rejection, StaffCheck, UnderlaySyllable
+    pg = project.data.page(page_id)
+    if pg is None:
+        raise E.UsageError(f"There is no page '{str(page_id)[:40]}' in this project.")
+    layout = read_layout(project, page_id)
+    snapshot = {
+        "regions": [r.model_dump() for r in project.data.regions if r.page_id == page_id],
+        "underlay": [s.model_dump() for s in project.data.underlay if s.page_id == page_id],
+        "rejections": [j.model_dump() for j in project.data.rejections if j.page_id == page_id],
+        "staff_checks": [c.model_dump() for c in project.data.staff_checks if c.page_id == page_id],
+        "layout": layout,
+    }
+    with project.transaction() as d:
+        gone = {r.id for r in d.regions if r.page_id == page_id}
+        d.regions = [r for r in d.regions if r.page_id != page_id]
+        _drop_targets(d, gone)
+        d.underlay = [s for s in d.underlay if s.page_id != page_id]
+        d.rejections = [j for j in d.rejections if j.page_id != page_id]
+        d.staff_checks = [c for c in d.staff_checks if c.page_id != page_id]
+    remove_analysis(project.path, page_id)
+    return {
+        "scope": "all",
+        "symbols": sum(1 for r in snapshot["regions"] if r.get("kind") == "symbol"),
+        "regions": len(snapshot["regions"]),
+        "underlay": len(snapshot["underlay"]),
+        "rejections": len(snapshot["rejections"]),
+        "staff_checks": len(snapshot["staff_checks"]),
+        "snapshot": snapshot,
+    }
+
+
+def restore_page(project: Project, page_id: str, snapshot: dict) -> dict:
+    """Put back a page that Clear page wiped, from the snapshot that wipe returned."""
+    from .detect import write_layout
+    from .model import Rejection, StaffCheck, UnderlaySyllable
+    if project.data.page(page_id) is None:
+        raise E.UsageError(f"There is no page '{str(page_id)[:40]}' in this project.")
+    if not isinstance(snapshot, dict):
+        raise E.UsageError("The saved page snapshot is not readable.")
+    with project.transaction() as d:
+        if any(r.page_id == page_id for r in d.regions):
+            raise E.UsageError("This page already has regions, so the earlier clear cannot be put back.")
+        for raw in snapshot.get("regions") or []:
+            d.regions.append(Region.model_validate(raw))
+        for raw in snapshot.get("underlay") or []:
+            d.underlay.append(UnderlaySyllable.model_validate(raw))
+        for raw in snapshot.get("rejections") or []:
+            d.rejections.append(Rejection.model_validate(raw))
+        for raw in snapshot.get("staff_checks") or []:
+            d.staff_checks.append(StaffCheck.model_validate(raw))
+    layout = snapshot.get("layout")
+    if isinstance(layout, dict):
+        write_layout(project, page_id, layout)
+    return {"restored": page_id}
 
 
 def _iou(a, b) -> float:

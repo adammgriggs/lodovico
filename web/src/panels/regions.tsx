@@ -6,19 +6,27 @@ import { acceptRegion, bulkSuggestions, changeRegion, checkStaff, clearPageSymbo
 import { NOTE_LANGUAGES, spell, spellLetter } from "../notenames";
 import { readingOrder, showSymbol } from "../review";
 import { updateSettings } from "../settings";
-import { hasPosition, isStemmedNote } from "../palette";
+import { boxAround, hasPosition, isStemmedNote } from "../palette";
 import { setState, showError, toast, useStore } from "../store";
 import { printedStemUp } from "../glyphs/draw";
 
 // ---------------------------------------------------------------- regions
 function RegionEditor({ r }: { r: Region }) {
   const [label, setLabel] = useState(r.label);
+  const rdTop = useStore((s) => (s.reading?.page === r.page_id ? s.reading.symbols[r.id] : undefined));
+  const regionIds = useStore((s) => s.regionIds);
+  const project = useStore((s) => s.project);
   useEffect(() => setLabel(r.label), [r.id, r.label]);
   const commitLabel = () => {
     if (label !== r.label) changeRegion(r, { label }, "rename region");
   };
   return (
     <div class="editor" data-testid="region-editor">
+      {rdTop?.staff != null && (
+        <button type="button" class="primary-block" data-testid="check-staff" title="A checked staff is a reading you accept. It is kept, and it can teach the staff reader if adaptation is on."
+          onClick={() => checkStaff(r.page_id, rdTop.staff as number, true)}>Mark staff {rdTop.staff} checked</button>
+      )}
+      <LigatureButtons r={r} ids={regionIds} projectRegions={project?.regions || []} />
       <h4>Region {r.id}</h4>
       <label>Label <input value={label} maxLength={200} onInput={(e) => setLabel((e.target as HTMLInputElement).value)} onBlur={commitLabel}
         onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setLabel(r.label); }} data-testid="region-label" /></label>
@@ -93,7 +101,11 @@ function SymbolCorrection({ r }: { r: Region }) {
             // read the printed box, and if that cannot be told, stems on the
             // middle line and below usually go up.
             const currentUp = printedStemUp(r, rd?.y) ?? ((r.pos ?? rd?.pos ?? 4) <= 4);
-            correctSymbol(r, { stem_up: !currentUp }, "flip stem");
+            const nextUp = !currentUp;
+            const space = Math.max(8, Math.min(r.w, r.h) || 20);
+            const headY = typeof rd?.y === "number" ? rd.y : r.y + r.h / 2;
+            const box = boxAround(r.cls || "", r.x + r.w / 2, headY, space, { stemUp: nextUp, pos: r.pos ?? rd?.pos });
+            correctSymbol(r, { stem_up: nextUp, box }, "flip stem");
           }} title="Turn the stem the other way" data-testid="flip-stem">Flip stem</button>
         )}
         {isAcc && <label class="toggle" title="Heeded: it changes the sounding pitch (F)">
@@ -133,10 +145,33 @@ function SymbolCorrection({ r }: { r: Region }) {
         <input type="checkbox" data-testid="clef-change" checked={!!r.clef_change}
           onChange={(e) => correctSymbol(r, { clef_change: (e.target as HTMLInputElement).checked }, (e.target as HTMLInputElement).checked ? "mark clef change" : "link this clef")} />
         Deliberate clef change</label>}
-      {rd?.staff != null && <button type="button" data-testid="check-staff" title="A checked staff is a reading you accept. It is kept, and it can teach the staff reader if adaptation is on."
-        onClick={() => checkStaff(r.page_id, rd.staff as number, true)}>Mark staff {rd.staff} checked</button>}
       <small class="prov" data-testid="provenance">{prov}{r.intent === "emendation" ? " — the source is wrong (not used for training)" : r.intent === "reading" ? " — Lodovico misread this" : ""}</small>
       <ReadingFlags regionId={r.id} />
+    </div>
+  );
+}
+
+function LigatureButtons({ r, ids, projectRegions }: { r: Region; ids: string[]; projectRegions: Region[] }) {
+  const selected = (ids.length ? ids : [r.id]).map((id) => projectRegions.find((x) => x.id === id)).filter(Boolean) as Region[];
+  const notes = selected.filter((x) => x.kind === "symbol" && (x.cls || "").startsWith("note."));
+  const sameStaff = notes.length >= 2;
+  const group = r.ligature || null;
+  const make = async () => {
+    const name = `lig-${Date.now().toString(36)}`;
+    for (const n of notes) await correctSymbol(n, { ligature: name }, "make ligature");
+  };
+  const brk = async () => {
+    if (!group) return;
+    for (const n of projectRegions.filter((x) => x.ligature === group)) await correctSymbol(n, { ligature: null }, "break ligature");
+  };
+  return (
+    <div class="row" data-testid="ligature-actions">
+      {sameStaff && (r.cls || "").startsWith("note.") && (
+        <button type="button" data-testid="make-ligature" onClick={() => void make()}>Make ligature</button>
+      )}
+      {group && (
+        <button type="button" data-testid="break-ligature" onClick={() => void brk()}>Break ligature</button>
+      )}
     </div>
   );
 }
@@ -217,6 +252,11 @@ export function RegionsPanel() {
   const project = useStore((s) => s.project);
   const pageId = useStore((s) => s.pageId);
   const regionId = useStore((s) => s.regionId);
+  const regionIds = useStore((s) => s.regionIds);
+  const reading = useStore((s) => s.reading);
+  const staffChecks = project?.staff_checks || [];
+  const [checkPrompt, setCheckPrompt] = useState<number | null>(null);
+  const suppressed = useRef<Set<string>>(new Set());
   const reviewShow = useStore((s) => s.reviewShow);
   const reviewClass = useStore((s) => s.reviewClass);
   const noteLanguage = useStore((s) => s.noteLanguage);
@@ -243,6 +283,29 @@ export function RegionsPanel() {
   useEffect(() => {
     listRef.current?.querySelector("li.on")?.scrollIntoView({ block: "nearest" });
   }, [regionId]);
+  useEffect(() => {
+    if (!project || !pageId || !reading || reading.page !== pageId) return;
+    const regionsNow = project.regions.filter((r) => r.page_id === pageId && r.kind === "symbol" && r.status !== "suggested");
+    const byStaff = new Map<number, Region[]>();
+    for (const r of regionsNow) {
+      const staff = reading.symbols[r.id]?.staff;
+      if (typeof staff !== "number") continue;
+      const list = byStaff.get(staff) || [];
+      list.push(r);
+      byStaff.set(staff, list);
+    }
+    for (const [staff, list] of byStaff) {
+      const key = `${pageId}:${staff}`;
+      if (suppressed.current.has(key)) continue;
+      if ((project.staff_checks || []).some((c) => c.page_id === pageId && c.staff === staff - 1 && c.checked)) continue;
+      const right = [...list].sort((a, b) => (a.x + a.w) - (b.x + b.w) || a.id.localeCompare(b.id)).at(-1);
+      const cls = right?.cls || "";
+      if (cls === "custos" || cls === "barLine" || cls === "barLine.double") {
+        setCheckPrompt(staff);
+        return;
+      }
+    }
+  }, [project, pageId, reading]);
   if (!project || !pageId) return <div class="empty">No page selected.</div>;
   const regions = project.regions.filter((r) => r.page_id === pageId);
   const sel = regions.find((r) => r.id === regionId);
@@ -303,14 +366,23 @@ export function RegionsPanel() {
         </>}
         {nRejected > 0 && <button class="quiet" data-testid="forget-rejected" onClick={() => forgetRejections(pageId)}
           title="Rejected suggestions are not suggested again. Click to let detection suggest them again.">{nRejected} rejected · forget</button>}
-        {(nSymbols > 0 || nRejected > 0) && <button class="danger quiet" data-testid="clear-page-symbols"
-          title="Remove every symbol on this page, and forget its rejections, so Find symbols can read the page again. Staves stay. Ctrl+Z puts the symbols back."
+        {(nSymbols > 0 || nRejected > 0 || regions.some((r) => r.kind !== "symbol")) && <button class="danger quiet" data-testid="clear-page-symbols"
+          title="Remove everything on this page: symbols, staves, layout, underlay, rejections and checked-staff marks. Ctrl+Z puts it all back."
           onClick={() => {
+            const nStaff = regions.filter((r) => r.kind === "staff").length;
+            const nOther = regions.filter((r) => r.kind !== "symbol" && r.kind !== "staff").length;
+            const nSyl = (project.underlay || []).filter((s) => s.page_id === pageId).length;
+            const nChecked = (project.staff_checks || []).filter((c) => c.page_id === pageId && c.checked).length;
             const bits: string[] = [];
             if (nSymbols) bits.push(`${nSymbols} symbol(s)`);
+            if (nStaff) bits.push(`${nStaff} staff region(s)`);
+            if (nOther) bits.push(`${nOther} other region(s)`);
+            if (nSyl) bits.push(`${nSyl} syllable(s)`);
             if (nRejected) bits.push(`${nRejected} rejection(s)`);
-            if (confirm(`Clear ${bits.join(" and ")} on this page? Staves stay. You can undo this.`)) void clearPageSymbols(pageId);
-          }}>Clear page symbols</button>}
+            if (nChecked) bits.push(`${nChecked} checked staff mark(s)`);
+            bits.push("the saved staff lines");
+            if (confirm(`Clear this page? This will remove ${bits.join(", ")}. You can undo this.`)) void clearPageSymbols(pageId);
+          }}>Clear page</button>}
         <label class="toggle">Show
           <select data-testid="review-filter" value={reviewShow} onChange={(e) => setState({ reviewShow: (e.target as HTMLSelectElement).value as typeof reviewShow })}>
             <option value="all">All</option>
@@ -333,12 +405,26 @@ export function RegionsPanel() {
           </select>
         </label>
       </div>
-      {sel ? <RegionEditor r={sel} /> : <p class="hint">Choose the Draw tool (R) and drag on the page to mark a region. A accepts the symbol in the list and moves to the next; X rejects it and moves on. S goes to the next symbol. H hides the boxes. O shows or hides the score overlay. To add a symbol the reader missed, choose Add symbol (E), pick its type in the palette and click it on the page.</p>}
+      {checkPrompt != null && (
+        <div class="check-prompt" data-testid="check-staff-prompt">
+          <span>Mark staff {checkPrompt} checked?</span>
+          <button type="button" data-testid="check-staff-yes" onClick={() => { void checkStaff(pageId, checkPrompt, true); setCheckPrompt(null); }}>Mark staff {checkPrompt} checked</button>
+          <button type="button" data-testid="check-staff-not-yet" onClick={() => { suppressed.current.add(`${pageId}:${checkPrompt}`); setCheckPrompt(null); }}>Not yet</button>
+        </div>
+      )}
+      {sel ? <RegionEditor r={sel} /> : <p class="hint">Choose the Draw tool (R) and drag on the page to mark a region. A accepts the symbol in the list and moves to the next; X rejects it and moves on. S goes to the next symbol. H hides the boxes. O shows or hides the score overlay. To add a symbol the reader missed, choose Add symbol (E), pick its type in the palette and click it on the page. Shift+click selects several boxes, on the page or in this list.</p>}
       <UnderlayEditor />
       <ul class="region-scroll" data-testid="region-list" ref={listRef}>
         {[...readingOrder(regions, layout).filter((r) => r.id === regionId || showSymbol(r, reviewShow, reviewClass)),
           ...regions.filter((r) => r.kind !== "symbol")].map((r) => (
-          <li class={`${r.id === regionId ? "on" : ""}${r.status === "suggested" ? " suggested" : ""}`} onClick={() => setState({ regionId: r.id, followSymbol: true })} data-region={r.id}>
+          <li class={`${r.id === regionId || regionIds.includes(r.id) ? "on" : ""}${r.status === "suggested" ? " suggested" : ""}`} onClick={(e) => {
+            if (e.shiftKey) {
+              const next = regionIds.includes(r.id) ? regionIds.filter((id) => id !== r.id) : [...regionIds, r.id];
+              setState({ regionId: r.id, regionIds: next, followSymbol: true });
+            } else {
+              setState({ regionId: r.id, regionIds: [r.id], followSymbol: true });
+            }
+          }} data-region={r.id}>
             <i style={{ background: KIND_COLOURS[r.kind] }} />
             {r.label || (r.kind === "symbol" ? r.cls : r.kind)} <small>{r.id}{r.rotate ? ` · ${r.rotate}°` : ""}{r.status === "suggested" ? ` · ${Math.round((r.confidence ?? 0) * 100)}%?` : ""}</small>
           </li>

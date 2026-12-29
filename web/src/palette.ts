@@ -103,21 +103,63 @@ export const TIME_SIGNS = PALETTE.filter((p) => p.group === "Time").map((p) => p
 /** A line or space may be stored for this symbol. A ligature is not one staff step. */
 export { storesPlace } from "./snap";
 
+export type BoxExtents = { left: number; right: number; above: number; below: number };
+
+/**
+ * How far a symbol reaches from its anchor, in staff spaces.
+ * The anchor is the note-head centre, the clef line, or the rest's line.
+ * Stemmed notes grow in the stem direction; the pitch stays on the head.
+ */
+export function boxExtents(cls: string, opts?: { stemUp?: boolean; pos?: number | null }): BoxExtents {
+  const base = cls.endsWith(".colored") ? cls.slice(0, -8) : cls;
+  const pos = opts?.pos;
+  const stemUp = typeof opts?.stemUp === "boolean" ? opts.stemUp : (typeof pos === "number" ? pos <= 4 : true);
+  if (base.startsWith("note.")) {
+    // Every note box is centred on the head, so the overlay and the shadow
+    // draw the head on the same point the click used.
+    const flagged = base === "note.fusa" || base === "note.semifusa";
+    const head = base === "note.maxima" || flagged ? 0.95 : 0.65;
+    const headA = 0.55, headB = 0.55;
+    const stemmed = base === "note.longa" || base === "note.minima" || base === "note.semiminima" || flagged || base === "note.maxima";
+    // Printed stems sit about 3 staff spaces beyond the head edge. Flags add 0.4.
+    const stem = flagged ? 3.4 : 3.0;
+    let left = head, right = head, above = headA, below = headB;
+    if (stemmed) {
+      if (stemUp) above = headA + stem;
+      else below = headB + stem;
+    }
+    return { left, right, above, below };
+  }
+  if (base === "clef.G" || base.startsWith("clef.G")) return { left: 0.7, right: 0.7, above: 2.6, below: 1.6 };
+  if (base === "clef.C" || base.startsWith("clef.C")) return { left: 0.7, right: 0.7, above: 1.6, below: 1.6 };
+  if (base === "clef.F" || base.startsWith("clef.F")) return { left: 0.7, right: 0.8, above: 1.4, below: 1.8 };
+  if (base === "accid.flat") return { left: 0.45, right: 0.45, above: 1.6, below: 0.5 };
+  if (base.startsWith("accid.")) return { left: 0.45, right: 0.45, above: 1.3, below: 1.3 };
+  if (base === "rest.semibrevis") return { left: 0.35, right: 0.35, above: 0.1, below: 0.6 };
+  if (base === "rest.brevis") return { left: 0.3, right: 0.3, above: 0.5, below: 0.5 };
+  if (base === "rest.minima" || base === "rest.semiminima" || base === "rest.fusa" || base === "rest.semifusa") {
+    const above = base === "rest.semifusa" ? 1.3 : base === "rest.fusa" ? 1.15 : 1.0;
+    return { left: 0.4, right: 0.4, above, below: 0.15 };
+  }
+  if (base.startsWith("rest.longa.perfecta") || base === "rest.maxima") return { left: 0.3, right: 0.3, above: 1.5, below: 1.5 };
+  if (base.startsWith("rest.longa")) return { left: 0.3, right: 0.3, above: 1.0, below: 1.0 };
+  if (base === "custos") return { left: 0.5, right: 0.5, above: 0.8, below: 0.8 };
+  if (base === "dot") return { left: 0.25, right: 0.25, above: 0.25, below: 0.25 };
+  if (base === "fermata" || base === "signum.congruentiae") return { left: 0.7, right: 0.7, above: 0.6, below: 0.6 };
+  if (base.startsWith("mensur.")) return { left: 0.85, right: 0.85, above: 1.3, below: 1.3 };
+  if (base.startsWith("proport.")) return { left: 0.55, right: 0.55, above: 0.8, below: 0.8 };
+  if (base.startsWith("ligature")) return { left: 1.5, right: 1.5, above: 1.0, below: 1.0 };
+  if (base === "barLine" || base.startsWith("barLine.")) return { left: 0.2, right: 0.2, above: 2.2, below: 2.2 };
+  return { left: 0.65, right: 0.65, above: 0.55, below: 0.55 };
+}
+
 /** A box of about the symbol's size around a click (sizes in staff spaces). */
-export function boxAround(cls: string, x: number, y: number, space: number): [number, number, number, number] {
-  let w = 1.3, h = 1.1;
-  if (cls.startsWith("accid.")) [w, h] = [0.9, 2.2];
-  else if (cls.startsWith("clef.")) [w, h] = [1.3, 3];
-  else if (cls === "custos") [w, h] = [1, 1.6];
-  else if (cls === "dot") [w, h] = [0.5, 0.5];
-  else if (cls === "fermata" || cls === "signum.congruentiae") [w, h] = [1.4, 1.2];
-  else if (cls.startsWith("mensur.")) [w, h] = [1.7, 2.6];
-  else if (cls.startsWith("proport.")) [w, h] = [1.1, 1.6];
-  else if (cls.startsWith("rest.longa.perfecta") || cls.startsWith("rest.maxima")) [w, h] = [0.6, 3];
-  else if (cls.startsWith("rest.longa")) [w, h] = [0.6, 2];
-  else if (cls.startsWith("rest.semifusa")) [w, h] = [0.8, 1.2];
-  else if (cls.startsWith("rest.")) [w, h] = [0.7, 1];
-  else if (cls.startsWith("ligature")) [w, h] = [3, 2];
-  const W = Math.max(3, w * space), H = Math.max(3, h * space);
-  return [Math.round(x - W / 2), Math.round(y - H / 2), Math.round(W), Math.round(H)];
+export function boxAround(cls: string, x: number, y: number, space: number, opts?: { stemUp?: boolean; pos?: number | null }): [number, number, number, number] {
+  const e = boxExtents(cls, opts);
+  const left = Math.max(1.5, e.left * space);
+  const right = Math.max(1.5, e.right * space);
+  const above = Math.max(1.5, e.above * space);
+  const below = Math.max(1.5, e.below * space);
+  const W = Math.max(3, left + right), H = Math.max(3, above + below);
+  return [Math.round(x - left), Math.round(y - above), Math.round(W), Math.round(H)];
 }

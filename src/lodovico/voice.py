@@ -65,7 +65,29 @@ def assemble(staves: list[dict], *, gray=None, profile="late16", rhythm_settings
         active, suspended = p.get("active"), p.get("suspended")
         pitch_by_sym = {it["symbol"]: it for it in p["items"]}
         ent_by_sym = {}
+        lig_of_sym: dict[int, int] = {}
+        lig_n = 0
+        lig_seen: dict[str, int] = {}
+        for ti, tk in enumerate(toks):
+            if tk.get("t") != "lig":
+                continue
+            name = str(tk.get("ligature") or f"lig-{ti}")
+            if name not in lig_seen:
+                lig_n += 1
+                lig_seen[name] = lig_n
+            for sk in tk.get("symbols") or []:
+                if isinstance(sk, int):
+                    lig_of_sym[sk] = lig_seen[name]
         for e in r.entries:
+            if e["index"] >= len(toks):
+                continue
+            tk = toks[e["index"]]
+            if tk.get("t") == "lig":
+                members = tk.get("symbols") or []
+                sub = e.get("sub")
+                if isinstance(sub, int) and 0 <= sub < len(members):
+                    ent_by_sym.setdefault(members[sub], e)
+                continue
             if e["index"] < len(src) and src[e["index"]] is not None:
                 ent_by_sym.setdefault(src[e["index"]], e)
         order = sorted(range(len(syms)), key=lambda k: (
@@ -96,6 +118,8 @@ def assemble(staves: list[dict], *, gray=None, profile="late16", rhythm_settings
             elif c.startswith("note.") and en is not None:
                 ev.update(kind="note", dur=DUR.get(e_sp(en)), colored=bool(en.get("colored")),
                           minims=en["minims"], start=en["start"])
+                if k in lig_of_sym:
+                    ev["ligature"] = lig_of_sym[k]
                 if "pname" in pi:
                     ev.update(pname=pi["pname"], oct=pi["oct"], accid=pi.get("accid"), accid_ges=pi.get("accid_ges"),
                               heeded=pi.get("heeded"), pitch_unsure=bool(pi.get("unsure")))
@@ -112,6 +136,17 @@ def assemble(staves: list[dict], *, gray=None, profile="late16", rhythm_settings
             else:
                 continue
             events.append(ev)
+        # Mark the first and last note of each hand-made ligature so the
+        # exporters can draw the bracket.
+        lig_members: dict[int, list[int]] = {}
+        for i, ev in enumerate(events):
+            n = ev.get("ligature")
+            if ev.get("kind") == "note" and isinstance(n, int):
+                lig_members.setdefault(n, []).append(i)
+        for members in lig_members.values():
+            if len(members) >= 2:
+                events[members[0]]["ligOn"] = True
+                events[members[-1]]["ligOff"] = True
         del first_mens_done, last
         for f in r.flags:
             if f.severity != "note":

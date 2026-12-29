@@ -104,7 +104,7 @@ const fieldsOf = (r: Region): Fields => ({ box: [r.x, r.y, r.w, r.h], rotate: r.
 // Everything needed to bring a deleted region back exactly as it was (undo).
 const restoreBody = (r: Region) => ({ page: r.page_id, box: [r.x, r.y, r.w, r.h], rotate: r.rotate, label: r.label, kind: r.kind,
   cls: r.cls || "", status: r.status || "confirmed", confidence: r.confidence ?? null, origin: r.origin || "", clip: true, id: r.id,
-  pos: r.pos ?? null, heeded: r.heeded ?? null, key_signature: r.key_signature ?? null, stem_up: r.stem_up ?? null, edited: r.edited || "", was: r.was || "", intent: r.intent || "",
+  pos: r.pos ?? null, heeded: r.heeded ?? null, key_signature: r.key_signature ?? null, stem_up: r.stem_up ?? null, ligature: r.ligature ?? null, edited: r.edited || "", was: r.was || "", intent: r.intent || "",
   clef_change: !!r.clef_change });
 
 export async function createRegion(pageId: string, box: [number, number, number, number], kind: string, rotate = 0, label = "", cls = "") {
@@ -145,6 +145,10 @@ export async function changeRegion(before: Region, patch: Partial<Fields>, label
       const cur = fieldsOf(current());
       prev = Object.fromEntries(keys.map((k) => [k, cur[k]]));
       await send(patch);
+      if ((before.kind === "staff" || before.kind === "music") && patch.box) {
+        forgetLayout(before.page_id);
+        setState((s) => ({ layoutVersion: s.layoutVersion + 1 }));
+      }
     },
     undo: () => send(prev),
   }).catch((e) => {
@@ -172,10 +176,10 @@ export async function deleteRegion(r: Region, label = "delete region") {
 // ------------------------------------------------------------ corrections
 // Correcting the symbol reading (GAB-10). Every edit is one undo step; undo puts the
 // symbol back exactly as it was, provenance included (status, edit time, reader's class).
-export type SymbolPatch = { cls?: string; pos?: number | null; heeded?: boolean | null; key_signature?: boolean | null; stem_up?: boolean | null; step?: number; box?: [number, number, number, number]; intent?: "" | "reading" | "emendation"; clef_change?: boolean };
+export type SymbolPatch = { cls?: string; pos?: number | null; heeded?: boolean | null; key_signature?: boolean | null; stem_up?: boolean | null; ligature?: string | null; step?: number; box?: [number, number, number, number]; intent?: "" | "reading" | "emendation"; clef_change?: boolean };
 
 const symbolState = (r: Region) => ({ kind: r.kind, cls: r.cls || "other", box: [r.x, r.y, r.w, r.h] as [number, number, number, number], pos: r.pos ?? null, heeded: r.heeded ?? null,
-  key_signature: r.key_signature ?? null, stem_up: r.stem_up ?? null, clef_change: !!r.clef_change,
+  key_signature: r.key_signature ?? null, stem_up: r.stem_up ?? null, ligature: r.ligature ?? null, clef_change: !!r.clef_change,
   restore: { status: r.status || "confirmed", edited: r.edited || "", was: r.was || "", intent: r.intent || "" } });
 
 export async function correctSymbol(r: Region, patch: SymbolPatch, label = "correct symbol") {
@@ -198,7 +202,7 @@ async function correctSymbolOne(r: Region, patch: SymbolPatch, label = "correct 
     redo: async () => {
       before = current();
       // the first time as asked (a step is relative); a redo puts back the very result
-      const body = after ? { cls: after.cls, pos: after.pos ?? null, heeded: after.heeded ?? null, key_signature: after.key_signature ?? null, stem_up: after.stem_up ?? null, box: [after.x, after.y, after.w, after.h], intent: after.intent || "", clef_change: !!after.clef_change } : patch;
+      const body = after ? { cls: after.cls, pos: after.pos ?? null, heeded: after.heeded ?? null, key_signature: after.key_signature ?? null, stem_up: after.stem_up ?? null, ligature: after.ligature ?? null, box: [after.x, after.y, after.w, after.h], intent: after.intent || "", clef_change: !!after.clef_change } : patch;
       const res = await api<Region>("PATCH", `/api/p/${h}/regions/${r.id}`, { ...body, clip: true });
       after ??= res;
       replaceRegion(res);
@@ -215,14 +219,14 @@ async function correctSymbolOne(r: Region, patch: SymbolPatch, label = "correct 
 
 /** Add a symbol the reader missed. origin "user-click": placed by a click (box only roughly the symbol).
  *  clefChange marks a newly inserted clef as a real change of clef, so linking will not copy it. */
-export async function addSymbol(pageId: string, box: [number, number, number, number], cls: string, pos: number | null, origin: "user" | "user-click", select = true, clefChange = false, intent: "reading" | "emendation" = "reading"): Promise<Region | void> {
+export async function addSymbol(pageId: string, box: [number, number, number, number], cls: string, pos: number | null, origin: "user" | "user-click", select = true, clefChange = false, intent: "reading" | "emendation" = "reading", stemUp?: boolean): Promise<Region | void> {
   const h = handle();
   let id: string | undefined;
   let made: Region | null = null;
   return perform({
     label: `add ${cls.replace(/^(note|rest|accid)\./, "")}`,
     redo: async () => {
-      const body = made ? { ...restoreBody(made) } : { page: pageId, box, kind: "symbol", cls, origin, clip: true, pos: storesPlace(cls) ? pos : null, intent, id, clef_change: !!clefChange && cls.startsWith("clef.") };
+      const body = made ? { ...restoreBody(made) } : { page: pageId, box, kind: "symbol", cls, origin, clip: true, pos: storesPlace(cls) ? pos : null, intent, id, clef_change: !!clefChange && cls.startsWith("clef."), ...(typeof stemUp === "boolean" ? { stem_up: stemUp } : {}) };
       const r = await api<Region>("POST", `/api/p/${h}/regions`, body);
       id = r.id;
       made = r;
@@ -554,19 +558,25 @@ export async function forgetRejections(pageId: string) {
   }
 }
 
-// Remove every symbol on the page so Find symbols can read it again. Ctrl+Z
-// puts the symbols back exactly as they were.
+// Wipe everything on the page: symbols, staves, layout, underlay, rejections
+// and checked-staff marks. Ctrl+Z puts the snapshot back.
 export async function clearPageSymbols(pageId: string) {
   const h = handle();
-  const symbols = (getState().project?.regions || []).filter((r) => r.page_id === pageId && r.kind === "symbol");
+  let snapshot: unknown = null;
   return perform({
-    label: "clear page symbols",
+    label: "clear page",
     redo: async () => {
-      await api("DELETE", `/api/p/${h}/pages/${pageId}/symbols`);
+      const res = await api<{ snapshot?: unknown }>("DELETE", `/api/p/${h}/pages/${pageId}/symbols?scope=all`);
+      snapshot = res.snapshot ?? snapshot;
+      forgetLayout(pageId);
+      setState((s) => ({ layoutVersion: s.layoutVersion + 1, regionId: null }));
       await refresh();
     },
     undo: async () => {
-      for (const r of symbols) await api("POST", `/api/p/${h}/regions`, restoreBody(r));
+      if (!snapshot) return;
+      await api("POST", `/api/p/${h}/pages/${pageId}/restore`, { snapshot });
+      forgetLayout(pageId);
+      setState((s) => ({ layoutVersion: s.layoutVersion + 1 }));
       await refresh();
     },
   }).catch((e) => {

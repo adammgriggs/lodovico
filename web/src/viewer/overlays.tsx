@@ -39,6 +39,7 @@ export type OverlayContext = {
   page: { width: number; height: number };
   regions: Region[];
   regionId: string | null;
+  regionIds?: string[];
   tool: string;
   layout: Layout | null;
   reading: { page?: string; symbols: Record<string, SymbolReading> } | null;
@@ -131,10 +132,10 @@ export const boxesLayer: OverlayLayer = {
             )))}
           </g>
         )}
-        {shapes.filter(({ r }) => r.id === ctx.regionId || showSymbol(r, ctx.reviewShow as any, ctx.reviewClass)).sort(largestFirst).map(({ r, box, rot }) => {
+        {shapes.filter(({ r }) => r.id === ctx.regionId || (ctx.regionIds || []).includes(r.id) || showSymbol(r, ctx.reviewShow as any, ctx.reviewClass)).sort(largestFirst).map(({ r, box, rot }) => {
           const s = S(box);
           const colour = KIND_COLOURS[r.kind] || "#333";
-          const selected = r.id === ctx.regionId;
+          const selected = r.id === ctx.regionId || (ctx.regionIds || []).includes(r.id);
           const suggested = r.status === "suggested";
           const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
           const rad = (rot * Math.PI) / 180;
@@ -238,7 +239,7 @@ export const scoreOverlayLayer: OverlayLayer = {
                   corner it points from. The printed stem still chooses the
                   direction. The overlay stem is a little shorter than Fair
                   copy, so it sits closer to the printed notes. */}
-              <ShadowMark cls={r.cls || "other"} pos={spot.pos} sp={sp} sx={sx} sy={sy} free={spot.free} ix={spot.x} iy={spot.y} stemUp={stemGoesUp(r, ctx)} stemCentered={true} stemWidth={Math.max(1.2, sp * OVERLAY_STEM_WIDTH_SP)} stemReach={OVERLAY_STEM_REACH_SP} />
+              <ShadowMark cls={r.cls || "other"} pos={spot.pos} sp={sp} sx={sx} sy={sy} free={spot.free} ix={spot.x} iy={spot.y} stemUp={stemGoesUp(r, ctx)} stemCentered={true} stemWidth={Math.max(1.2, sp * OVERLAY_STEM_WIDTH_SP)} stemReach={OVERLAY_STEM_REACH_SP} fitClefToBox={true} />
             </g>
           );
         })}

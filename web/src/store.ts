@@ -13,6 +13,7 @@ export type State = {
   project: ProjectState | null;
   pageId: string | null;
   regionId: string | null;
+  regionIds: string[];
   tool: Tool;
   jobs: Record<string, Job>;
   toasts: Toast[];
@@ -50,6 +51,7 @@ let state: State = {
   project: null,
   pageId: null,
   regionId: null,
+  regionIds: [],
   tool: "select",
   jobs: {},
   toasts: [],

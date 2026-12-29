@@ -697,7 +697,9 @@ def voice_from_pages(project, page_ids: list[str] | None = None) -> dict:
                      **({"user_key_signature": r.key_signature} if r.key_signature is not None else {}),
                      **({"intent": r.intent} if r.intent in ("reading", "emendation") else {}),
                      **({"lyrics": r.lyrics} if r.lyrics else {}),
-                     **({"figured_bass": r.figured_bass} if r.figured_bass else {})} for r in rs]
+                     **({"figured_bass": r.figured_bass} if r.figured_bass else {}),
+                     **({"ligature": r.ligature} if r.ligature else {}),
+                     **({"pos": r.pos} if r.pos is not None else {})} for r in rs]
             staves_in.append({"n": n, "symbols": syms, "line_ys_at": L["at"], "space": L["space"]})
         if not used:
             raise E.UsageError(

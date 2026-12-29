@@ -13,7 +13,7 @@
 // A small menu in the top-right corner lets the reader enlarge Fair copy and
 // stretch or tighten the gaps between symbols. Those two choices are kept
 // with the other screen settings.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, type Layout, type PageReading } from "./api";
 import { glyphOutlines, glyphSetName } from "./glyphs/set";
 import { loadLayout } from "./project";
@@ -28,6 +28,7 @@ import {
   staffFollowScroll,
   staffIndexOf,
   staffPaneSvgHeight,
+  staffPaneTopRoom,
   staffPaneY,
   type StaffMemory,
 } from "./staff";
@@ -148,8 +149,19 @@ export function StaffPanel() {
     };
   }, [menuOpen]);
 
+  // When Scale or Horizontal spacing changes, keep the music that sits in the
+  // middle of the visible Fair copy view in the middle. Record that content
+  // place in unscaled units before the drawing changes, then scroll back to it.
+  const pendingCentre = useRef<number | null>(null);
+  const rememberCentre = () => {
+    const el = scroller.current;
+    if (!el || !(scale > 0)) return;
+    pendingCentre.current = (el.scrollLeft + el.clientWidth / 2) / scale;
+  };
+
   const applyScale = (next: number) => {
     const v = clampFairCopyScale(next);
+    rememberCentre();
     setScale(v);
     setScaleText(String(v));
     updateSettings((s) => {
@@ -159,12 +171,26 @@ export function StaffPanel() {
 
   const applySpacing = (next: number) => {
     const v = clampFairCopySpacing(next);
+    rememberCentre();
     setSpacing(v);
     setSpacingText(String(v));
     updateSettings((s) => {
       s.fairCopySpacing = v;
     });
   };
+
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const contentX = pendingCentre.current;
+    if (!el || contentX == null) return;
+    pendingCentre.current = null;
+    const apply = () => {
+      el.scrollLeft = Math.max(0, contentX * scale - el.clientWidth / 2);
+    };
+    apply();
+    const id = requestAnimationFrame(apply);
+    return () => cancelAnimationFrame(id);
+  }, [scale, spacing]);
 
   const mergedReadings: Record<string, PageReading | null> = { ...readings };
   if (pageId && reading?.page === pageId) mergedReadings[pageId] = reading;
@@ -204,7 +230,8 @@ export function StaffPanel() {
     return () => cancelAnimationFrame(followAnim.current);
   }, [line.currentId, currentX, regionId, scale]);
 
-  const svgH = staffPaneSvgHeight();
+  const topRoom = staffPaneTopRoom(line.marks);
+  const svgH = staffPaneSvgHeight(topRoom);
   const svgW = Math.max(line.width, 160);
   const glyphs = glyphOutlines();
 
@@ -283,8 +310,10 @@ export function StaffPanel() {
           {[0, 2, 4, 6, 8].map((pos) => (
             <line key={pos} class="staff-pane-line" x1={8} x2={svgW - 8} y1={staffPaneY(pos, svgH)} y2={staffPaneY(pos, svgH)} />
           ))}
-          {line.marks.map((m) => {
+          {line.marks.map((m, mi) => {
             const y = staffPaneY(m.pos, svgH);
+            const topY = staffPaneY(8, svgH);
+            const botY = staffPaneY(0, svgH);
             return (
               <g
                 key={m.id}
@@ -300,7 +329,25 @@ export function StaffPanel() {
                   setState({ regionId: m.id, pageId: m.pageId, centerOnSymbol: true });
                 }}
               >
-                <ShadowMark cls={m.cls} pos={m.pos} sp={STAFF_PANE_SP} sx={m.x} sy={y} free={false} ix={m.x} iy={y} glyphs={glyphs} stemUp={m.stemUp} stemCentered={true} />
+                {m.cls === "barLine" || m.cls === "barLine.double" ? (
+                  m.cls === "barLine.double" ? (
+                    <>
+                      <line class="staff-pane-bar" data-testid="fair-copy-bar" x1={m.x - 0.15 * STAFF_PANE_SP} x2={m.x - 0.15 * STAFF_PANE_SP} y1={topY} y2={botY} />
+                      <line class="staff-pane-bar" x1={m.x + 0.15 * STAFF_PANE_SP} x2={m.x + 0.15 * STAFF_PANE_SP} y1={topY} y2={botY} />
+                    </>
+                  ) : (
+                    <line class="staff-pane-bar" data-testid="fair-copy-bar" x1={m.x} x2={m.x} y1={topY} y2={botY} />
+                  )
+                ) : (
+                  <ShadowMark cls={m.cls} pos={m.pos} sp={STAFF_PANE_SP} sx={m.x} sy={y} free={false} ix={m.x} iy={y} glyphs={glyphs} stemUp={m.stemUp} stemCentered={true} />
+                )}
+                {m.ligature && m.ligStart ? (
+                  <path
+                    class="staff-pane-ligature"
+                    data-testid="fair-copy-ligature"
+                    d={ligatureBracketPath(m, line.marks, mi, svgH)}
+                  />
+                ) : null}
                 {m.editorialAbove && (
                   // The ficta sign stays centred above its note. Its bottom
                   // edge sits a fixed small gap above whatever is highest
@@ -328,4 +375,18 @@ export function StaffPanel() {
       </div>
     </div>
   );
+}
+
+/** A modern-edition ligature bracket above a run of notes: ⌐...¬ */
+function ligatureBracketPath(start: { x: number; ligature?: string | null }, marks: { x: number; ligature?: string | null }[], index: number, svgH: number): string {
+  let endX = start.x;
+  for (let i = index; i < marks.length; i++) {
+    if (marks[i].ligature !== start.ligature) break;
+    endX = marks[i].x;
+  }
+  const y = staffPaneY(8, svgH) - STAFF_PANE_SP * 1.1;
+  const hook = STAFF_PANE_SP * 0.5;
+  const x0 = start.x - STAFF_PANE_SP * 0.4;
+  const x1 = endX + STAFF_PANE_SP * 0.4;
+  return `M ${x0} ${y + hook} L ${x0} ${y} L ${x1} ${y} L ${x1} ${y + hook}`;
 }

@@ -1,6 +1,7 @@
 // Palette ladders and the notes-over-rests grid. Run through web/run-palette-test.mjs.
 import assert from "node:assert/strict";
-import { NOTE_VALUES, PALETTE, REST_VALUES, VALUE_COLUMNS, stepValue } from "./palette";
+import { fittedClefBox } from "./glyphs/draw";
+import { NOTE_VALUES, PALETTE, REST_VALUES, VALUE_COLUMNS, boxAround, boxExtents, stepValue } from "./palette";
 import { paletteClefCentred, paletteClefFits, paletteClefGaps, paletteClefNudge, paletteGlyphSvgHeight, paletteGlyphViewBox } from "./paletteui";
 
 const tests: Record<string, () => void> = {
@@ -51,6 +52,56 @@ const tests: Record<string, () => void> = {
     for (const col of VALUE_COLUMNS.slice(2)) {
       assert.equal(col.rests.length, 1);
       assert.equal(col.rests[0], col.note.replace("note.", "rest."));
+    }
+  },
+  boxes_keep_the_head_as_the_anchor() {
+    const space = 20;
+    const head = boxExtents("note.semibrevis");
+    assert.ok(Math.abs(head.left + head.right - 1.3) < 1e-9);
+    assert.ok(Math.abs(head.above + head.below - 1.1) < 1e-9);
+    const up = boxAround("note.minima", 100, 50, space, { stemUp: true, pos: 2 });
+    const down = boxAround("note.minima", 100, 50, space, { stemUp: false, pos: 6 });
+    assert.ok(up[1] < 50 - 0.55 * space);
+    assert.ok(down[1] + down[3] > 50 + 0.55 * space);
+    const fusa = boxExtents("note.fusa", { stemUp: true });
+    assert.equal(fusa.left, fusa.right);
+    assert.ok(Math.abs(fusa.left - 0.95) < 1e-9);
+    const fusaBox = boxAround("note.fusa", 100, 50, space, { stemUp: false, pos: 6 });
+    assert.equal(fusaBox[0] + fusaBox[2] / 2, 100);
+    const minima = boxExtents("note.minima", { stemUp: true });
+    assert.equal(minima.left, minima.right);
+    assert.ok(Math.abs(minima.above - (0.55 + 3.0)) < 1e-9);
+    const fusaDown = boxExtents("note.fusa", { stemUp: false });
+    assert.ok(Math.abs(fusaDown.below - (0.55 + 3.4)) < 1e-9);
+    assert.ok(Math.abs(fusaDown.above - 0.55) < 1e-9);
+    const g = boxExtents("clef.G");
+    assert.ok(Math.abs(g.above - 2.6) < 1e-9);
+    assert.ok(Math.abs(g.below - 1.6) < 1e-9);
+    const flat = boxExtents("accid.flat");
+    assert.ok(flat.above > flat.below);
+    const sb = boxExtents("rest.semibrevis");
+    assert.ok(sb.below > sb.above);
+    const minimaRest = boxExtents("rest.minima");
+    assert.ok(minimaRest.above > minimaRest.below);
+  },
+  fitted_clef_shadows_stay_inside_the_class_box() {
+    const sp = 20;
+    const cases: [string, string, number][] = [
+      ["clef.G", "clefs.petrucci.g", 2],
+      ["clef.F", "clefs.petrucci.f", 6],
+      ["clef.C", "clefs.petrucci.c3", 4],
+    ];
+    for (const [cls, name] of cases) {
+      const e = boxExtents(cls);
+      const fit = fittedClefBox(cls, name, sp);
+      assert.ok(fit, cls);
+      const eps = 1e-6;
+      assert.ok(fit!.x >= -e.left * sp - eps, cls + " left");
+      assert.ok(fit!.x + fit!.w <= e.right * sp + eps, cls + " right");
+      assert.ok(fit!.y >= -e.above * sp - eps, cls + " top");
+      assert.ok(fit!.y + fit!.h <= e.below * sp + eps, cls + " bottom");
+      assert.ok(Math.abs(fit!.x + fit!.w / 2) < eps, cls + " centred");
+      assert.ok(Math.abs(fit!.y + e.above * sp) < eps, cls + " top aligned");
     }
   },
 };

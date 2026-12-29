@@ -65,7 +65,7 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `viewer/interaction.ts` | Drag, Xfig-style carry, nudge, machine-read test |
 | `viewer/overlays.tsx` | Boxes, hover shadow, score overlay, underlay syllables and links |
 | `glyphs/draw.tsx` | Parmesan and Petrucci drawings shared by the facsimile, Fair copy, and Palette |
-| `staff.ts`, `staffpane.tsx` | Fair copy, the bottom staff pane: confirmed symbols of the current piece up to the current point; later staff-start clefs and key signatures only when they change; custos signs left out |
+| `staff.ts`, `staffpane.tsx` | Fair copy, the bottom staff pane: confirmed symbols of the current piece; later staff-start clefs and key signatures only when they change; custos signs left out; bar lines drawn |
 | `glyphs/set.ts` | Internal glyph-set lookup for the staff pane; register a set and change the one choice; defaults to Parmesan |
 | `viewer/contextmenu.tsx` | Right-click menu on the facsimile and on symbol boxes |
 | `panels.tsx` | Re-exports the smaller panes so older imports keep working |
@@ -77,7 +77,8 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `workspace.ts` | Pane layout; Pages, Project and Palette share the left-hand tabs; Staff sits under the facsimile |
 | `noteinput.ts` | Keyboard note entry, including a semifusa rest |
 | `lodovicofile.tsx` | Save and open a `.lodovico` file |
-| `snap.ts` | Staff snap and free placement with Alt |
+| `snap.ts` | Staff snap up and down; sideways placement comes from inkfit.ts, Alt places exactly at the pointer |
+| `inkfit.ts` | Best-fit of a click onto nearby page ink |
 
 ## Tests and tools
 

@@ -122,7 +122,9 @@ def page_reading(project, page_id: str) -> dict:
                  **({"user_pos": auth} if (auth := pitch_position(r.cls, r.pos)) is not None else {}),
                  **({"user_heeded": r.heeded} if r.heeded is not None else {}),
                  **({"user_key_signature": r.key_signature} if r.key_signature is not None else {}),
-                 **({"intent": r.intent} if r.intent in ("reading", "emendation") else {})} for r in rs]
+                 **({"intent": r.intent} if r.intent in ("reading", "emendation") else {}),
+                 **({"ligature": r.ligature} if r.ligature else {}),
+                 **({"pos": r.pos} if r.pos is not None else {})} for r in rs]
         try:
             p = read_staff_pitches(syms, L["at"], L["space"], gray, clef=clef, signature=sig,
                                    active=active, suspended=suspended)

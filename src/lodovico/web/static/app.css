@@ -15,6 +15,8 @@ button { font: inherit; padding: 3px 9px; border: 1px solid #bbb; background: #f
 button:hover:not(:disabled) { background: #eef3ff; border-color: #7a9cff; }
 button:disabled { opacity: .45; cursor: default; }
 button.on { background: #2f5fd0; color: #fff; border-color: #2f5fd0; }
+button.primary-block { display: block; width: 100%; margin: 0 0 8px; padding: 8px 10px; background: #2f5fd0; color: #fff; border-color: #2f5fd0; font-weight: 600; }
+.check-prompt { margin: 8px; padding: 8px; border: 1px solid #c5d4f5; background: #f4f7ff; border-radius: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 button.ghost { border-color: transparent; background: transparent; }
 button.danger { color: #a01010; border-color: #d99; }
 input, select, textarea { font: inherit; padding: 3px 5px; border: 1px solid #bbb; border-radius: 4px; box-sizing: border-box; }
@@ -51,6 +53,15 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .overlay .region.selected .body { stroke-width: 4.5; stroke-dasharray: none; }
 .overlay .region.selected .halo { fill: none; stroke: #ff9a1f; stroke-width: 3; opacity: .95; pointer-events: none; }
 .overlay .handle { fill: #fff; stroke: #1a3fad; stroke-width: 2; pointer-events: all; }
+/* While a box is carried, the click that puts it down must reach the carry surface. */
+.overlay.carrying .region .body,
+.overlay.carrying .handle,
+.overlay.carrying .rot-handle,
+.overlay.carrying .label,
+.overlay.carrying .shadow,
+.overlay.carrying .layer-score,
+.overlay.carrying .layer-score * { pointer-events: none; }
+.overlay.carrying .carry-capture { fill: transparent; pointer-events: all; cursor: default; }
 .overlay.tool-add .handle { fill: #fff4c2; stroke: #c45c00; stroke-width: 2.2; }
 .overlay .h-nw, .overlay .h-se { cursor: nwse-resize; } .overlay .h-ne, .overlay .h-sw { cursor: nesw-resize; }
 .overlay .h-n, .overlay .h-s { cursor: ns-resize; } .overlay .h-e, .overlay .h-w { cursor: ew-resize; }
@@ -304,5 +315,7 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .staff-pane-mark { cursor: pointer; }
 .staff-pane-mark.current .shadow-head { fill: #9a3d00; stroke: none; }
 .staff-pane-mark.current .shadow-ink { stroke: #9a3d00; }
-.staff-pane-editorial .shadow-head { fill: #1a3fad; stroke: none; }
-.staff-pane-editorial .shadow-ink { stroke: #1a3fad; }
+.staff-pane-editorial .shadow-head { fill: #000; stroke: none; }
+.staff-pane-editorial .shadow-ink { stroke: #000; }
+.staff-pane-bar { stroke: #1a1a1a; stroke-width: 1.2; }
+.staff-pane-ligature { fill: none; stroke: #000; stroke-width: 1.5; }
