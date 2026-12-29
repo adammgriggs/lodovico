@@ -87,7 +87,7 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `tests/fixtures/` | Public sample pages and ground truth |
 | `tools/` | Evaluation and training helpers, not needed to run the app |
 | `tools/extract_parmesan.py` | Rebuild the shipped Parmesan outlines from Emmentaler; not needed to run the app |
-| `tools/symbols/synth.py` | Draw synthetic staff strips, including the hard cases for the line reader |
-| `tools/symbols/train_ctc.py` | Train `staff-ctc-1` with a step cap and early stopping |
+| `tools/symbols/synth.py` | Draw synthetic staff strips, including varied prints, historical accidentals and optional real paper textures |
+| `tools/symbols/train_ctc.py` | Train `staff-ctc-2` (separate shape and position answers) with step and time caps and early stopping |
 | `tools/symbols/real_strips.py` | Cut labelled strips from stored prints; output stays outside git |
 | `tools/symbols/benchmark_recognisers.py` | Compare the line reader and the symbol-box reader |

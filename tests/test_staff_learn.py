@@ -104,7 +104,7 @@ def test_reset_and_corrupt_adapted_model(project, tmp_path):
     assert gone["reset"] is True
     assert not (d / learn.ADAPTED_ONNX).exists()
     # the packaged file, if present, is not the thing we deleted
-    base = learn.MODEL_DIR / "staff-ctc-1.onnx"
+    base = learn.MODEL_DIR / "staff-ctc-2.onnx"
     if base.is_file():
         assert base.stat().st_size > 1000
 

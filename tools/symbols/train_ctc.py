@@ -1,18 +1,32 @@
-"""Train the whole-staff reader and write staff-ctc-1.
+"""Train the whole-staff reader and write staff-ctc-2.
 
-    python tools/symbols/train_ctc.py [--max-steps 3000] [--patience 4] [--real-dir DIR] [--install]
+    python tools/symbols/train_ctc.py [--max-steps 25000] [--patience 6] [--real-dir DIR] [--install]
 
-The curriculum has two parts. First the network learns clean synthetic staves
-from ``tools/symbols/synth.py``, including the four shapes the Sinfonie 1610
-trial mixed up (fusa flags, rests, coloured breves, breves beside sharps).
-Then, if ``--real-dir`` holds strips cut by ``real_strips.py``, those printed
-staves are mixed in. A held-out split of real staves is used only to measure
-accuracy, never to choose a training example.
+How training proceeds:
+1. Load the real printed strips, already cut into separate training and
+   validation groups, and draw a fixed set of 400 synthetic validation strips.
+2. In phase A, learn from newly drawn synthetic strips. Several worker processes
+   draw the next batches while the main process trains, so neither waits long.
+3. In phase B, replace one fifth of each batch with real printed strips. This
+   begins when synthetic validation accuracy reaches 60%, or after 8,000 steps.
+4. Every 500 steps, measure accuracy on both untouched validation sets and save
+   the model whenever the sum of the two accuracies is the best so far.
+5. Stop at the step limit, the time limit, or after six checks without improvement,
+   and export the best saved model.
 
-Training always stops: at ``--max-steps`` (never more than 3000), after about
-ten minutes, or when the validation token-error rate has not improved for
-``--patience`` checks (default 4). No page from MODE, JRP, SEILS or IMSLP is
-read. The packaged model is written only when you pass ``--install``.
+Fresh drawings prevent the network from memorising a small collection of
+pictures. Real validation strips are never used for a training step.
+Continuation options:
+- --from-checkpoint copies the learned weights of an earlier run and starts a
+  new set of steps. Its learning rate begins at 0.0005 and falls along a cosine
+  curve. The earlier checkpoint itself is not overwritten when another output
+  folder is used.
+- --phase-b-from-start includes real printed strips immediately.
+- --real-fraction sets their share of each phase B batch; the default is 20%.
+- --paper-dir places 60% of synthetic training strips on real blank paper.
+The fixed validation pictures remain unchanged so runs can be compared.
+
+The packaged model changes only when --install is passed.
 """
 from __future__ import annotations
 
@@ -20,6 +34,9 @@ import argparse
 import hashlib
 import io
 import json
+import math
+import multiprocessing
+import signal
 import sys
 import time
 from pathlib import Path
@@ -30,40 +47,61 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tools" / "symbols"))
 
-from lodovico.symbols.agnostic import N_CLASSES, class_index  # noqa: E402
-from lodovico.symbols.crnn_torch import build, export_onnx, save_bytes  # noqa: E402
-from lodovico.symbols.ctc import greedy_decode, prepare_strip  # noqa: E402
+from lodovico.symbols.agnostic import (  # noqa: E402
+    N_POSITIONS, N_SHAPE_CLASSES, SHAPES, encode_tokens,
+)
+from lodovico.symbols.crnn_torch import (  # noqa: E402
+    build, export_onnx, frame_count, load_bytes, required_frames, save_bytes, training_loss,
+)
+from lodovico.symbols.ctc import decode_two_heads, prepare_strip  # noqa: E402
 
 import synth  # noqa: E402
 
-HARD_MAX_STEPS = 3000
-HARD_MAX_SECONDS = 600
+HARD_MAX_STEPS = 25000
+HARD_MAX_SECONDS = 150 * 60
+PHASE_A_STEPS = 8000
+PHASE_A_ACCURACY = 0.60
+MODEL_NAME = "staff-ctc-2"
 FOCUS = (None, None, None, "fusa", "rests", "colored_breve", "breve_sharp")
 
-
-def _target(tokens: list[str]) -> list[int] | None:
-    ids = []
-    for tok in tokens:
-        i = class_index(tok)
-        if i is None:
-            return None
-        ids.append(i)
-    return ids or None
+# Each purpose has its own range of random seeds. A validation picture therefore
+# cannot also appear as a training picture.
+TRAIN_SEED = 1
+TRAIN_RANGE = 1_000_000_000
+VAL_SEED = 2_000_000_000
+REPLAY_SEED = 3_000_000_000
 
 
-def _sample(seed: int, width: int, age: bool, focus: str | None = None):
-    img, _boxes, tokens = synth.make_labelled(seed, width, age=age, focus=focus)
-    ids = _target(tokens)
-    if ids is None:
+def _target(tokens: list[str]):
+    """Split a strip's labels into shape and position answers; reject unknown labels."""
+    if not tokens:
+        return None
+    try:
+        return encode_tokens(tokens)
+    except ValueError:
+        return None
+
+
+def _sample(seed: int, width: int, age: bool, focus: str | None = None, paper_dir=None):
+    """Draw one varied synthetic staff and prepare it for the network.
+
+    An optional paper folder places 60% of these drawings on real paper
+    textures. Validation leaves this option off so successive runs are measured
+    on exactly the same synthetic pictures.
+    """
+    img, _boxes, tokens = synth.make_labelled(seed, width, age=age, focus=focus, varied=True,
+                                             paper_dir=paper_dir)
+    target = _target(tokens)
+    if target is None:
         return None
     x = prepare_strip(img)
-    if len(ids) >= x.shape[-1] // 4:
+    if frame_count(x.shape[-1]) < required_frames(target[0]):
         return None
-    return x, ids
+    return x, target, list(tokens)
 
 
 def _token_error(ids, pred) -> tuple[int, int]:
-    """Edit distance and the longer length, so a rate can be formed later."""
+    """Count insertions, deletions and substitutions between two token sequences."""
     n, m = len(ids), len(pred)
     dp = list(range(m + 1))
     for i, a in enumerate(ids, 1):
@@ -75,293 +113,476 @@ def _token_error(ids, pred) -> tuple[int, int]:
     return dp[m], max(n, m, 1)
 
 
-def _eval_synth(net, torch, seeds, width, age) -> tuple[float, float]:
-    """Return (token accuracy, token error rate) on synthetic staves."""
-    net.eval()
-    right = total = 0
-    err = den = 0
-    with torch.no_grad():
-        for seed in seeds:
-            got = _sample(seed, width, age)
-            if got is None:
-                continue
-            x, ids = got
-            logits = net(torch.from_numpy(x)).detach().numpy()[:, 0, :]
-            pred = [class_index(s["token"]) for s in greedy_decode(logits, floor=0.05)]
-            pred = [p for p in pred if p is not None]
-            n = max(len(ids), len(pred), 1)
-            right += sum(a == b for a, b in zip(ids, pred))
-            total += n
-            e, d = _token_error(ids, pred)
-            err += e
-            den += d
-    net.train()
-    acc = right / total if total else 0.0
-    ter = err / den if den else 1.0
-    return acc, ter
+def _evaluate_detail(net, torch, pool) -> tuple[int, int, int, int]:
+    """Measure token accuracy and error rate on held-out strips.
 
-
-def _load_real(real_dir: Path | None) -> tuple[list, list]:
-    """Load pre-extracted strips. Train and val stay apart."""
-    if real_dir is None:
-        return [], []
-    index = real_dir / "INDEX.json"
-    items = []
-    if index.is_file():
-        blob = json.loads(index.read_text(encoding="utf-8"))
-        items = blob.get("items") or []
-    else:
-        for split in ("train", "val"):
-            folder = real_dir / split
-            if not folder.is_dir():
-                continue
-            for meta in sorted(folder.glob("*.json")):
-                items.append(json.loads(meta.read_text(encoding="utf-8")))
-    train, val = [], []
-    for rec in items:
-        path = real_dir / rec["file"]
-        if not path.is_file():
-            continue
-        from PIL import Image
-        img = np.asarray(Image.open(path).convert("L"))
-        ids = _target(list(rec.get("tokens") or []))
-        if ids is None:
-            continue
-        x = prepare_strip(img)
-        if len(ids) >= max(8, x.shape[-1] // 4):
-            # still keep shorter strips; skip only impossible CTC lengths
-            if len(ids) >= x.shape[-1] // 2:
-                continue
-        pair = (x, ids)
-        (val if rec.get("split") == "val" else train).append(pair)
-    return train, val
-
-
-def _eval_real(net, torch, pool) -> tuple[float, float]:
+    Accuracy retains the previous reader's definition: compare the tokens in
+    corresponding places and divide by the longer sequence. Both the shape and
+    the position must be correct for a token to count. The error rate instead
+    counts the edits needed to turn one sequence into the other.
+    """
     if not pool:
-        return 0.0, 1.0
+        return 0, 0, 0, 0
     net.eval()
-    right = total = 0
-    err = den = 0
+    right = total = err = den = 0
+    # Only strips of the same width run together, so evaluation adds no padding
+    # and gives the same result as reading each strip by itself.
+    groups: dict[int, list] = {}
+    for item in pool:
+        groups.setdefault(int(item[0].shape[-1]), []).append(item)
     with torch.no_grad():
-        for x, ids in pool:
-            logits = net(torch.from_numpy(x)).detach().numpy()[:, 0, :]
-            pred = [class_index(s["token"]) for s in greedy_decode(logits, floor=0.05)]
-            pred = [p for p in pred if p is not None]
-            n = max(len(ids), len(pred), 1)
-            right += sum(a == b for a, b in zip(ids, pred))
-            total += n
-            e, d = _token_error(ids, pred)
-            err += e
-            den += d
+        for width in sorted(groups):
+            group = groups[width]
+            for start in range(0, len(group), 16):
+                chunk = group[start:start + 16]
+                x = torch.from_numpy(np.concatenate([item[0] for item in chunk], axis=0))
+                sh, ps = net(x)
+                sh, ps = sh.numpy(), ps.numpy()
+                for b, (_x, _target_, truth) in enumerate(chunk):
+                    pred = [s["token"] for s in decode_two_heads(sh[:, b, :], ps[:, b, :], floor=0.05)]
+                    right += sum(a == c for a, c in zip(truth, pred))
+                    total += max(len(truth), len(pred), 1)
+                    e, d = _token_error(truth, pred)
+                    err += e
+                    den += d
     net.train()
+    return right, total, err, den
+
+
+def _rates(counts) -> tuple[float, float]:
+    """Convert accumulated counts into accuracy and error rate."""
+    right, total, err, den = counts
     return (right / total if total else 0.0), (err / den if den else 1.0)
 
 
+def _evaluate(net, torch, pool) -> tuple[float, float]:
+    """Measure accuracy and error rate over a complete validation set."""
+    return _rates(_evaluate_detail(net, torch, pool))
+
+
+def _load_real(real_dir: Path | None):
+    """Load previously cut real strips in a fixed order, keeping the splits apart."""
+    if real_dir is None:
+        return [], [], []
+    if not real_dir.is_dir():
+        raise SystemExit(f"Real-strip folder does not exist: {real_dir}")
+    index = real_dir / "INDEX.json"
+    items = []
+    if index.is_file():
+        items = json.loads(index.read_text(encoding="utf-8")).get("items") or []
+    else:
+        for split in ("train", "val"):
+            folder = real_dir / split
+            if folder.is_dir():
+                for meta in sorted(folder.glob("*.json")):
+                    items.append(json.loads(meta.read_text(encoding="utf-8")))
+    from PIL import Image
+    train, val, train_records = [], [], []
+    for rec in sorted(items, key=lambda r: str(r["file"])):
+        path = real_dir / rec["file"]
+        if not path.is_file():
+            continue
+        tokens = list(rec.get("tokens") or [])
+        target = _target(tokens)
+        if target is None:
+            continue
+        with Image.open(path) as im:
+            img = np.asarray(im.convert("L"))
+        x = prepare_strip(img)
+        if frame_count(x.shape[-1]) < required_frames(target[0]):
+            continue
+        item = (x, target, tokens)
+        if rec.get("split") == "val":
+            val.append(item)
+        else:
+            train.append(item)
+            train_records.append(rec)
+    return train, val, train_records
+
+
+def _worker_init(_worker_id: int) -> None:
+    """Keep each drawing worker to one processor thread to avoid competing for cores."""
+    import cv2
+    import torch
+    cv2.setNumThreads(1)
+    torch.set_num_threads(1)
+    # The main process, rather than its workers, handles the time limit.
+    signal.signal(signal.SIGALRM, signal.SIG_IGN)
+
+
+
+class SyntheticBatches:
+    """An indexed source of fresh synthetic batches.
+
+    Each batch index determines its own random seeds. Half the pictures are
+    clean and half imitate aged paper. Nothing is stored between calls: every
+    training step receives newly drawn strips, and the same index always gives
+    the same strips, whichever worker happens to draw them.
+    """
+
+    def __init__(self, steps: int, batch: int, width: int, seed: int, paper_dir=None):
+        self.steps = steps
+        self.batch = batch
+        self.width = width
+        self.seed = seed
+        self.paper_dir = str(paper_dir) if paper_dir is not None else None
+
+    def __len__(self):
+        return self.steps
+
+    def __getitem__(self, index: int):
+        out = []
+        for j in range(self.batch):
+            base = ((self.seed % 10) * 100_000_000
+                    + (index * self.batch + j) * 8) % (TRAIN_RANGE - 8)
+            # Alternate clean and aged pictures. With an odd batch size the
+            # starting kind also alternates between batches.
+            age = bool((j + (index if self.batch % 2 else 0)) % 2)
+            for attempt in range(8):
+                seed = TRAIN_SEED + base + attempt
+                focus = FOCUS[(index + j + attempt) % len(FOCUS)]
+                got = _sample(seed, self.width, age, focus, self.paper_dir)
+                if got is not None:
+                    out.append(got)
+                    break
+            else:
+                raise RuntimeError("Could not draw a usable synthetic staff.")
+        return out
+
+
+def _identity(batch):
+    """Pass an already assembled batch through the loader unchanged."""
+    return batch
+
+
+class _TimeLimit(Exception):
+    """Raised by the timer when the allowed training time has elapsed."""
+
+
+def _trained_on(records, count: int) -> str:
+    """Describe only the sources that actually contributed training pictures."""
+    text = f"fresh synthetic strips from tools/symbols/synth.py ({count} strips drawn for training)"
+    if not records:
+        return text
+    names = {
+        "sinfonie": "the 1610 Sinfonie",
+        "g1597": "the 1597 Gabrieli print (Hoc tegitur)",
+        "g1617": "the 1617 Gabrieli print (Promptuarii musici)",
+    }
+    found = sorted({str(r.get("id", "")).split("-")[0] for r in records})
+    sources = [names.get(k, k or "provided printed strips") for k in found]
+    return text + (f"; {len(records)} real printed staff strips from " + ", ".join(sources)
+                   + " (scans and labels themselves are not in git)")
+
+
+def install_card_path() -> Path:
+    """Locate the description of the packaged whole-staff reader."""
+    return ROOT / "src" / "lodovico" / "symbols" / "models" / f"{MODEL_NAME}.json"
+
+
 def main() -> None:
-    p = argparse.ArgumentParser(description="Train the whole-staff CRNN+CTC reader")
+    p = argparse.ArgumentParser(description="Train the two-headed whole-staff CRNN+CTC reader")
     p.add_argument("--steps", type=int, default=None, help="alias of --max-steps")
     p.add_argument("--max-steps", type=int, default=HARD_MAX_STEPS)
-    p.add_argument("--patience", type=int, default=4,
-                   help="stop after this many checks with no better validation token-error rate")
+    p.add_argument("--patience", type=int, default=6,
+                   help="stop after this many checks without a better sum of synthetic and real accuracy")
     p.add_argument("--max-seconds", type=float, default=HARD_MAX_SECONDS)
-    p.add_argument("--eval-every", type=int, default=150)
-    p.add_argument("--min-steps", type=int, default=1500,
-                   help="do not early-stop before this many steps; the hard caps still apply")
-    p.add_argument("--batch", type=int, default=8)
-    p.add_argument("--width", type=int, default=256)
+    p.add_argument("--eval-every", type=int, default=500)
+    p.add_argument("--batch", type=int, default=16)
+    p.add_argument("--width", type=int, default=512)
+    p.add_argument("--workers", type=int, default=6, help="parallel processes drawing synthetic strips")
+    p.add_argument("--threads", type=int, default=8)
     p.add_argument("--real-dir", type=Path, default=None,
                    help="folder of pre-extracted real strips from real_strips.py")
     p.add_argument("--out", type=Path, default=Path("/tmp/staff-ctc-run"))
     p.add_argument("--install", action="store_true", help="copy the result into src/lodovico/symbols/models")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--from-installed", action="store_true",
-                   help="start from the packaged staff-ctc-1.pt weights when they exist")
+                   help="start from the packaged staff-ctc-2.pt weights when they exist")
     p.add_argument("--from-checkpoint", type=Path, default=None,
-                   help="start from a .pt file; a smaller final layer is lifted into the current alphabet")
+                   help="continue from compatible staff-ctc-2 weights, starting a new cosine schedule at 0.0005")
+    p.add_argument("--paper-dir", type=Path, default=None,
+                   help="folder of prepared paper crops or facsimile pages; texture 60 percent of synthetic training strips")
+    p.add_argument("--phase-b-from-start", action="store_true",
+                   help="mix real printed strips into training from the first step")
+    p.add_argument("--real-fraction", type=float, default=0.2,
+                   help="fraction of each phase B training batch taken from real printed strips (default: 0.2)")
     args = p.parse_args()
+    if not math.isfinite(args.real_fraction) or not 0.0 <= args.real_fraction <= 1.0:
+        p.error("--real-fraction must be between 0 and 1")
     max_steps = int(args.max_steps if args.steps is None else args.steps)
     max_steps = max(1, min(HARD_MAX_STEPS, max_steps))
     patience = max(1, int(args.patience))
-    min_steps = max(0, min(max_steps, int(args.min_steps)))
-    max_seconds = min(float(HARD_MAX_SECONDS), max(30.0, float(args.max_seconds)))
+    max_seconds = min(float(HARD_MAX_SECONDS), max(1.0, float(args.max_seconds)))
+    if args.batch < 2 or args.width < 16 or args.workers < 0:
+        p.error("batch must be at least 2, width at least 16, and workers cannot be negative")
 
+    t0 = time.time()
     import torch
-    torch.set_num_threads(4)
+    from torch.utils.data import DataLoader
+    torch.set_num_threads(max(1, args.threads))
     torch.manual_seed(args.seed)
     out = args.out
     out.mkdir(parents=True, exist_ok=True)
+    width = int(args.width)
     net = build()
-    installed = ROOT / "src" / "lodovico" / "symbols" / "models" / "staff-ctc-1.pt"
+    installed = ROOT / "src" / "lodovico" / "symbols" / "models" / f"{MODEL_NAME}.pt"
     ckpt = args.from_checkpoint
     if ckpt is None and args.from_installed and installed.is_file():
         ckpt = installed
-    if ckpt is not None and Path(ckpt).is_file():
-        raw = Path(ckpt).read_bytes()
-        try:
-            from lodovico.symbols.crnn_torch import load_bytes
-            net = load_bytes(raw)
-        except Exception:
-            # An older reader may have a smaller alphabet. Keep every matching
-            # weight and copy the old output rows into the new final layer.
-            blob = torch.load(io.BytesIO(raw), map_location="cpu", weights_only=True)
-            state = blob.get("state") if isinstance(blob, dict) else None
-            if not isinstance(state, dict):
-                raise
-            cur = net.state_dict()
-            for k, v in state.items():
-                if k in cur and tuple(cur[k].shape) == tuple(v.shape):
-                    cur[k] = v
-                elif k in cur and cur[k].ndim == v.ndim and cur[k].shape[1:] == v.shape[1:] and cur[k].shape[0] >= v.shape[0]:
-                    cur[k][: v.shape[0]] = v
-            net.load_state_dict(cur)
-        net.train()
-    opt = torch.optim.AdamW(net.parameters(), lr=2e-3, weight_decay=1e-4)
-    loss_fn = torch.nn.CTCLoss(blank=0, zero_infinity=True)
+    if ckpt is not None:
+        # Prevent a continuation from replacing the checkpoint it is reading.
+        if Path(ckpt).resolve() in {
+            (out / "best-checkpoint.pt").resolve(),
+            (out / f"{MODEL_NAME}.pt").resolve(),
+        }:
+            p.error("choose an output folder that will not overwrite the starting checkpoint")
+        net = load_bytes(Path(ckpt).read_bytes())
+        print(f"loaded starting weights from {ckpt}", flush=True)
+    # Continuing an already trained reader uses smaller changes to its weights.
+    # Both kinds of run gradually reduce the learning rate to zero.
+    starting_step = None
+    if ckpt is not None:
+        starting_step = torch.load(io.BytesIO(Path(ckpt).read_bytes()), map_location="cpu",
+                                   weights_only=True).get("step")
+    initial_lr = 5e-4 if args.from_checkpoint is not None else 1e-3
+    opt = torch.optim.Adam(net.parameters(), lr=initial_lr)
     rng = np.random.default_rng(args.seed)
-    best_ter = 9.0
-    best_acc = -1.0
-    best_state = None
-    stale = 0
-    t0 = time.time()
-    width = int(args.width)
 
-    def draw_pool(n: int, age: bool, seed0: int):
-        pool = []
-        seed = seed0
-        while len(pool) < n and seed < seed0 + n * 8:
-            focus = FOCUS[seed % len(FOCUS)]
-            got = _sample(seed, width, age, focus=focus)
-            seed += 1
-            if got is not None:
-                pool.append(got)
-        return pool
+    real_train, real_val, real_records = _load_real(args.real_dir)
+    print(f"loaded real strips: {len(real_train)} train, {len(real_val)} val", flush=True)
+    if args.phase_b_from_start and not real_train:
+        p.error("--phase-b-from-start requires a real-strip folder containing training strips")
+    if args.paper_dir is not None:
+        # Open the paper collection before starting workers so they all share it.
+        try:
+            paper = synth._paper_data(str(args.paper_dir.resolve()))
+        except ValueError as e:
+            p.error(str(e))
+        print(f"loaded paper crops: {len(paper)}; 60% of synthetic training strips use paper texture",
+              flush=True)
 
-    print("drawing synthetic staves", flush=True)
-    clean = draw_pool(256, False, 1)
-    aged = draw_pool(128, True, 100_000)
-    real_train, real_val = _load_real(args.real_dir)
-    print(f"{len(clean)} clean, {len(aged)} aged, {len(real_train)} real train, {len(real_val)} real val",
+    # Build the fixed validation set in parallel. Each validation index is one
+    # strip; retrying with another index keeps exactly 200 of each kind.
+    val_clean, val_aged = [], []
+    context = multiprocessing.get_context("fork") if sys.platform.startswith("linux") else None
+    pool = (multiprocessing.get_context('fork').Pool(args.workers, initializer=_worker_init, initargs=(0,))
+            if context is not None and args.workers else None)
+    try:
+        for age, dest in ((False, val_clean), (True, val_aged)):
+            offset = 0
+            while len(dest) < 200:
+                jobs = [(VAL_SEED + (100_000 if age else 0) + offset + i, width, age,
+                         FOCUS[(offset + i) % len(FOCUS)]) for i in range(200 - len(dest))]
+                offset += len(jobs)
+                got = pool.starmap(_sample, jobs, chunksize=4) if pool else [_sample(*job) for job in jobs]
+                dest.extend(item for item in got if item is not None)
+    finally:
+        if pool is not None:
+            pool.close()
+            pool.join()
+    validation = val_clean + val_aged
+    print(f"fixed synthetic validation: {len(val_clean)} clean, {len(val_aged)} aged; "
+          f"workers {args.workers}; preparation {time.time() - t0:.0f}s", flush=True)
+
+    dataset = SyntheticBatches(max_steps, args.batch, width, args.seed, paper_dir=args.paper_dir)
+    loader_args = dict(batch_size=None, shuffle=False, num_workers=args.workers, collate_fn=_identity)
+    if args.workers:
+        loader_args.update(worker_init_fn=_worker_init, prefetch_factor=2,
+                           multiprocessing_context=multiprocessing.get_context("fork"))
+    loader = DataLoader(dataset, **loader_args)
+
+    phase = "B" if args.phase_b_from_start else "A"
+    print(f"starting phase {phase}; real fraction in phase B {args.real_fraction:.2f}; "
+          f"initial learning rate {initial_lr:.6f}; limits {max_steps} steps, {max_seconds:.0f} seconds",
           flush=True)
+    step = 0
+    stale = 0
+    best_score = -1.0
+    best = None
+    stop_reason = "max-steps"
+    last = None
+    synthetic_count = 0
+    real_fraction = 0.0
+    evaluated_step = -1
+    recent: list[float] = []
 
-    def train_batch(batch) -> float | None:
-        w = max(x.shape[-1] for x, _ids in batch)
-        xs, targets, tlens = [], [], []
-        for x, ids in batch:
-            if x.shape[-1] < w:
-                x = np.pad(x, ((0, 0), (0, 0), (0, 0), (0, w - x.shape[-1])))
-            xs.append(torch.from_numpy(np.ascontiguousarray(x)))
-            targets.append(torch.tensor(ids, dtype=torch.long))
-            tlens.append(len(ids))
-        inp = torch.cat(xs, 0)
-        net.train()
-        logits = net(inp)
-        tsteps = logits.shape[0]
-        if max(tlens) >= tsteps:
-            return None
-        loss = loss_fn(logits.log_softmax(2), torch.cat(targets),
-                       torch.full((len(batch),), tsteps, dtype=torch.long),
-                       torch.tensor(tlens, dtype=torch.long))
-        if not torch.isfinite(loss):
-            return None
-        opt.zero_grad(set_to_none=True)
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
-        opt.step()
-        return float(loss.detach())
 
-    def draw_batch(step: int):
-        batch = []
-        # Learn the alphabet on synthetic staves first. Real printed strips
-        # join only in the last third, and then only as a minority of each
-        # batch, so a rough staff split cannot wash out the synthetic shapes.
-        use_real = bool(real_train) and step > max_steps * 2 // 3
-        for _ in range(args.batch):
-            if use_real and rng.random() < 0.20:
-                batch.append(real_train[int(rng.integers(0, len(real_train)))])
-            elif step > max_steps // 2 and aged:
-                batch.append(aged[int(rng.integers(0, len(aged)))])
-            else:
-                batch.append(clean[int(rng.integers(0, len(clean)))])
-        return batch
+    def evaluate_all():
+        """Return clean, aged, combined synthetic, and real validation results."""
+        # Evaluate once per set. The combined synthetic score weights each
+        # decoded comparison equally, matching an evaluation of the whole set.
+        clean = _evaluate_detail(net, torch, val_clean)
+        aged = _evaluate_detail(net, torch, val_aged)
+        real = _evaluate_detail(net, torch, real_val)
+        combined = _rates(tuple(a + b for a, b in zip(clean, aged)))
+        return _rates(clean), _rates(aged), combined, _rates(real)
 
-    def consider(tag: str, loss: float | None) -> bool:
-        """Measure validation error. Return True when patience is exhausted."""
-        nonlocal best_ter, best_acc, best_state, stale
-        acc, ter = _eval_synth(net, torch, range(9_000_000, 9_000_024), width, age=False)
-        racc, rter = _eval_real(net, torch, real_val) if real_val else (acc, ter)
-        # Early stopping watches the synthetic validation token-error rate,
-        # which is stable. The held-out real rate is printed beside it and
-        # written on the model card; those staves are never used as training
-        # examples.
-        watch = ter
-        print(f"{tag}  loss {0 if loss is None else loss:.3f}  synth acc {acc:.3f} ter {ter:.3f}  "
-              f"real acc {racc:.3f} ter {rter:.3f}  {time.time() - t0:.0f}s", flush=True)
-        improved = watch < best_ter - 1e-4
-        if improved or best_state is None:
-            best_ter = watch
-            best_acc = acc
-            best_state = {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
+    def consider() -> bool:
+        """Evaluate both validation sets, save an improvement, and report exhaustion."""
+        nonlocal stale, best_score, best, evaluated_step, phase
+        clean, aged, combined, real = evaluate_all()
+        evaluated_step = step
+        score = combined[0] + real[0]
+        improved = score > best_score or best is None
+        if improved:
+            best_score = score
             stale = 0
-        elif watch < 0.995:
+            best = {
+                "state": {k: v.detach().cpu().clone() for k, v in net.state_dict().items()},
+                "step": step, "phase": phase, "clean": clean, "aged": aged,
+                "combined": combined, "real": real,
+                "synthetic_count": synthetic_count,
+                "used_real": phase == "B" and real_seen > 0,
+            }
+            torch.save(best, out / "best-checkpoint.pt")
+        else:
             stale += 1
-        # Give the small network time to leave the blank-output stage before
-        # patience is allowed to stop the run. The step and time caps still hold.
-        if step < min_steps:
-            return False
+        lr = opt.param_groups[0]["lr"]
+        print(f"step {step}/{max_steps} phase {phase} loss {0 if last is None else last:.3f} "
+              f"lr {lr:.6f} synth acc {combined[0]:.4f} ter {combined[1]:.4f} "
+              f"clean acc {clean[0]:.4f} aged acc {aged[0]:.4f} "
+              f"real acc {real[0]:.4f} ter {real[1]:.4f} sum {score:.4f} "
+              f"stale {stale}/{patience} {'saved ' if improved else ''}"
+              f"{time.time() - t0:.0f}s", flush=True)
+        if phase == "A" and (combined[0] >= PHASE_A_ACCURACY or step >= PHASE_A_STEPS):
+            phase = "B"
+            # Give the new mixture its own chance to improve. The best checkpoint
+            # is retained, and both hard limits continue unchanged.
+            stale = 0
+            print(f"entering phase B at step {step}: "
+                  + ("synthetic validation reached 60%" if combined[0] >= PHASE_A_ACCURACY
+                     else "phase A step limit reached"), flush=True)
         return stale >= patience
 
-    step = 0
-    last = None
-    stop_reason = "max-steps"
-    while step < max_steps:
-        if time.time() - t0 >= max_seconds:
-            stop_reason = "max-seconds"
-            break
-        last = train_batch(draw_batch(step))
-        step += 1
-        if step == max_steps * 2 // 3:
-            for group in opt.param_groups:
-                group["lr"] = 4e-4
-        if step % max(1, args.eval_every) == 0 or step == max_steps:
-            if consider(f"step {step}/{max_steps}", last):
-                stop_reason = "patience"
+    real_seen = 0
+
+    def on_timer(_signum, _frame):
+        raise _TimeLimit()
+
+    def on_term(_signum, _frame):
+        raise _TimeLimit()
+
+    # Leave a little time before the hard limit to write the finished model.
+    reserve = min(30.0, max_seconds * 0.1)
+    old_alarm = signal.signal(signal.SIGALRM, on_timer)
+    old_term = signal.signal(signal.SIGTERM, on_term)
+    remaining = max_seconds - reserve - (time.time() - t0)
+    signal.setitimer(signal.ITIMER_REAL, max(0.01, remaining))
+    try:
+        iterator = iter(loader)
+        while step < max_steps:
+            elapsed = time.time() - t0
+            if elapsed >= max_seconds - reserve:
+                stop_reason = "max-seconds"
                 break
-    if best_state is not None:
-        net.load_state_dict(best_state)
+            batch = list(next(iterator))
+            if phase == "B" and real_train:
+                # Carry any fractional number of real strips into the next
+                # batch so the requested average is maintained over time.
+                real_fraction += args.real_fraction * args.batch
+                n_real = min(args.batch, int(real_fraction + 1e-9))
+                real_fraction -= n_real
+                # Choose distinct places, leaving the clean and aged synthetic
+                # pictures as evenly represented as possible.
+                clean_places = [j for j in range(args.batch) if j % 2 == 0]
+                aged_places = [j for j in range(args.batch) if j % 2 == 1]
+                n_clean = n_real // 2 + (n_real % 2 if step % 4 < 2 else 0)
+                n_clean = max(0, min(n_clean, len(clean_places), n_real))
+                n_clean = max(n_clean, n_real - len(aged_places))
+                places = [clean_places[(step + j) % len(clean_places)] for j in range(n_clean)]
+                places += [aged_places[(step + j) % len(aged_places)] for j in range(n_real - n_clean)]
+                for pos in places:
+                    batch[pos] = real_train[int(rng.integers(0, len(real_train)))]
+                real_seen += n_real
+            synthetic_count += len(batch) - (n_real if phase == "B" and real_train else 0)
+
+            # Cosine decay follows whichever limit is closer, so the learning
+            # rate still declines if the time limit arrives before the step limit.
+            progress = min(1.0, max(step / max_steps, elapsed / max(1.0, max_seconds - reserve)))
+            lr = initial_lr * 0.5 * (1.0 + math.cos(math.pi * progress))
+            for group in opt.param_groups:
+                group["lr"] = lr
+
+            net.train()
+            loss = training_loss(net, [b[0] for b in batch], [b[1] for b in batch])
+            if loss is not None and bool(torch.isfinite(loss)):
+                opt.zero_grad(set_to_none=True)
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(net.parameters(), 5.0)
+                opt.step()
+                last = float(loss.detach())
+                recent.append(last)
+                if len(recent) > 100:
+                    recent.pop(0)
+            step += 1
+            if (step in (1, 10) or step % 50 == 0) and step % max(1, args.eval_every) != 0:
+                if step == 1:
+                    print(f"first batch: {n_real if phase == 'B' and real_train else 0} real strips, "
+                          f"{len(batch) - (n_real if phase == 'B' and real_train else 0)} synthetic strips",
+                          flush=True)
+                avg = sum(recent) / len(recent) if recent else float("nan")
+                print(f"train step {step}/{max_steps} phase {phase} loss {avg:.3f} "
+                      f"lr {lr:.6f} {time.time() - t0:.0f}s", flush=True)
+            if step % max(1, args.eval_every) == 0:
+                if consider():
+                    stop_reason = "patience"
+                    break
+    except _TimeLimit:
+        stop_reason = "max-seconds"
+        print("time limit reached; keeping the best saved checkpoint", flush=True)
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, old_alarm)
+        signal.signal(signal.SIGTERM, old_term)
+
+    # For a short run ending between regular checks, evaluate the final weights
+    # if time remains. A run stopped by the timer uses the checkpoints already saved.
+    if stop_reason != "max-seconds" and evaluated_step != step:
+        consider()
+    if best is None:
+        # The shipped file should still be usable if time ran out very early.
+        # Do not invent validation results: save and evaluate as a last resort.
+        print("no checkpoint saved yet; evaluating current weights", flush=True)
+        consider()
+    assert best is not None
+    net.load_state_dict(best["state"])
     net.eval()
     pt = save_bytes(net)
     onnx_bytes = export_onnx(net)
+
+    # Keep a small set of synthetic reminders for later adaptation of a profile.
     images, tokens = [], []
-    for i in range(12):
-        img, _b, toks = synth.make_labelled(50_000 + i, width, age=False)
-        if img.shape[1] != width:
+    i = 0
+    replay_width = min(width, 256)
+    while len(images) < 16:
+        age = bool(len(images) % 2)
+        img, _b, toks = synth.make_labelled(REPLAY_SEED + i, replay_width, age=age,
+                                           focus=FOCUS[i % len(FOCUS)], varied=True)
+        i += 1
+        target = _target(toks)
+        if target is None or img.shape[1] != replay_width:
+            continue
+        if frame_count(prepare_strip(img).shape[-1]) < required_frames(target[0]):
             continue
         images.append(img)
         tokens.append(" ".join(toks))
-    replay = out / "staff-ctc-replay.npz"
-    np.savez_compressed(replay, images=np.stack(images).astype(np.uint8))
+    np.savez_compressed(out / "staff-ctc-replay.npz", images=np.stack(images).astype(np.uint8))
     (out / "staff-ctc-replay.json").write_text(json.dumps({"tokens": tokens}, indent=1), encoding="utf-8")
-    (out / "staff-ctc-1.onnx").write_bytes(onnx_bytes)
-    (out / "staff-ctc-1.pt").write_bytes(pt)
-    synth_acc, synth_ter = _eval_synth(net, torch, range(9_000_000, 9_000_024), width, age=False)
-    # If the chosen checkpoint never learned to emit tokens, say so honestly.
-    if synth_acc == 0.0 and best_acc <= 0.0:
-        print("warning: validation accuracy is still zero; the installed reader may be weak", flush=True)
-    real_acc, real_ter = _eval_real(net, torch, real_val) if real_val else (None, None)
-    trained_on = "synthetic strips from tools/symbols/synth.py"
-    if real_train:
-        trained_on += ("; real printed staff strips from the stored 1610 Sinfonie and "
-                       "1597/1617 Gabrieli prints (scans themselves are not in git)")
+    (out / f"{MODEL_NAME}.onnx").write_bytes(onnx_bytes)
+    (out / f"{MODEL_NAME}.pt").write_bytes(pt)
+
+    clean, aged, combined, real = best["clean"], best["aged"], best["combined"], best["real"]
     card = {
-        "name": "staff-ctc-1",
-        "version": "staff-ctc-1",
+        "name": MODEL_NAME,
+        "version": MODEL_NAME,
         "sha256": hashlib.sha256(onnx_bytes).hexdigest(),
-        "file": "staff-ctc-1.onnx",
+        "file": f"{MODEL_NAME}.onnx",
         "opset": 17,
         "input": {"name": "strip", "shape": [1, 1, 64, "width"], "ink": "1 is ink, 0 is paper",
-                  "width_multiple": 4, "blank": 0, "classes": N_CLASSES},
-        "output": "logits, time by class, class 0 is the CTC blank",
+                  "width_multiple": 4, "blank": 0, "classes": N_SHAPE_CLASSES},
+        "output": "shape_logits, time by shape class, class 0 is the CTC blank; "
+                  "pos_logits, time by staff position, 17 positions from -4 to 12",
         "parameters": int(sum(v.numel() for v in net.parameters())),
         "steps": step,
         "max_steps": max_steps,
@@ -369,23 +590,61 @@ def main() -> None:
         "stop_reason": stop_reason,
         "seed": args.seed,
         "width": width,
-        "clean_token_accuracy": round(synth_acc, 4),
-        "clean_token_error_rate": round(synth_ter, 4),
-        "real_val_token_accuracy": None if real_acc is None else round(real_acc, 4),
-        "real_val_token_error_rate": None if real_ter is None else round(real_ter, 4),
-        "trained_on": trained_on,
-        "not_trained_on": "MODE, JRP, SEILS, IMSLP, editorial accidentals (\\ed, \\rpt), modern edition pictures",
+        "clean_token_accuracy": round(clean[0], 4),
+        "clean_token_error_rate": round(clean[1], 4),
+        "real_val_token_accuracy": round(real[0], 4) if real_val else None,
+        "real_val_token_error_rate": round(real[1], 4) if real_val else None,
+        "trained_on": _trained_on(real_records if best["used_real"] else [], best["synthetic_count"]),
+        "not_trained_on": "MODE, JRP, SEILS, IMSLP, editorial accidentals, modern edition pictures; "
+                          "handwritten manuscripts; held-out validation strips",
         "note": "Agnostic tokens (glyph shape and staff position). Pitch and duration are not in the network.",
+        "phase": best["phase"],
+        "final_phase": phase,
+        "best_step": best["step"],
+        "synthetic_val_token_accuracy": round(combined[0], 4),
+        "synthetic_val_token_error_rate": round(combined[1], 4),
+        "aged_token_accuracy": round(aged[0], 4),
+        "aged_token_error_rate": round(aged[1], 4),
+        "position_classes": N_POSITIONS,
+        "shapes": list(SHAPES),
+        "wall_seconds": round(time.time() - t0, 1),
+        "architecture": {"conv_channels": [32, 64, 96, 128, 128], "gru_layers": 2,
+                         "hidden": 192, "bidirectional": True},
     }
-    (out / "staff-ctc-1.json").write_text(json.dumps(card, indent=1), encoding="utf-8")
-    print(json.dumps({k: card[k] for k in ("sha256", "parameters", "clean_token_accuracy",
-                                           "real_val_token_error_rate", "steps", "stop_reason")}, indent=1))
+    if ckpt is not None:
+        # A continuation inherits everything the earlier model learned.
+        # Carry forward the neighbouring model description when it exists.
+        previous = None
+        for candidate in (Path(ckpt).with_name(f"{MODEL_NAME}.json"), install_card_path()):
+            if candidate.is_file():
+                candidate_card = json.loads(candidate.read_text(encoding="utf-8"))
+                exported = candidate.with_suffix(".pt")
+                if ((exported.is_file() and exported.read_bytes() == Path(ckpt).read_bytes())
+                        or (Path(ckpt).name == "best-checkpoint.pt"
+                            and candidate.parent == Path(ckpt).parent
+                            and candidate_card.get("best_step") == starting_step)):
+                    previous = candidate_card
+                    break
+        earlier = previous.get("trained_on") if previous else "previous training recorded by the starting checkpoint"
+        card["trained_on"] = f"continued from an earlier staff-ctc-2 model [{earlier}]; this run: " + card["trained_on"]
+        card["continued_from_step"] = starting_step
+        card["initial_learning_rate"] = initial_lr
+    if args.paper_dir is not None:
+        card["trained_on"] += "; 60% of this run's synthetic strips placed on blank paper cropped from public-domain facsimiles (scans are not in git)"
+        card["paper_texture_fraction"] = synth.PAPER_FRACTION
+    card["real_fraction"] = args.real_fraction
+    (out / f"{MODEL_NAME}.json").write_text(json.dumps(card, indent=1), encoding="utf-8")
+    print(json.dumps(card, indent=1), flush=True)
     if args.install:
         dest = ROOT / "src" / "lodovico" / "symbols" / "models"
-        for name in ("staff-ctc-1.onnx", "staff-ctc-1.pt", "staff-ctc-1.json",
+        for name in (f"{MODEL_NAME}.onnx", f"{MODEL_NAME}.pt", f"{MODEL_NAME}.json",
                      "staff-ctc-replay.npz", "staff-ctc-replay.json"):
             (dest / name).write_bytes((out / name).read_bytes())
-        print(f"installed into {dest}")
+        for suffix in (".onnx", ".pt", ".json"):
+            old = dest / ("staff-ctc-1" + suffix)
+            if old.is_file():
+                old.unlink()
+        print(f"installed into {dest}", flush=True)
 
 
 if __name__ == "__main__":

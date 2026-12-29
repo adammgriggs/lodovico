@@ -176,9 +176,10 @@ def _events_to_tokens(events, clef, *, printed_accid_only: bool, minim_is: Fr) -
         if printed_accid_only:
             printed = "\\sa" in tags
         else:
-            # MuseScore accidentals on the Sinfonie transcription are the owner's
-            # own reading of the print, so they are treated as printed.
-            printed = bool(e.accid) or alter != 0
+            # Only an accidental sign actually written in MuseScore is labelled.
+            # A sharpened or flattened pitch may instead come from a key signature
+            # or from an earlier accidental, and must not create a new printed sign.
+            printed = bool(e.accid) and not any(t in ("\\ed", "\\rpt") for t in tags)
         if printed:
             acc = e.accid or ({1: "s", -1: "f", 0: "n", 2: "x", -2: "ff"}.get(alter))
             cls = {"s": "accid.sharp", "f": "accid.flat", "n": "accid.natural",

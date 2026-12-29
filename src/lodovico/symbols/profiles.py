@@ -39,9 +39,11 @@ PROFILE_JSON = "profile.json"
 # Files that belong to a profile's weights. Copied when branching or resetting.
 WEIGHT_FILES = (
     "symbols-1.onnx", "symbols-1.json",
-    "staff-ctc-1.onnx", "staff-ctc-1.json", "staff-ctc-1.pt",
+    "staff-ctc-2.onnx", "staff-ctc-2.json", "staff-ctc-2.pt",
     "staff-ctc-adapted.onnx", "staff-ctc-adapted.json", "staff-ctc-adapted.pt",
     "staff-ctc-replay.npz", "staff-ctc-replay.json",
+    # Retired files are included so that resetting a profile also removes them.
+    "staff-ctc-1.onnx", "staff-ctc-1.json", "staff-ctc-1.pt",
 )
 _LOCK = threading.RLock()
 
@@ -151,7 +153,7 @@ def _read_json(path: Path) -> dict | None:
 def _baseline_benchmark() -> dict:
     """The shipped accuracy card: symbol-box reader first, whole-staff reader beside it."""
     symbols = _read_json(MODEL_DIR / "symbols-1.json") or {}
-    staff = _read_json(MODEL_DIR / "staff-ctc-1.json") or {}
+    staff = _read_json(MODEL_DIR / "staff-ctc-2.json") or {}
     ev = symbols.get("eval") if isinstance(symbols.get("eval"), dict) else {}
     overall = ev.get("overall") if isinstance(ev.get("overall"), dict) else {}
     return {
@@ -164,7 +166,7 @@ def _baseline_benchmark() -> dict:
             "note": "Frozen eval pages: the symbol-box reader is the one to use on a real page.",
         },
         "staff_ctc": {
-            "model": staff.get("version") or "staff-ctc-1",
+            "model": staff.get("version") or "staff-ctc-2",
             "clean_token_accuracy": staff.get("clean_token_accuracy"),
             "real_val_token_accuracy": staff.get("real_val_token_accuracy"),
             "note": "Kept selectable. Week 2's real-page check still favoured the symbol-box reader.",
@@ -176,8 +178,8 @@ def _baseline_benchmark() -> dict:
 def _copy_packaged_weights(dest: Path) -> None:
     """Copy the shipped readers into a profile folder. Missing files are skipped."""
     dest.mkdir(parents=True, exist_ok=True)
-    for name in ("symbols-1.onnx", "symbols-1.json", "staff-ctc-1.onnx", "staff-ctc-1.json",
-                 "staff-ctc-1.pt", "staff-ctc-replay.npz", "staff-ctc-replay.json"):
+    for name in ("symbols-1.onnx", "symbols-1.json", "staff-ctc-2.onnx", "staff-ctc-2.json",
+                 "staff-ctc-2.pt", "staff-ctc-replay.npz", "staff-ctc-replay.json"):
         src = MODEL_DIR / name
         if src.is_file():
             shutil.copy2(src, dest / name)
@@ -257,6 +259,18 @@ def _ensure_base_unlocked() -> dict:
     if existing and existing.get("id") == BASE_ID and existing.get("read_only") is True:
         # Refresh the shipped files if a reinstall brought newer weights, but
         # never let a caller rewrite the description of base.
+        # An existing base profile may predate the current whole-staff reader.
+        # Store the current shipped reader there so new branches start from it.
+        # Adaptations belonging to other profiles remain untouched.
+        if not (folder / "staff-ctc-2.onnx").is_file() and (MODEL_DIR / "staff-ctc-2.onnx").is_file():
+            for name in ("staff-ctc-2.onnx", "staff-ctc-2.json", "staff-ctc-2.pt",
+                         "staff-ctc-replay.npz", "staff-ctc-replay.json"):
+                if (MODEL_DIR / name).is_file():
+                    shutil.copy2(MODEL_DIR / name, folder / name)
+            for suffix in (".onnx", ".json", ".pt"):
+                old = folder / ("staff-ctc-1" + suffix)
+                if old.is_file():
+                    old.unlink()
         if not (folder / "symbols-1.onnx").is_file() and (MODEL_DIR / "symbols-1.onnx").is_file():
             _copy_packaged_weights(folder)
         return existing
@@ -447,7 +461,7 @@ def reset_profile(profile_id: str) -> dict:
             except OSError as e:
                 raise E.storage_error_from_oserror(e, "reset the profile") from None
         base_dir = profiles_root() / BASE_ID
-        if (base_dir / "symbols-1.onnx").is_file() or (base_dir / "staff-ctc-1.onnx").is_file():
+        if (base_dir / "symbols-1.onnx").is_file() or (base_dir / "staff-ctc-2.onnx").is_file():
             _copy_weights(base_dir, folder)
         else:
             _copy_packaged_weights(folder)
@@ -593,7 +607,7 @@ def staff_weights(profile_id: str) -> Path | None:
     adapted = folder / "staff-ctc-adapted.onnx"
     if adapted.is_file():
         return adapted
-    shipped = folder / "staff-ctc-1.onnx"
+    shipped = folder / "staff-ctc-2.onnx"
     if profile_id != BASE_ID and shipped.is_file():
         return shipped
     return None
@@ -602,7 +616,7 @@ def staff_weights(profile_id: str) -> Path | None:
 def staff_train_weights(profile_id: str) -> Path | None:
     """PyTorch weights to start an adaptation from, if this profile has them."""
     folder = profiles_root() / _check_id(profile_id)
-    for name in ("staff-ctc-adapted.pt", "staff-ctc-1.pt"):
+    for name in ("staff-ctc-adapted.pt", "staff-ctc-2.pt"):
         path = folder / name
         if path.is_file():
             return path

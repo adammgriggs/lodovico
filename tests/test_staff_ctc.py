@@ -14,7 +14,7 @@ from lodovico.symbols.numpy_onnx import NumpySession
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "symbols"))
-MODEL = ctc.MODEL_DIR / "staff-ctc-1.onnx"
+MODEL = ctc.MODEL_DIR / "staff-ctc-2.onnx"
 
 
 def test_vocabulary_is_shape_plus_position_and_stable():
@@ -114,7 +114,7 @@ def test_prepare_refuses_bad_pictures():
 def test_staff_reader_matches_onnxruntime():
     ort = pytest.importorskip("onnxruntime")
     if not MODEL.is_file():
-        pytest.skip("staff-ctc-1 is not installed")
+        pytest.skip("staff-ctc-2 is not installed")
     data = MODEL.read_bytes()
     ref = ort.InferenceSession(data, providers=["CPUExecutionProvider"])
     mine = NumpySession(data)
@@ -131,7 +131,7 @@ def test_staff_reader_matches_onnxruntime():
 
 def test_blank_and_ink_strips_do_not_crash():
     if not MODEL.is_file():
-        pytest.skip("staff-ctc-1 is not installed")
+        pytest.skip("staff-ctc-2 is not installed")
     sess, card = ctc.load()
     assert card["sha256"]
     for img in (np.full((100, 128), 255, np.uint8), np.zeros((100, 128), np.uint8)):

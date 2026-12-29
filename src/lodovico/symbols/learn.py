@@ -7,6 +7,11 @@ fine-tune on that staff plus a few earlier examples and a handful of the
 original synthetic staves, so the copy does not forget everything else.
 Staves the person has checked or corrected are not read again afterwards.
 
+Each adaptation step uses the same two-part loss as the original training:
+one part teaches the sequence of shapes, and the other teaches their staff
+positions at the places found by matching those shapes to the picture. The
+saved result contains both output layers.
+
 If the project is still pointed at ``base``, adaptation refuses unless the
 caller asked to branch a new profile first. Weights are read from and written
 to the selected mutable profile folder.
@@ -101,14 +106,15 @@ def _check_adapted(path: Path) -> tuple[bool, str]:
         if not isinstance(card, dict) or card.get("sha256") != digest:
             return False, damaged
         base = card.get("base")
-        # Adapted copies name staff-ctc-1. Blank profiles name "blank".
-        if base not in ("staff-ctc-1", "blank", None) and card.get("name") not in (
-                "staff-ctc-adapted", "staff-ctc-blank", "staff-ctc-1"):
+        # Existing profiles may still hold a copy made from the previous reader.
+        # Adapted copies name staff-ctc-2. Blank profiles name "blank".
+        if base not in ("staff-ctc-2", "staff-ctc-1", "blank", None) and card.get("name") not in (
+                "staff-ctc-adapted", "staff-ctc-blank", "staff-ctc-2"):
             return False, damaged
-        if base == "staff-ctc-1" or card.get("name") == "staff-ctc-adapted" or base == "blank":
+        if base in ("staff-ctc-2", "staff-ctc-1") or card.get("name") == "staff-ctc-adapted" or base == "blank":
             return True, ""
         # A copied shipped file is not an "adapted" copy.
-        if card.get("name") == "staff-ctc-1" or card.get("version") == "staff-ctc-1":
+        if card.get("name") in ("staff-ctc-2", "staff-ctc-1") or card.get("version") in ("staff-ctc-2", "staff-ctc-1"):
             return False, ""
         return True, ""
     except (OSError, ValueError, TypeError):
@@ -476,9 +482,9 @@ def _write_adapted(project, source_id: str, onnx_bytes: bytes, pt_bytes: bytes, 
     digest = hashlib.sha256(onnx_bytes).hexdigest()
     blank = rec.get("source_kind") == "blank"
     card = {"name": "staff-ctc-adapted", "version": "staff-ctc-adapted",
-            "base": "blank" if blank else "staff-ctc-1",
+            "base": "blank" if blank else "staff-ctc-2",
             "profile_id": pid, "sha256": digest, "steps": int(steps), "examples": int(examples),
-            "note": "A copy for this profile only. The packaged staff-ctc-1 model and the base profile "
+            "note": "A copy for this profile only. The packaged staff-ctc-2 model and the base profile "
                     "are unchanged. Trained from reading corrections and staves marked checked, never "
                     "from editorial emendations."}
     atomic_write_bytes(d / ADAPTED_PT, pt_bytes, "save the adapted reader")
@@ -491,21 +497,20 @@ def tune_worker(*, emit, examples: list, init_pt: bytes, steps: int, seed: int,
     """Fine-tune in the helper process. Returns new ONNX and PyTorch bytes. Does not touch disk."""
     import random
     torch = __import__("torch")
-    from .agnostic import class_index
-    from .crnn_torch import export_onnx, load_bytes, save_bytes
+    from .agnostic import encode_tokens, parse_token
+    from .crnn_torch import export_onnx, load_bytes, save_bytes, training_loss
     emit("step", 0)
     net = load_bytes(init_pt)
     net.train()
     opt = torch.optim.AdamW(net.parameters(), lr=2e-4, weight_decay=1e-4)
-    loss_fn = torch.nn.CTCLoss(blank=0, zero_infinity=True)
     rng = random.Random(int(seed) & 0xFFFFFFFF)
     user = []
     for ex in examples or []:
         try:
             img = np.frombuffer(ex["pixels"], dtype=np.uint8).reshape(int(ex["h"]), int(ex["w"]))
-            ids = [class_index(t) for t in ex["tokens"]]
-            if img.size and ids and all(i is not None for i in ids):
-                user.append((img.copy(), ids))
+            ids = list(ex["tokens"])
+            if img.size and ids and all(parse_token(t) is not None for t in ids):
+                user.append((img.copy(), encode_tokens(ids)))
         except (ValueError, KeyError, TypeError):
             continue
     synth = []
@@ -517,9 +522,9 @@ def tune_worker(*, emit, examples: list, init_pt: bytes, steps: int, seed: int,
             for i, toks in enumerate(replay_tokens):
                 if i >= len(images):
                     break
-                ids = [class_index(t) for t in str(toks).split() if t]
-                if ids and all(v is not None for v in ids):
-                    synth.append((images[i], ids))
+                ids = [t for t in str(toks).split() if t]
+                if ids and all(parse_token(t) is not None for t in ids):
+                    synth.append((images[i], encode_tokens(ids)))
         except (ValueError, KeyError, OSError):
             synth = []
     if not user and not synth:
@@ -533,27 +538,10 @@ def tune_worker(*, emit, examples: list, init_pt: bytes, steps: int, seed: int,
         for _ in range(4):
             pool = user if (user and (not synth or rng.random() < 0.7)) else synth or user
             batch.append(pool[rng.randrange(len(pool))])
-        xs, targets, tlen = [], [], []
-        width = max(im.shape[1] for im, _ids in batch)
-        width += (4 - width % 4) % 4
-        for im, ids in batch:
-            x = prepare_strip(im)
-            if x.shape[-1] < width:
-                x = np.pad(x, ((0, 0), (0, 0), (0, 0), (0, width - x.shape[-1])))
-            elif x.shape[-1] > width:
-                x = x[:, :, :, :width]
-            xs.append(torch.from_numpy(np.ascontiguousarray(x)))
-            targets.append(torch.tensor(ids, dtype=torch.long))
-            tlen.append(len(ids))
-        inp = torch.cat(xs, 0)
-        logits = net(inp)  # (time, batch, classes)
-        time_steps = logits.shape[0]
-        if max(tlen) >= time_steps:
+        loss = training_loss(net, [prepare_strip(im) for im, _ids in batch],
+                             [ids for _im, ids in batch])
+        if loss is None:
             continue
-        logp = logits.log_softmax(2)
-        loss = loss_fn(logp, torch.cat(targets),
-                       torch.full((len(batch),), time_steps, dtype=torch.long),
-                       torch.tensor(tlen, dtype=torch.long))
         if not torch.isfinite(loss):
             raise E.UsageError("The adaptation did not settle, so the reader was left as it was.")
         opt.zero_grad(set_to_none=True)
@@ -575,8 +563,8 @@ def tune_worker(*, emit, examples: list, init_pt: bytes, steps: int, seed: int,
     try:
         sess = NumpySession(onnx_bytes)
         probe = np.zeros((1, 1, 64, 32), np.float32)
-        out = np.asarray(sess.run(None, {"strip": probe})[0])
-        if not np.isfinite(out).all():
+        outputs = sess.run(None, {"strip": probe})
+        if len(outputs) != 2 or not all(np.isfinite(np.asarray(o)).all() for o in outputs):
             raise OnnxError("not finite")
     except (OnnxError, Exception) as e:  # noqa: BLE001
         raise E.UsageError("The adapted reader did not pass a check, so it was not kept.",
@@ -615,7 +603,7 @@ def _initial_weights(project, source_id: str) -> bytes:
             raise E.UsageError("The blank profile has no starting weights yet.",
                                'Install the training libraries with: pip install -e ".[train]"',
                                detail=repr(e)[:200]) from None
-    base = MODEL_DIR / "staff-ctc-1.pt"
+    base = MODEL_DIR / "staff-ctc-2.pt"
     if not base.is_file():
         raise E.UsageError("The staff reader's training weights are not installed.",
                            "Reinstall Lodovico. The symbol-box reader is unaffected.")
@@ -698,12 +686,18 @@ def _adapt_locked(project, *, source_id, steps, cancel, on_message, run_isolated
     base_before = hashlib.sha256((MODEL_DIR / BASE_NAME).read_bytes()).hexdigest()
     replay_npz, replay_tokens = _replay(project, source_id)
     init = _initial_weights(project, source_id) if source_id else _initial_weights(project, project.data.holdings[0].id)
-    # If the adapted weights are damaged, start again from the packaged ones.
+    # If the adapted weights are damaged or come from the previous network,
+    # start again. A blank profile must start from untrained weights, so that
+    # knowledge learned from printed music does not enter it.
     try:
         from .crnn_torch import load_bytes
         load_bytes(init)
     except E.UsageError:
-        init = (MODEL_DIR / "staff-ctc-1.pt").read_bytes()
+        if profile.get("source_kind") == "blank":
+            from .crnn_torch import build, save_bytes
+            init = save_bytes(build())
+        else:
+            init = (MODEL_DIR / "staff-ctc-2.pt").read_bytes()
     budget = 180.0
     try:
         outcome = run_isolated(

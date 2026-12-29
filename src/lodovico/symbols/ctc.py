@@ -1,4 +1,4 @@
-"""Read one staff strip with the CRNN+CTC model (``staff-ctc-1``).
+"""Read one staff strip with the CRNN+CTC model (``staff-ctc-2``).
 
 The strip is the same straightened staff the box detector sees. The network
 returns a sequence of agnostic tokens (shape and staff position). This module
@@ -8,6 +8,13 @@ to ``semantic.py`` and the rest of the reader.
 The model file is checked against its SHA-256 before it is loaded. A missing
 or damaged file is a plain message. The original packaged model is never
 written to.
+
+The network gives two answers for every small step across the staff: a shape and
+a position. Decoding merges neighbouring repetitions of the same shape and drops
+the blank steps between signs. For each remaining sign that has a staff position,
+it looks at the step where that shape was most certain and takes the position
+named there. The result is the same kind of token the rest of Lodovico already
+understands.
 
 After the network names each sign, a short check looks at how wide the span
 is. A breve is a wide rectangle; a sharp is a narrow lattice. That check
@@ -21,13 +28,13 @@ from pathlib import Path
 
 import numpy as np
 
-from .agnostic import token_at
+from .agnostic import N_POSITIONS, N_SHAPE_CLASSES, POS_LO, SHAPES, takes_position, token_at, token_for
 from .detector import ModelError, _runtime
 from .semantic import symbols_from_spans
 from .strips import HEIGHT
 
 MODEL_DIR = Path(__file__).resolve().parent / "models"
-BASE_NAME = "staff-ctc-1.onnx"
+BASE_NAME = "staff-ctc-2.onnx"
 IN_H = 64
 WIDTH_STRIDE = 4
 MAX_WIDTH = 4096
@@ -161,24 +168,81 @@ def greedy_decode(logits: np.ndarray, *, floor: float = 0.0) -> list[dict]:
     return out
 
 
+def _array2(logits) -> np.ndarray:
+    """Reduce an exported or training array to one staff: time by answer."""
+    arr = np.asarray(logits, dtype=np.float32)
+    if arr.ndim == 3:
+        if arr.shape[1] == 1:
+            arr = arr[:, 0, :]
+        elif arr.shape[0] == 1:
+            arr = arr[0]
+        else:
+            raise ModelError("The staff reader returned more than one staff at once.")
+    return arr
+
+
+def decode_two_heads(shape_logits, pos_logits, *, floor: float = 0.0) -> list[dict]:
+    """Join separate shape and position answers into ordinary staff tokens.
+
+    First choose the most likely shape at every step. Consecutive equal shapes
+    form one sign, and a blank ends that sign. Next, for a sign with a position,
+    find the step within its run where the shape probability is highest, and
+    use the position predicted at that step. Barlines and similar signs remain
+    bare tokens. Weak signs are dropped using the same average certainty as before.
+    """
+    sh, ps = _array2(shape_logits), _array2(pos_logits)
+    if (sh.ndim != 2 or ps.ndim != 2 or sh.shape[1] != N_SHAPE_CLASSES
+            or ps.shape != (sh.shape[0], N_POSITIONS)):
+        raise ModelError("The staff reader returned something unexpected.")
+    if sh.shape[0] > 8192:
+        raise ModelError("The staff is too long for the reader.")
+    if not np.isfinite(sh).all() or not np.isfinite(ps).all():
+        raise ModelError("The staff reader returned a number it cannot use.")
+    z = sh - sh.max(axis=1, keepdims=True) if len(sh) else sh
+    prob = np.exp(z)
+    if len(sh):
+        prob /= np.maximum(prob.sum(axis=1, keepdims=True), 1e-12)
+    chosen = sh.argmax(axis=1).tolist()
+    out = []
+    t = 0
+    while t < len(chosen):
+        c = chosen[t]
+        if c == 0:
+            t += 1
+            continue
+        start = t
+        while t < len(chosen) and chosen[t] == c:
+            t += 1
+        run = prob[start:t, c]
+        score = float(np.mean(run))
+        if score < floor:
+            continue
+        cls = SHAPES[c - 1]
+        best = start + int(np.argmax(run))
+        pos = int(np.argmax(ps[best])) + POS_LO if takes_position(cls) else None
+        tok = token_for(cls, pos)
+        if tok:
+            out.append({"token": tok, "t0": int(start), "t1": int(t - 1), "score": score})
+    return out
+
+
 def read_strip(sess, strip: np.ndarray, *, floor: float = 0.15) -> list[dict]:
-    """One uint8 strip (the 100-px staff picture) -> symbol dicts in strip pixels."""
+    """One uint8 strip (the 100-px staff picture) -> symbol dicts on that picture."""
     if not isinstance(strip, np.ndarray) or strip.ndim != 2:
         raise ModelError("The staff image must be a flat gray picture.")
     x = prepare_strip(strip)
     try:
-        logits = sess.run(None, {"strip": x})[0]
+        outputs = sess.run(None, {"strip": x})
     except Exception as e:  # noqa: BLE001 - the runner's own errors become a plain message
         raise ModelError("The staff reader could not read this staff.", detail=str(e)[:300]) from None
-    arr = np.asarray(logits, dtype=np.float32)
-    if arr.ndim == 3:  # (time, batch, classes) or (batch, time, classes)
-        if arr.shape[0] == 1 and arr.shape[1] != 1:
-            arr = arr[0]
-        elif arr.shape[1] == 1:
-            arr = arr[:, 0, :]
-        else:
-            arr = arr[0]
-    spans = greedy_decode(arr, floor=floor)
+    if len(outputs) == 2:
+        spans = decode_two_heads(outputs[0], outputs[1], floor=floor)
+    elif len(outputs) == 1:
+        # A profile saved by an earlier version still contains the old combined
+        # answers. Keep reading it until that profile is reset or adapted again.
+        spans = greedy_decode(_array2(outputs[0]), floor=floor)
+    else:
+        raise ModelError("The staff reader returned something unexpected.")
     spans = _separate_breve_and_sharp(spans, strip)
     return symbols_from_spans(spans, strip.shape[1], stride=WIDTH_STRIDE)
 
@@ -296,7 +360,7 @@ def recognise_file(*, emit, src: str, staves: list, limits: dict, model: str | N
         note = note or "The adapted staff reader could not be loaded, so Lodovico used the original."
     found = recognise_page(gray, staves, sess, floor=float(threshold), emit=emit,
                            deadline=t0 + float(deadline_s), skip=set(skip or []))
-    return {"symbols": found, "model": card.get("version") or card.get("name") or "staff-ctc-1",
+    return {"symbols": found, "model": card.get("version") or card.get("name") or "staff-ctc-2",
             "model_sha256": card.get("sha256"), "note": note}
 
 

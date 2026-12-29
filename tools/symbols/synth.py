@@ -1,5 +1,11 @@
 """Synthetic staff strips for training the symbol detector and the whole-staff reader.
 
+Optional paper textures: the trainer can place 60% of synthetic strips on
+blank pieces cut from public-domain facsimiles. Prepare those pieces with
+synth.py --paper-dir FACSIMILE_FOLDER --build-paper-cache CACHE_FOLDER.
+Only pieces containing very little printed ink are kept, because unlabelled
+real notes would teach the reader the wrong thing.
+
 Clean-room: our own drawing code, glyphs from Bravura (SMuFL, OFL) and lyrics in
 Cormorant Garamond (OFL). No page from MODE, JRP, SEILS or IMSLP is drawn here.
 
@@ -13,6 +19,11 @@ space), the page is aged (paper, show-through, ink spread, broken lines, tilt, c
 specks, blur), and the strip is then reduced to 10 px per space, sometimes thresholded to
 black and white, sometimes JPEG-compressed. The boxes are the symbols' own ink after all of
 that, so they are as tight as the hand-tagged ones.
+
+When the whole-staff trainer asks for varied drawings, all accidentals use
+historical printed forms. Those drawings vary the distance between signs, the
+weight of the ink and the thickness of staff lines. Both clean and aged drawings
+receive slight tilt, curl and noise; aged drawings also lose small pieces of ink.
 
 The whole-staff reader is also shown four kinds of strip that the Sinfonie 1610 trial
 got wrong: a fusa flag beside a minim head, runs of rests, a coloured (filled) breve,
@@ -126,12 +137,20 @@ def _trim(a):
     return a[ys.min():ys.max() + 1, xs.min():xs.max() + 1], int(xs.min()), int(ys.min())
 
 
-def make_strip(seed: int, width: int = 512, *, age: bool = True):
+def make_strip(seed: int, width: int = 512, *, age: bool = True, paper_dir=None):
+    """Draw a staff and return its picture and symbol boxes.
+
+    When paper_dir is given, 60% of the drawings are placed on real paper
+    textures. Leaving it out keeps the original synthetic drawing.
+    """
     img, boxes, _tokens = _staff(seed, width, age=age)
+    if use_paper(seed, paper_dir):
+        img = apply_paper(img, seed, paper_dir)
     return img, boxes
 
 
-def make_labelled(seed: int, width: int = 512, *, age: bool = True, focus: str | None = None):
+def make_labelled(seed: int, width: int = 512, *, age: bool = True, focus: str | None = None,
+                  varied: bool = False, paper_dir=None):
     """The strip, the boxes, and the agnostic token sequence (shape and staff position).
 
     The tokens are in left-to-right order and use the position the symbol was
@@ -141,7 +160,13 @@ def make_labelled(seed: int, width: int = 512, *, age: bool = True, focus: str |
     ``fusa``, ``rests``, ``colored_breve``, or ``breve_sharp``. ``None`` draws
     an ordinary staff, which still includes those shapes at the BODY rates.
     """
-    return _staff(seed, width, age=age, focus=focus)
+    # Extra variation is requested by the whole-staff trainer. Other callers
+    # keep the drawings they used before.
+    img, boxes, tokens = _staff(seed, width, age=age, focus=focus, varied=varied)
+    # Apply optional real paper after drawing, retaining exactly the same labels.
+    if use_paper(seed, paper_dir):
+        img = apply_paper(img, seed, paper_dir)
+    return img, boxes, tokens
 
 
 def _note_mask(cls: str, S: float, rng, flip: bool) -> np.ndarray | None:
@@ -216,8 +241,11 @@ def _note_mask(cls: str, S: float, rng, flip: bool) -> np.ndarray | None:
     return np.clip(m, 0, 1)
 
 
-def _staff(seed: int, width: int = 512, *, age: bool = True, focus: str | None = None):
+def _staff(seed: int, width: int = 512, *, age: bool = True, focus: str | None = None,
+           varied: bool = False):
     rng = np.random.default_rng(seed)
+    # Keep the additional printing variations independent of the music drawn.
+    vr = np.random.default_rng([int(seed), 2026]) if varied else None
     S = float(rng.uniform(11, 22))                 # render scale: pixels per staff space
     R = S / SPACE
     H, W = int(round(HEIGHT * R)), int(round(width * R))
@@ -232,6 +260,8 @@ def _staff(seed: int, width: int = 512, *, age: bool = True, focus: str | None =
         return mid + (4 - p) * S / 2
 
     T = max(1.0, S * float(rng.uniform(0.07, 0.16)))
+    if varied:
+        T = max(1.0, S * float(vr.uniform(0.04, 0.23)))
     # staff lines: slightly wavy, broken here and there, ends inside the strip
     xa = int(rng.uniform(0.6, 1.8) * S) if rng.random() < 0.7 else 0
     xb = W - (int(rng.uniform(0.6, 1.8) * S) if rng.random() < 0.7 else 0)
@@ -260,6 +290,9 @@ def _staff(seed: int, width: int = 512, *, age: bool = True, focus: str | None =
         # Period shapes most of the time; the music font still appears, so both are learned.
         if cls.startswith("note.") and rng.random() < 0.72:
             drawn = _note_mask(cls, S * scale, rng, flip)
+        if varied and cls in period.ACCID:
+            # Every accidental in this curriculum has a printed period form.
+            drawn = period.period_mask(cls, S * scale, rng, historical=True)
         if drawn is None and (rng.random() < 0.8 or cls not in G):
             drawn = period.period_mask(cls, S * scale, rng)
         if drawn is not None and drawn.size:
@@ -363,6 +396,15 @@ def _staff(seed: int, width: int = 512, *, age: bool = True, focus: str | None =
     probs /= probs.sum()
     end = xb - S * (2.5 if rng.random() < 0.6 else 0.5)
     dense = rng.uniform(0.8, 2.0)
+    if varied:
+        dense = float(vr.uniform(0.6, 2.4))
+        # Show historical accidentals regularly, especially the uncommon natural.
+        if vr.random() < 0.45:
+            for acc in vr.permutation(list(period.ACCID))[:int(vr.integers(1, 4))]:
+                ap = int(vr.integers(-2, 11))
+                x = place(str(acc), ap, x) + S * float(vr.uniform(0.08, 0.3))
+                x = place(str(vr.choice(["note.minima", "note.semibrevis", "note.brevis"])), ap, x)
+                x += S * float(vr.uniform(0.2, 1.0))
     # Focused strips put the confusing pair on the staff first, then fill the rest as usual.
     if focus == "fusa":
         for _ in range(int(rng.integers(3, 6))):
@@ -483,6 +525,24 @@ def _staff(seed: int, width: int = 512, *, age: bool = True, focus: str | None =
         blob = (blob > 0.35).astype(np.float32)
         text[:, :wd] = np.maximum(text[:, :wd], blob)
         ids[:, :wd][blob > 0] = 0
+    if varied:
+        # Vary the weight of musical ink to imitate different presses.
+        weight = float(vr.uniform(-0.10, 0.10) if age else vr.uniform(-0.06, 0.06))
+        if abs(weight) > 0.025:
+            kernel = np.ones((2, 2), np.uint8)
+            neighbour = cv2.dilate(ink, kernel) if weight > 0 else cv2.erode(ink, kernel)
+            amount = abs(weight) / 0.10
+            ink = np.clip(ink * (1 - amount) + neighbour * amount, 0, 1).astype(np.float32)
+        ink *= float(vr.uniform(0.65, 1.0))
+        if age:
+            # Small losses of ink in an aged print. Keep them narrow so the
+            # surrounding sign remains recognisable.
+            for _ in range(int(vr.integers(2, 12))):
+                bx = int(vr.integers(0, max(1, W)))
+                by = int(vr.integers(0, max(1, H)))
+                bw = max(1, int(S * float(vr.uniform(0.1, 0.5))))
+                bh = max(1, int(S * float(vr.uniform(0.08, 0.25))))
+                ink[by:by + bh, bx:bx + bw] *= float(vr.uniform(0.0, 0.3))
     ink = np.maximum(ink, text)
     # ---- ageing. age=False keeps a clean strip (used for the first part of CTC training).
     if age and rng.random() < 0.7:      # ink spread or thinning
@@ -535,6 +595,24 @@ def _staff(seed: int, width: int = 512, *, age: bool = True, focus: str | None =
         paper = 232.0
         img = np.clip(paper - ink * 200.0, 0, 255)
         idw = ids
+    if varied:
+        # Some tilt and curl remain after a staff has been straightened. Move
+        # the marks recording each sign along with the picture, preserving labels.
+        strength = 1.0 if age else 0.45
+        cols = np.arange(W, dtype=np.float32)
+        u = cols / max(1, W - 1)
+        shift = strength * S * (
+            float(vr.uniform(-0.12, 0.12)) * (2 * u - 1)
+            + float(vr.uniform(-0.15, 0.15)) * np.sin(np.pi * u))
+        mx = np.tile(cols, (H, 1))
+        my = (np.arange(H, dtype=np.float32)[:, None] + shift[None, :]).astype(np.float32)
+        img = cv2.remap(np.asarray(img, dtype=np.float32), mx, my, cv2.INTER_LINEAR,
+                        borderMode=cv2.BORDER_CONSTANT, borderValue=float(paper))
+        idw = cv2.remap(idw.astype(np.float32), mx, my, cv2.INTER_NEAREST,
+                        borderMode=cv2.BORDER_CONSTANT, borderValue=0).astype(np.int32)
+        noise = float(vr.uniform(0, 5 if age else 1.5))
+        if noise:
+            img = img + vr.normal(0, noise, img.shape).astype(np.float32)
     # ---- down to 10 px per space
     out = cv2.resize(img, (width, HEIGHT), interpolation=cv2.INTER_AREA)
     if age and rng.random() < 0.2:      # a low-resolution scan, enlarged again
@@ -591,10 +669,260 @@ def make_backside(rng, H, W, S):
     return cv2.GaussianBlur(m, (0, 0), S * rng.uniform(0.15, 0.5)), None
 
 
-def preview(n: int, path: str, width: int = 512, seed0: int = 0):
+# ---- Real paper textures ----------------------------------------------------
+# The cache is one array of cropped paper pictures plus a description of where
+# each picture came from. Several worker processes can read the same array
+# without each keeping a separate copy in memory.
+PAPER_CACHE = "paper-crops.npy"
+PAPER_INDEX = "paper-crops.json"
+PAPER_FRACTION = 0.60
+
+
+def _facsimile_pages(root: Path) -> list[Path]:
+    """List facsimile pages in a stable order, leaving out working folders."""
+    pages = []
+    for pattern in ("*/*", "*"):
+        for p in root.glob(pattern):
+            if (p.is_file() and p.suffix.lower() in (".jpg", ".png", ".jpeg")
+                    and not any(part.startswith("_") or part.startswith(".")
+                                for part in p.relative_to(root).parts[:-1])):
+                pages.append(p)
+    return sorted(set(pages))
+
+
+def _cut_paper_page(job):
+    """Cut several nearly blank pieces from one scanned page.
+
+    The threshold separating dark ink from light paper is calculated once for
+    the whole page using Otsu's method. Calculating it separately for a blank
+    piece would divide the paper's own small variations into two groups and
+    mistake ordinary paper texture for ink. A candidate containing more than
+    3% dark pixels is discarded. Most candidates are taken from the outer
+    margins, where printing is least likely; blank gaps elsewhere on the page
+    are also allowed.
+    """
+    path_text, relative, count, seed = job
+    cv2.setNumThreads(1)
+    page = cv2.imread(path_text, cv2.IMREAD_GRAYSCALE)
+    if page is None:
+        raise ValueError(f"Could not read facsimile page: {path_text}")
+    rng = np.random.default_rng(seed)
+    h, w = page.shape
+    threshold, _ = cv2.threshold(page, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    # Use a cumulative table so the amount of ink in any rectangle can be
+    # measured immediately, without recounting every pixel of that rectangle.
+    dark = (page <= threshold).astype(np.uint8)
+    integral = cv2.integral(dark)
+    crops, records, seen = [], [], set()
+    for attempt in range(max(400, count * 150)):
+        scale = float(rng.uniform(1.0, 1.8))
+        cw, ch = min(w, int(round(512 * scale))), min(h, int(round(HEIGHT * scale)))
+        if cw < 16 or ch < 8:
+            break
+        edge = int(rng.integers(0, 10))
+        x = int(rng.integers(0, w - cw + 1))
+        y = int(rng.integers(0, h - ch + 1))
+        if edge < 3:
+            y = min(y, int(h * 0.15), h - ch)
+        elif edge < 6:
+            y = max(y, min(h - ch, int(h * 0.85) - ch))
+        elif edge == 6:
+            x = min(x, int(w * 0.12), w - cw)
+        elif edge == 7:
+            x = max(x, min(w - cw, int(w * 0.88) - cw))
+        if (x, y) in seen:
+            continue
+        seen.add((x, y))
+        n_dark = int(integral[y + ch, x + cw] - integral[y, x + cw]
+                     - integral[y + ch, x] + integral[y, x])
+        fraction = n_dark / float(cw * ch)
+        if fraction > 0.03:
+            continue
+        crop = page[y:y + ch, x:x + cw]
+        # Dark scanner borders and shadows are not paper texture.
+        median = float(np.median(crop))
+        if median <= threshold or median < 110:
+            continue
+        # Faint or small printed marks can fall below the 3% limit. Prefer
+        # nearly empty pieces early on, and reject marks that are clearly
+        # darker than the surrounding paper in more than a tiny area.
+        local_dark = float(np.mean(crop.astype(np.int16) < median - 45))
+        limit = 0.003 if attempt < max(200, count * 80) else 0.01
+        if local_dark > limit:
+            continue
+        resized = cv2.resize(crop, (512, HEIGHT), interpolation=cv2.INTER_AREA)
+        crops.append(resized)
+        records.append({"source": relative, "box": [x, y, cw, ch],
+                        "otsu_threshold": float(threshold),
+                        "dark_fraction": round(fraction, 6)})
+        if len(crops) >= count:
+            break
+    return crops, records
+
+
+def build_paper_cache(source, dest, count: int = 2000, workers: int = 4, seed: int = 0) -> int:
+    """Prepare paper crops ahead of training and save them outside the repository.
+
+    Every page is asked for a similar number of pieces, so the cache represents
+    many different books. If some pages have too little blank paper, the pages
+    with room provide additional pieces. The finished pieces are sorted by
+    source and position. Keep the cache outside git because it contains parts
+    of scanned pages.
+    """
+    import json
+    import multiprocessing
+
+    source, dest = Path(source).resolve(), Path(dest).resolve()
+    if dest == ROOT or ROOT in dest.parents:
+        raise ValueError("Save paper crops outside the repository.")
+    pages = _facsimile_pages(source)
+    if not pages:
+        raise ValueError(f"No facsimile pages found in {source}")
+    if count < 1:
+        raise ValueError("The number of paper crops must be positive.")
+    dest.mkdir(parents=True, exist_ok=True)
+    collected = {}
+
+    def run(jobs):
+        if workers > 1:
+            ctx = multiprocessing.get_context("fork")
+            with ctx.Pool(min(workers, len(jobs))) as pool:
+                results = pool.map(_cut_paper_page, jobs, chunksize=1)
+        else:
+            results = [_cut_paper_page(j) for j in jobs]
+        for job, result in zip(jobs, results):
+            collected[job[1]] = result
+
+    quota = (count + len(pages) - 1) // len(pages)
+    for attempt in range(4):
+        # Each page uses the same random sequence, so asking for more pieces
+        # retains its earlier cuts and extends them.
+        jobs = [(str(p), p.relative_to(source).as_posix(), quota, seed + i)
+                for i, p in enumerate(pages)]
+        run(jobs)
+        if sum(len(v[0]) for v in collected.values()) >= count:
+            break
+        quota *= 2
+
+    # Take pieces in rounds across pages, then sort the selected set.
+    selected = []
+    max_len = max((len(v[0]) for v in collected.values()), default=0)
+    for k in range(max_len):
+        for name in sorted(collected):
+            crops, records = collected[name]
+            if k < len(crops):
+                selected.append((records[k], crops[k]))
+            if len(selected) >= count:
+                break
+        if len(selected) >= count:
+            break
+    if not selected:
+        raise ValueError(f"No sufficiently blank paper crops found in {source}")
+    selected.sort(key=lambda item: (item[0]["source"], item[0]["box"][1], item[0]["box"][0]))
+    array = np.lib.format.open_memmap(dest / PAPER_CACHE, mode="w+", dtype=np.uint8,
+                                      shape=(len(selected), HEIGHT, 512))
+    for i, (_record, crop) in enumerate(selected):
+        array[i] = crop
+    array.flush()
+    del array
+    (dest / PAPER_INDEX).write_text(json.dumps({
+        "count": len(selected), "seed": seed,
+        "crops": [record for record, _crop in selected]
+    }, indent=1), encoding="utf-8")
+    _paper_data.cache_clear()
+    return len(selected)
+
+
+@lru_cache(maxsize=4)
+def _paper_data(directory: str):
+    """Open prepared paper crops, or prepare them from original facsimile pages.
+
+    Prepared crops are read only as needed. If the given folder contains
+    original pages instead, a smaller collection is cut into memory.
+    Training normally uses the prepared cache.
+    """
+    root = Path(directory)
+    if not root.is_dir():
+        raise ValueError(f"Paper folder does not exist: {root}")
+    cache = root / PAPER_CACHE
+    if cache.is_file():
+        data = np.load(cache, mmap_mode="r", allow_pickle=False)
+        if len(data) == 0:
+            raise ValueError(f"Paper cache is empty: {root}")
+        return data
+    pages = _facsimile_pages(root)
+    if not pages:
+        raise ValueError(f"No paper images found in {root}")
+    crops = []
+    for i, p in enumerate(pages):
+        found, _ = _cut_paper_page((str(p), p.relative_to(root).as_posix(), 20, 1000 + i))
+        crops.extend(found)
+    if not crops:
+        raise ValueError(f"No sufficiently blank paper crops found in {root}")
+    return np.stack(crops)
+
+
+def use_paper(seed: int, paper_dir=None) -> bool:
+    """Decide reproducibly whether this strip receives real paper texture.
+
+    A separate random sequence leaves the original drawing unchanged when the
+    optional paper mode is switched off.
+    """
+    if paper_dir is None:
+        return False
+    return bool(np.random.default_rng([int(seed), 4101]).random() < PAPER_FRACTION)
+
+
+def apply_paper(img: np.ndarray, seed: int, paper_dir) -> np.ndarray:
+    """Print an existing synthetic staff onto a piece of real blank paper.
+
+    First vary the paper's brightness and contrast and blur it slightly. Then
+    estimate how much ink the synthetic picture contains by comparing each
+    pixel with its own paper background. Multiplying the paper by the remaining
+    light darkens it wherever there is ink, while preserving the paper's grain.
+    A very faint, blurred picture of music imitates ink showing through from
+    the back of the leaf. A final slight blur softens the finished picture.
+    Nothing moves, so the original symbol boxes and labels remain correct.
+    """
+    rng = np.random.default_rng([int(seed), 4102])
+    crops = _paper_data(str(Path(paper_dir).resolve()))
+    paper = np.asarray(crops[int(rng.integers(0, len(crops)))], dtype=np.float32)
+    h, w = img.shape[:2]
+    if rng.random() < 0.5:
+        paper = paper[:, ::-1]
+    if paper.shape != (h, w):
+        paper = cv2.resize(np.ascontiguousarray(paper), (w, h), interpolation=cv2.INTER_LINEAR)
+    center = float(np.median(paper))
+    paper = (paper - center) * float(rng.uniform(0.75, 1.30)) + center
+    paper = paper + float(rng.uniform(-18, 18))
+    paper = np.clip(paper, 0, 255)
+    paper = cv2.GaussianBlur(paper, (0, 0), float(rng.uniform(0.3, 0.7)))
+
+    # Estimate the original background across the strip. Reducing the picture
+    # and spreading its light areas removes dark printed lines, while preserving
+    # gradual changes in the background.
+    original = np.asarray(img, dtype=np.float32)
+    small = cv2.resize(original, (max(1, w // 8), max(1, h // 4)), interpolation=cv2.INTER_AREA)
+    background = cv2.dilate(small, np.ones((5, 5), np.uint8))
+    background = cv2.GaussianBlur(background, (0, 0), 2)
+    background = cv2.resize(background, (w, h), interpolation=cv2.INTER_LINEAR)
+    background = np.maximum(background, max(40.0, float(np.percentile(original, 60)) * 0.8))
+    ink = np.clip((background - original) / background, 0, 1)
+    ink = np.clip((ink - 0.035) / 0.965, 0, 1)
+
+    ghost, _ = make_backside(rng, h, w, float(SPACE))
+    ghost = cv2.GaussianBlur(np.clip(ghost[:, ::-1], 0, 1), (0, 0), 1.2)
+    paper *= 1.0 - ghost * float(rng.uniform(0.03, 0.10))
+    result = paper * (1.0 - ink)
+    result = cv2.GaussianBlur(result.astype(np.float32), (0, 0), float(rng.uniform(0.2, 0.55)))
+    return np.clip(result, 0, 255).astype(np.uint8)
+
+
+
+def preview(n: int, path: str, width: int = 512, seed0: int = 0, paper_dir=None):
     rows = []
     for i in range(n):
-        img, boxes = make_strip(seed0 + i, width)
+        img, boxes = make_strip(seed0 + i, width, paper_dir=paper_dir)
         c = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
         for k, x, y, w, h in boxes:
             cv2.rectangle(c, (int(x), int(y)), (int(x + w), int(y + h)), (0, 0, 255), 1)
@@ -603,5 +931,27 @@ def preview(n: int, path: str, width: int = 512, seed0: int = 0):
     cv2.imwrite(path, np.vstack(rows))
 
 
+def main() -> None:
+    """Prepare a paper cache, or write a preview of synthetic staff strips."""
+    import argparse
+    p = argparse.ArgumentParser(description="Prepare paper textures or preview synthetic staff strips")
+    p.add_argument("path", nargs="?", default="synth.png", help="preview image to write outside the repository")
+    p.add_argument("count", nargs="?", type=int, default=8, help="number of preview strips")
+    p.add_argument("--paper-dir", type=Path, default=None,
+                   help="prepared paper crops or original facsimile pages; use them for 60 percent of strips")
+    p.add_argument("--build-paper-cache", type=Path, default=None,
+                   help="write a cache of blank paper crops here; --paper-dir names the original pages")
+    p.add_argument("--crop-count", type=int, default=2000)
+    p.add_argument("--workers", type=int, default=4)
+    args = p.parse_args()
+    if args.build_paper_cache is not None:
+        if args.paper_dir is None:
+            p.error("--build-paper-cache requires --paper-dir with the original facsimile pages")
+        n = build_paper_cache(args.paper_dir, args.build_paper_cache, args.crop_count, args.workers)
+        print(f"saved {n} paper crops in {args.build_paper_cache}")
+    else:
+        preview(args.count, args.path, paper_dir=args.paper_dir)
+
+
 if __name__ == "__main__":
-    preview(int(sys.argv[2]) if len(sys.argv) > 2 else 8, sys.argv[1] if len(sys.argv) > 1 else "synth.png")
+    main()

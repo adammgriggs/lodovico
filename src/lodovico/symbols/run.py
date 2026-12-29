@@ -114,7 +114,7 @@ def detect_symbols(project, page_id: str, *, replace: bool = True, threshold: fl
         if now is None or now.image_sha256 != pg.image_sha256:
             raise E.UsageError("The page changed while symbols were being found. Run it again.")
         if which == "staff-ctc":
-            origin = "staff-ctc-adapted" if "adapted" in str(res.get("model") or "") else "staff-ctc-1"
+            origin = "staff-ctc-adapted" if "adapted" in str(res.get("model") or "") else "staff-ctc-2"
         else:
             origin = ORIGIN
         sugg = [{"kind": "symbol", "cls": s["cls"], "box": s["box"], "confidence": s["score"]}

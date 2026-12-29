@@ -1,16 +1,20 @@
 {
  "tokens": [
-  "rest.longa.perfecta@4 accid.flat@10 note.semiminima@10 rest.brevis@2 accid.sharp@6 note.minima@6 rest.semibrevis@2 repeat.sign barLine.double repeat.sign",
-  "clef.F@4 accid.flat@5 accid.flat@3 mensur.C.slash mensur.O.dot note.fusa@-1",
-  "clef.C@6 accid.flat@5 mensur.C.dot rest.semiminima@2 accid.sharp@11 note.semiminima@11 note.semiminima@9 note.minima@1 custos@1",
-  "clef.C@8 mensur.O.dot note.brevis@5 accid.sharp@4 mensur.C.slash accid.sharp@11 note.semibrevis@11 rest.semiminima@4 custos@3",
-  "clef.C@8 accid.flat@5 mensur.C.dot note.semiminima@9 rest.maxima@4 rest.semiminima@6 rest.semiminima@4 note.semibrevis@5 repeat.sign barLine.double repeat.sign",
-  "clef.C@8 accid.flat@5 mensur.C.reversed.slash note.semibrevis@10 note.minima@6 rest.longa.imperfecta@2 custos@2",
-  "clef.F@4 mensur.C.slash proport.3_2 note.brevis@8 accid.sharp@9 note.semibrevis@-2 accid.sharp@1 custos@1 note.semibrevis@1",
-  "mensur.O accid.natural@2 note.brevis@2 note.brevis.colored@2 rest.semiminima@2 custos@8",
-  "clef.C@4 mensur.C note.minima@7 note.minima@6 note.minima@-3 note.brevis@6 custos@6 dot@7",
-  "mensur.C.dot proport.3_2 note.brevis@1 accid.sharp@0 rest.brevis@2 custos@3",
-  "clef.F@6 accid.sharp@6 note.semiminima@7 note.minima@6 mensur.C.slash note.semibrevis@-1",
-  "clef.F@6 mensur.C.reversed proport.3_2 note.minima@0 mensur.C note.brevis@8 custos@5"
+  "clef.C@8 mensur.O.slash accid.flat@5 note.fusa@-2 note.minima@9 rest.semiminima@2 rest.semiminima@4 note.semiminima@5 dot@5 repeat.sign barLine.double repeat.sign",
+  "clef.C@4 accid.flat@5 accid.flat@3 mensur.C.reversed note.brevis@-2 note.brevis@0 accid.sharp@-1 note.fusa@10 note.minima@-1 custos@7",
+  "clef.C@6 accid.flat@5 mensur.C.reversed note.minima@6 accid.sharp@9 note.fusa@9 note.minima@8 accid.sharp@2 note.semibrevis@2 barLine.double repeat.sign",
+  "note.minima@8 note.semibrevis@11 mensur.O note.semibrevis@6 note.brevis@11 custos@6",
+  "clef.G@6 mensur.C.slash rest.semiminima@2 rest.semibrevis@4 rest.brevis@6 note.minima@10 note.minima@-1 accid.sharp@9 note.semiminima@7 custos@1",
+  "clef.C@8 accid.flat@5 mensur.C note.brevis@1 accid.natural@-2 note.semibrevis@-2 accid.sharp@-1 note.minima@-1 note.brevis.colored@5 note.brevis.colored@4 barLine.double",
+  "clef.C@8 mensur.O note.brevis@5 accid.sharp@5 accid.sharp@7 note.brevis@7 accid.sharp@0 note.brevis@0 accid.sharp@7 note.brevis@7 barLine.double",
+  "clef.C@4 mensur.C note.semiminima@-1 dot@-1 note.semiminima@1 note.brevis@8 accid.sharp@7 barLine accid.natural@0 note.brevis@0 custos@4",
+  "note.brevis@10 rest.semibrevis@2 note.semibrevis@9 note.semibrevis@11 dot@11 note.semibrevis@1 dot@1 rest.minima@2 note.semibrevis.colored@11 mensur.O.dot barLine.double",
+  "accid.flat@-2 note.semibrevis@-2 accid.natural@0 note.minima@0 accid.sharp@10 note.brevis@10 accid.flat@-1 proport.3_2 rest.brevis@4 note.minima@7 accid.sharp@7 custos@6",
+  "clef.C@4 accid.sharp@6 accid.sharp@3 mensur.O note.fusa@9 note.fusa@6 note.minima@5 note.minima@6 note.fusa@5 barLine.double repeat.sign",
+  "clef.C@4 mensur.O rest.fusa@6 note.semiminima@-3 note.minima@8 clef.C@8 note.minima.colored@3 note.minima@4 note.fusa@3 custos@2",
+  "clef.C@4 accid.flat@5 mensur.C note.brevis@5 note.brevis@4 note.brevis.colored@1 note.brevis@0 rest.minima@4 mensur.O.slash custos@2",
+  "clef.C@4 accid.natural@-1 note.minima@-1 accid.flat@4 note.brevis@4 note.brevis@5 accid.sharp@5 note.brevis@0 accid.sharp@0 accid.sharp@5 note.brevis@5 barLine.double accid.sharp@8 repeat.sign",
+  "accid.natural@4 note.minima@4 rest.semiminima@2 accid.sharp@2 note.minima@0 mensur.C.slash note.brevis.colored@-1 barLine.double",
+  "note.maxima@10 accid.sharp@10 note.minima@10 note.minima@-3 note.minima@7 rest.semiminima@4 note.brevis@8 accid.sharp@8 accid.flat@6 repeat.sign barLine.double"
  ]
 }

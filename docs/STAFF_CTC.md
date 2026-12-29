@@ -44,36 +44,64 @@ whether adaptation is on, and whether this project has its own adapted copy.
 The line reader ignores staves you have already checked or corrected. It will
 not replace those.
 
+## How staff-ctc-2 reads a staff
+
+The network first finds small visual patterns in the picture through five
+convolution layers, with 32, 64, 96, 128 and 128 channels. It then reads the
+resulting sequence from left to right and from right to left, twice, through
+two stacked recurrent layers of 192 units in each direction.
+
+Two output layers give separate answers at every step: which shape is present,
+and which staff position it occupies (from -4 to 12). Separating the questions
+lets the network learn each shape once instead of learning a different combined
+answer for every position. The reader merges repeated shape answers and removes
+the blank steps between signs. For each sign with a position, it takes the
+position at the step where that shape was most certain. The joined result uses
+the same tokens as before, such as `note.minima@6` and `barLine`.
+
+During training and adaptation, the first part of the lesson compares the whole
+sequence of shapes. The second finds the most likely place for each known shape
+and teaches the position there. Barlines, mensuration signs and proportions
+have no staff position and are left out of that second part.
+
 ## What it was trained on
 
-The reader learns a curriculum. First it sees synthetic staves drawn by
-`tools/symbols/synth.py` (Bravura and our own period shapes for the signs,
-Cormorant Garamond for the words under the staff). Those drawings now include
-the four mistakes from the Sinfonie 1610 trial: a fusa flag beside a minim
-head, runs of rests, a coloured breve, and a breve next to a sharp.
+The reader learns a curriculum. First, in phase A, it sees only synthetic staves
+drawn by `tools/symbols/synth.py` (Bravura and our own period shapes for the signs,
+Cormorant Garamond for the words under the staff). Six worker processes draw new
+staves for every batch of 16. Half are clean and half imitate aged paper. They
+vary in spacing, ink weight, staff-line thickness, slight tilt and curl, noise,
+and breaks in the ink. Flats, sharps and naturals use sixteenth-century printed
+shapes; the natural is a square form with tall upright strokes. The drawings
+also keep the four difficult cases from the Sinfonie 1610 trial: a fusa flag
+beside a minim head, runs of rests, a coloured breve, and a breve next to a sharp.
 
-Then it sees real staff strips cut from the owner's stored 1610 Sinfonie page
-and the 1597 / 1617 Gabrieli prints. Those scans and transcriptions stay
+Phase B begins when accuracy on the fixed synthetic validation set reaches 60%,
+or after 8,000 steps. That set contains 200 clean and 200 aged synthetic staves
+drawn independently of training. In phase B, real printed strips make up one
+fifth of each batch. The real strips come from the owner's 1610 Sinfonie page
+and the 1597 and 1617 Gabrieli prints. Those scans and transcriptions stay
 outside git. Training reads only the printed signs: in the LilyPond file,
 `\sa` is a printed accidental; `\ed`, `\rpt` and the modern edition pictures
-are never labels. A held-out split of real staves is kept back so the accuracy
-figure is not measured on staves the weights already saw.
+are never labels. In the MuseScore transcription, only explicitly written
+accidentals become labels. A held-out split of real staves measures accuracy.
 
-No page from MODE, JRP, SEILS or IMSLP was used. The file is `staff-ctc-1`,
-small enough to run on a CPU. When ONNX Runtime is not installed (as on the
-newest Python, until a wheel exists), the same file runs through Lodovico's
-own NumPy reader.
+No page from MODE, JRP, SEILS or IMSLP was used. The file is `staff-ctc-2`.
+When ONNX Runtime is not installed (as on the newest Python, until a wheel
+exists), the same file runs through Lodovico's own NumPy reader.
 
 To cut the real strips (outside the repository) and train again, with the
 same caps every time:
 
 ```bash
 python tools/symbols/real_strips.py --src /path/to/training-files --out /tmp/lodovico-real-strips
-python tools/symbols/train_ctc.py --real-dir /tmp/lodovico-real-strips --max-steps 3000 --patience 4 --install
+python tools/symbols/train_ctc.py --real-dir /tmp/lodovico-real-strips --install
 ```
 
-Training stops at 3000 steps, after about ten minutes, or when the validation
-token-error rate has not improved for four checks.
+Training uses Adam with a learning rate starting at 0.001 and decreasing along
+a cosine curve. It checks both validation sets every 500 steps and keeps the
+checkpoint with the highest sum of synthetic and real token accuracy. It stops
+after six checks without improvement, at 25,000 steps, or after 150 minutes.
 
 The comparison with the symbol-box reader on the tagged pages in this
 repository is printed by:
@@ -82,17 +110,42 @@ repository is printed by:
 python tools/symbols/benchmark_recognisers.py
 ```
 
-On the frozen tagged pages (101 symbols; the eval half is 74), the line
-reader still matches none of them at IoU 0.5, against 60 of 74 for the
-symbol-box reader on the eval pages (51 of those the right class). The line
-reader now proposes more boxes than the first Week 1 run, but the boxes are
-still too loose for that IoU test. On clean synthetic staves it has not
-trained on, token accuracy rose from about 10.5% to about 14.1%, and the
-token-error rate fell from 0.868 to 0.823. On the held-out real staves the
-token-error rate fell from 0.979 to 0.969. This is still a small network
-(about 143,000 weights). The symbol-box reader remains the one to use on a
-real page. The line reader is the one that can later learn from corrections,
-which is what the adaptation setting is for.
+## Continuing training with real paper textures
+
+Add `--from-checkpoint PATH` to continue from previously learned weights. The
+continuation starts a new cosine learning schedule at 0.0005. Use a separate
+output folder to preserve the earlier run. With `--phase-b-from-start`, real
+printed strips are included from the first step, and `--real-fraction` sets
+their share (0.2 by default; the continuation run uses 0.3).
+
+To use the texture of old paper, first cut blank pieces from facsimile pages:
+
+```bash
+nice -n 10 python tools/symbols/synth.py --paper-dir /path/to/facsimiles --build-paper-cache /path/to/paper-crops --crop-count 2000
+```
+
+The cutting tool finds the boundary between dark ink and light paper on each
+whole page and discards pieces with more than 3% dark pixels. It also favours
+margins and rejects pieces containing clearly darker marks, reducing the chance
+that unlabelled printed notes enter training. Giving the trainer
+`--paper-dir /path/to/paper-crops` places 60% of its synthetic training strips
+on these pieces, varying brightness, contrast and blur and adding faint
+show-through. The fixed validation strips remain unchanged. Paper caches stay
+outside the repository.
+
+## Results of staff-ctc-2
+
+Training stopped at the time limit after 8,770 steps. The packaged model is the
+best checkpoint, from step 8,500 in phase B. On fresh synthetic staves it reads
+57.0% of symbols correctly (60.7% clean, 52.5% aged). On the 45 held-out real
+printed strips it reads 3.36% correctly. The previous staff-ctc-1 read 15.9% of
+synthetic symbols and 1.5% of real-print symbols. This reader is therefore still
+experimental, and the symbol-box reader remains the default.
+
+The network has 1,310,492 learned values. Its portable ONNX file is 5,243,856
+bytes (about 5.0 MiB), and its PyTorch file is 5,250,761 bytes. The NumPy runner
+took a median of 34.5 ms to run the network on one real printed strip, 528 pixels
+wide and reduced to 64 pixels high.
 
 ## Adapting a project (off unless you turn it on)
 
@@ -114,7 +167,7 @@ While that is on, and the whole-staff reader is the one selected:
 * It then reads again only the staves you have **not** checked and **not**
   corrected.
 * The result is a file in the project's `models/` folder. The installed
-  `staff-ctc-1` file is never modified.
+  `staff-ctc-2` file is never modified.
 
 **Reset reader** (or `lodovico staff-ctc reset PROJECT`) deletes that copy and
 goes back to the original.
@@ -156,11 +209,12 @@ not pack profile weights yet.
 |---|---|
 | `src/lodovico/symbols/ctc.py` | Run the line reader |
 | `src/lodovico/symbols/agnostic.py` | The token names (shape and staff position) |
+| `src/lodovico/symbols/crnn_torch.py` | The two-part network, shared training loss, and ONNX export |
 | `src/lodovico/symbols/semantic.py` | From those tokens to pitch and duration |
 | `src/lodovico/symbols/learn.py` | Adaptation on the active profile, reset, and the short fine-tune |
 | `src/lodovico/symbols/profiles.py` | Named profiles, including the read-only base profile |
 | `src/lodovico/symbols/metrics.py` | Recognition counts and snapshots over time |
-| `src/lodovico/symbols/models/staff-ctc-1.onnx` | The original network |
+| `src/lodovico/symbols/models/staff-ctc-2.onnx` | The original network |
 | `tools/symbols/train_ctc.py` | Train it again (synthetic curriculum, optional real strips, step and patience caps) |
 | `tools/symbols/real_strips.py` | Cut labelled strips from stored print scans; writes outside git |
 | `tools/symbols/benchmark_recognisers.py` | Compare the two readers on the tagged pages |

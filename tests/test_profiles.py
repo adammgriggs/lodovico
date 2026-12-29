@@ -97,8 +97,8 @@ def test_auto_branch_lets_adaptation_leave_base(project):
     profile = profiles.require_mutable(project, auto_branch=True, branch_name="Auto copy")
     assert profile["id"] != "base" and profile["read_only"] is False
     assert profiles.resolve_profile_id(project) == profile["id"]
-    # Packaged staff-ctc-1 is still the shipped file.
-    assert (learn.MODEL_DIR / "staff-ctc-1.onnx").is_file()
+    # Packaged staff-ctc-2 is still the shipped file.
+    assert (learn.MODEL_DIR / "staff-ctc-2.onnx").is_file()
 
 
 def test_cli_and_api_profiles(tmp_path):

@@ -11,7 +11,8 @@ TRAIN = ROOT / "tools" / "symbols" / "train_ctc.py"
 def test_trainer_advertises_caps_and_real_dir():
     src = TRAIN.read_text(encoding="utf-8")
     tree = ast.parse(src)
-    assert "HARD_MAX_STEPS = 3000" in src
+    assert "HARD_MAX_STEPS = 25000" in src
+    assert "HARD_MAX_SECONDS = 150 * 60" in src
     assert "--max-steps" in src
     assert "--patience" in src
     assert "--real-dir" in src

@@ -14,6 +14,13 @@ The CTC blank is class 0 and is not a token.
 A coloured breve is its own shape, ``note.brevis.colored``, not a plain breve
 with a flag. The whole-staff reader is trained to name that token.
 
+The second whole-staff reader names the shape and the staff position separately.
+Its shape list contains every class in CLASSES, after the blank at index 0.
+At the bottom of this module the existing token strings are split into those
+two answers. Decoding joins the answers back into the same strings, so the
+later musical interpretation is unchanged. The older combined numbering is
+kept for callers that still use it.
+
 Nothing here is copied from another optical-music program.
 """
 from __future__ import annotations
@@ -111,3 +118,30 @@ def token_at(index: int) -> str | None:
     if index <= 0 or index > len(VOCAB):
         return None
     return VOCAB[index - 1]
+
+
+# Separate shape vocabulary used by staff-ctc-2. The blank (0) marks gaps
+# between signs and separates two identical neighbouring signs.
+SHAPES: tuple[str, ...] = tuple(CLASSES)
+SHAPE_INDEX: dict[str, int] = {c: i + 1 for i, c in enumerate(SHAPES)}
+N_SHAPE_CLASSES = 1 + len(SHAPES)
+N_POSITIONS = POS_HI - POS_LO + 1
+IGNORE_POSITION = -100  # PyTorch leaves this value out of the position loss
+
+
+def encode_tokens(tokens) -> tuple[list[int], list[int]]:
+    """Split token strings into two matching lists of shapes and positions.
+
+    A position is counted from POS_LO, so -4 becomes 0 and 12 becomes 16.
+    Signs such as barlines receive IGNORE_POSITION. Unknown tokens raise an
+    error instead of silently disappearing from the training labels.
+    """
+    shapes, positions = [], []
+    for tok in tokens:
+        parsed = parse_token(tok)
+        if parsed is None:
+            raise ValueError(f"Unknown staff token: {tok!r}")
+        cls, pos = parsed
+        shapes.append(SHAPE_INDEX[cls])
+        positions.append(IGNORE_POSITION if pos is None else pos - POS_LO)
+    return shapes, positions

@@ -19,18 +19,18 @@ PROPORT = ("proport.3", "proport.3_2", "proport.2")
 ACCID = ("accid.flat", "accid.sharp", "accid.natural")
 
 
-def period_mask(cls: str, S: float, rng) -> np.ndarray | None:
+def period_mask(cls: str, S: float, rng, historical: bool = False) -> np.ndarray | None:
     """A float mask (0..1) of a period shape, or None to use the music font instead."""
     if cls in MENSUR:
         return _mensur(cls, S, rng)
     if cls in PROPORT:
         return _figure({"proport.3": "3", "proport.3_2": "3/2", "proport.2": "2"}[cls], S, rng)
     if cls == "accid.sharp":
-        return _sharp(S, rng)
+        return _sharp(S, rng, historical=historical)
     if cls == "accid.flat":
         return _flat(S, rng)
     if cls == "accid.natural":
-        return _natural(S, rng)
+        return _natural(S, rng, historical=historical)
     return None
 
 
@@ -126,8 +126,8 @@ def _two(m, t):
     cv2.line(m, (int(W * 0.18), int(H * 0.84)), (int(W * 0.82), int(H * 0.84)), 1, t)
 
 
-def _sharp(S: float, rng) -> np.ndarray:
-    style = int(rng.integers(0, 3))  # 0 hourglass lattice, 1 asterisk, 2 modern hash
+def _sharp(S: float, rng, historical: bool = False) -> np.ndarray:
+    style = int(rng.integers(0, 2 if historical else 3))  # 0 hourglass lattice, 1 early cross, 2 modern hash
     m = _canvas(S, 1.35, 2.15)
     H, W = m.shape
     t = _ink(m, S * float(rng.uniform(0.06, 0.12)))
@@ -171,7 +171,7 @@ def _flat(S: float, rng) -> np.ndarray:
     return np.clip(m, 0, 1)
 
 
-def _natural(S: float, rng) -> np.ndarray:
+def _natural(S: float, rng, historical: bool = False) -> np.ndarray:
     m = _canvas(S, 1.15, 2.2)
     H, W = m.shape
     t = _ink(m, S * float(rng.uniform(0.06, 0.11)))
@@ -180,4 +180,27 @@ def _natural(S: float, rng) -> np.ndarray:
     cv2.line(m, (x1, int(H * 0.08)), (x1, int(H * 0.78)), 1, t)
     cv2.line(m, (x0, int(H * 0.38)), (x1, int(H * 0.28)), 1, t)
     cv2.line(m, (x0, int(H * 0.74)), (x1, int(H * 0.64)), 1, t)
+    if historical:
+        # Sixteenth-century natural signs were square printed forms. Draw a
+        # square middle with level crossbars and extend the two uprights well
+        # beyond it: the left one upward and the right one downward. The uprights
+        # are parallel and thick, unlike the slanted, compressed modern sign.
+        m = _canvas(S, 1.35, 3.4)
+        H, W = m.shape
+        t = max(1, int(round(S * float(rng.uniform(0.10, 0.16)))))
+        left = int(round(W * 0.22))
+        right = left + max(3, int(round(S * float(rng.uniform(0.80, 0.95)))))
+        right = min(right, W - t - 1)
+        side = right - left
+        top = int(round((H - side) / 2))
+        bottom = top + side
+        upper = max(t, top - int(round(S * float(rng.uniform(0.85, 1.15)))))
+        lower = min(H - t - 1, bottom + int(round(S * float(rng.uniform(0.85, 1.15)))))
+        cv2.line(m, (left, upper), (left, bottom), 1, t)
+        cv2.line(m, (right, top), (right, lower), 1, t)
+        cv2.line(m, (left, top), (right, top), 1, t)
+        cv2.line(m, (left, bottom), (right, bottom), 1, t)
+        # Small printer's ends on the two long uprights.
+        cv2.line(m, (left, upper), (min(W - 1, left + t), upper), 1, t)
+        cv2.line(m, (max(0, right - t), lower), (right, lower), 1, t)
     return np.clip(m, 0, 1)
