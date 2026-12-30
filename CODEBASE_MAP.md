@@ -11,7 +11,7 @@ A one-page index of where things live. Lodovico is a work in progress
 | `CODEBASE_MAP.md` | This index |
 | `NOTICE-RIGHTS.md` | All rights reserved |
 | `pyproject.toml` | Package name `lodovico`, CLI `lodovico`, optional `onnx` extra |
-| `docs/` | Manual, editions, staff reader, and the code tour |
+| `docs/` | Manual, editions, staff reader, default-style training and rules, and the code tour |
 | `.github/workflows/install.yml` | Linux CI: install check and the default tests |
 
 ## Python package `src/lodovico/`
@@ -89,6 +89,11 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `tools/` | Evaluation and training helpers, not needed to run the app |
 | `tools/extract_parmesan.py` | Rebuild the shipped Parmesan outlines from Emmentaler; not needed to run the app |
 | `tools/symbols/synth.py` | Draw synthetic staff strips, including varied prints, historical accidentals and optional real paper textures |
+| `tools/symbols/make_default_strips.py` | Engrave default-style training strips with LilyPond 2.26; retry overlapping signs |
+| `tools/symbols/degrade_strips.py`, `combine_strips.py` | Age generated strips; combine batches into a sorted training folder |
+| `tools/symbols/check_metre.py`, `check_melodies.py`, `check_dataset.py` | Check metre, melody, overlapping signs and missing files in generated strips |
+| `tools/symbols/convert_transcription.py` | Turn a LilyPond transcription of one real staff into labels |
 | `tools/symbols/train_ctc.py` | Train `staff-ctc-2` (separate shape and position answers) with step and time caps and early stopping |
-| `tools/symbols/real_strips.py` | Cut labelled strips from stored prints; output stays outside git |
+| `tools/symbols/score_ctc.py` | Score saved readers on labelled strips |
+| `tools/symbols/real_strips.py` | Image and transcription helpers for stored prints; automatic labelling disabled |
 | `tools/symbols/benchmark_recognisers.py` | Compare the line reader and the symbol-box reader |

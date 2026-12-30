@@ -106,6 +106,9 @@ small.
   * spacing and stem rules like those of the prints;
   * line breaks, ink spread and thinning, broken lines, curvature, tilt, paper texture,
     show-through, blur, JPEG artefacts and binarisation like the BSB scans.
+* **Default style.** `tools/symbols/make_default_strips.py` engraves modal melodies
+  with LilyPond 2.26, and `tools/symbols/degrade_strips.py` ages them. See
+  [REBUILD_TRAINING.md](REBUILD_TRAINING.md).
 * **Real pages.** The allowed sources above. The detector suggests symbols, the owner
   accepts them, and accepted symbols are added to training. The frozen eval pages are
   never used to train.

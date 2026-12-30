@@ -509,7 +509,10 @@ A second reader, off unless you choose it, reads each staff as one line
 (`staff-ctc`). It names the shape and the staff position only; pitch and
 duration still come from the existing rules. A project can keep a private
 adapted copy, which is off by default and never changes the installed model.
-See `docs/STAFF_CTC.md`.
+See `docs/STAFF_CTC.md`. To generate training strips in the default style with
+LilyPond 2.26, train the whole-staff reader, or turn LilyPond transcriptions of
+individual real staves into labels, see
+[docs/REBUILD_TRAINING.md](docs/REBUILD_TRAINING.md).
 
 ### Pitch, the voice in MEI, and editions
 
@@ -579,6 +582,7 @@ pytest -m live              # a few tests that need the internet (one small page
 python tools/eval_staff.py      # staff detection against the hand-marked pages
 python tools/symbols/eval_symbols.py src/lodovico/symbols/models/symbols-1.onnx   # symbol model on the eval pages
 pip install -e ".[train]" && python tools/symbols/train.py RUN_DIR   # re-train the symbol model (docs/SYMBOL_MODEL.md)
+python tools/symbols/make_default_strips.py --out ../lodovico-data/default-v1 --n 1800 --seed 5001   # default style; LilyPond 2.26
 python tools/cross_copy.py PDF MANIFEST --pairs 27:32   # is one scan derived from another?
 ```
 

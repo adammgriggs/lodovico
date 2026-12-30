@@ -9,8 +9,9 @@ How training proceeds:
    draw the next batches while the main process trains, so neither waits long.
 3. In phase B, replace one fifth of each batch with real printed strips. This
    begins when synthetic validation accuracy reaches 60%, or after 8,000 steps.
-4. Every 500 steps, measure accuracy on both untouched validation sets and save
-   the model whenever the sum of the two accuracies is the best so far.
+4. At regular checks, measure accuracy on both untouched validation sets by
+   counting the corrections needed to match the right symbols, and save the
+   model whenever the sum of the two accuracies is the best so far.
 5. Stop at the step limit, the time limit, or after six checks without improvement,
    and export the best saved model.
 
@@ -24,6 +25,12 @@ Continuation options:
 - --phase-b-from-start includes real printed strips immediately.
 - --real-fraction sets their share of each phase B batch; the default is 20%.
 - --paper-dir places 60% of synthetic training strips on real blank paper.
+- --lily-only trains exclusively on saved default-style LilyPond strips from
+  the very first step, starting with new weights unless a checkpoint is given.
+  It accepts no real printed strips.
+- --save-every saves the current weights at a fixed interval. Every run also
+  keeps last-checkpoint.pt, the weights at its final step, so a series of short
+  runs can continue where the previous one ended rather than from its best check.
 The fixed validation pictures remain unchanged so runs can be compared.
 
 The packaged model changes only when --install is passed.
@@ -113,18 +120,31 @@ def _token_error(ids, pred) -> tuple[int, int]:
     return dp[m], max(n, m, 1)
 
 
-def _evaluate_detail(net, torch, pool) -> tuple[int, int, int, int]:
-    """Measure token accuracy and error rate on held-out strips.
+def _shape(token: str) -> str:
+    """Return only the kind of symbol, ignoring its position on the staff."""
+    return token.rpartition("@")[0] if "@" in token else token
 
-    Accuracy retains the previous reader's definition: compare the tokens in
-    corresponding places and divide by the longer sequence. Both the shape and
-    the position must be correct for a token to count. The error rate instead
-    counts the edits needed to turn one sequence into the other.
+
+def _evaluate_detail(net, torch, pool) -> tuple[float, int, int, int, float]:
+    """Measure how well the reader matches the correct symbols on held-out strips.
+
+    Count the smallest number of corrections needed to turn the reader's answer
+    into the correct answer: adding a missing symbol, removing an extra one, or
+    changing a wrong one. Divide by the number of correct symbols and subtract
+    from one. The result never goes below zero. A single missed or extra symbol
+    therefore costs only that mistake, rather than making every later symbol
+    look wrong. Longer strips count for more, in proportion to their length.
+
+    The full score requires both the shape and the staff position to be right.
+    A second score compares shapes alone. The separate error count keeps all
+    corrections, even when there are more corrections than correct symbols.
     """
     if not pool:
-        return 0, 0, 0, 0
+        return 0, 0, 0, 0, 0.0
     net.eval()
-    right = total = err = den = 0
+    right = 0.0
+    shapes = 0.0
+    total = err = den = 0
     # Only strips of the same width run together, so evaluation adds no padding
     # and gives the same result as reading each strip by itself.
     groups: dict[int, list] = {}
@@ -140,19 +160,27 @@ def _evaluate_detail(net, torch, pool) -> tuple[int, int, int, int]:
                 sh, ps = sh.numpy(), ps.numpy()
                 for b, (_x, _target_, truth) in enumerate(chunk):
                     pred = [s["token"] for s in decode_two_heads(sh[:, b, :], ps[:, b, :], floor=0.05)]
-                    right += sum(a == c for a, c in zip(truth, pred))
-                    total += max(len(truth), len(pred), 1)
                     e, d = _token_error(truth, pred)
+                    n = max(len(truth), 1)
+                    right += max(0.0, n - e)
+                    shape_e, _ = _token_error([_shape(t) for t in truth], [_shape(t) for t in pred])
+                    shapes += max(0.0, n - shape_e)
+                    total += n
                     err += e
                     den += d
     net.train()
-    return right, total, err, den
+    return right, total, err, den, shapes
 
 
 def _rates(counts) -> tuple[float, float]:
     """Convert accumulated counts into accuracy and error rate."""
-    right, total, err, den = counts
-    return (right / total if total else 0.0), (err / den if den else 1.0)
+    right, total, err, den = counts[:4]
+    return (max(0.0, right / total) if total else 0.0), (err / den if den else 1.0)
+
+
+def _shape_rate(counts) -> float:
+    """Convert accumulated counts into accuracy for symbol shapes alone."""
+    return max(0.0, counts[4] / counts[1]) if len(counts) > 4 and counts[1] else 0.0
 
 
 def _evaluate(net, torch, pool) -> tuple[float, float]:
@@ -198,6 +226,18 @@ def _load_real(real_dir: Path | None):
             train.append(item)
             train_records.append(rec)
     return train, val, train_records
+
+
+def _save_checkpoint(torch, net, step: int, phase: str, path: Path) -> None:
+    """Save the current weights and the step they came from.
+
+    The file is first written under a temporary name and then moved into place,
+    so anyone reading the folder sees either the previous file or a complete one.
+    """
+    temporary = path.with_suffix(".tmp")
+    torch.save({"state": {k: v.detach().cpu().clone() for k, v in net.state_dict().items()},
+                "step": step, "phase": phase}, temporary)
+    temporary.replace(path)
 
 
 def _worker_init(_worker_id: int) -> None:
@@ -292,6 +332,13 @@ def main() -> None:
     p.add_argument("--width", type=int, default=512)
     p.add_argument("--workers", type=int, default=6, help="parallel processes drawing synthetic strips")
     p.add_argument("--threads", type=int, default=8)
+    p.add_argument("--lily-dir", type=Path, default=None,
+                   help="Folder of LilyPond-rendered strips (same INDEX.json format as --real-dir). "
+                        "They are only ever used for training, never for the real-print score.")
+    p.add_argument("--lr", type=float, default=None,
+                   help="starting learning rate (default 0.0005 when continuing, 0.001 when fresh)")
+    p.add_argument("--lily-fraction", type=float, default=0.25,
+                   help="Average share of each phase-B batch taken from --lily-dir.")
     p.add_argument("--real-dir", type=Path, default=None,
                    help="folder of pre-extracted real strips from real_strips.py")
     p.add_argument("--out", type=Path, default=Path("/tmp/staff-ctc-run"))
@@ -305,11 +352,39 @@ def main() -> None:
                    help="folder of prepared paper crops or facsimile pages; texture 60 percent of synthetic training strips")
     p.add_argument("--phase-b-from-start", action="store_true",
                    help="mix real printed strips into training from the first step")
-    p.add_argument("--real-fraction", type=float, default=0.2,
-                   help="fraction of each phase B training batch taken from real printed strips (default: 0.2)")
+    p.add_argument("--real-fraction", type=float, default=None,
+                   help="fraction of each phase B training batch taken from real printed strips (default: 0.2; 0 with --lily-only)")
+    p.add_argument("--lily-only", action="store_true",
+                   help="train only on saved strips from --lily-dir, beginning at the first step; no real strips")
+    p.add_argument("--save-every", type=int, default=0, metavar="N",
+                   help="save step-NNNN.pt every N steps and record training loss in losses.csv (default: 0, off)")
+    explicit = list(sys.argv[1:])
     args = p.parse_args()
+    if args.lily_only:
+        # Choosing the exclusive mode settles the mixture, but conflicting
+        # explicit choices are refused rather than silently ignored.
+        if args.lily_dir is None:
+            p.error("--lily-only requires --lily-dir")
+        if args.real_dir is not None or args.real_fraction not in (None, 0):
+            p.error("--lily-only cannot use real printed strips")
+        if args.paper_dir is not None:
+            p.error("--lily-only cannot use --paper-dir; prepare textures with degrade_strips.py instead")
+        given_fraction = any(x == "--lily-fraction" or x.startswith("--lily-fraction=") for x in explicit)
+        if given_fraction and args.lily_fraction != 1:
+            p.error("--lily-only requires --lily-fraction 1")
+        args.lily_fraction = 1.0
+        args.phase_b_from_start = True
+        args.real_fraction = 0.0
+    if args.real_fraction is None:
+        args.real_fraction = 0.2
     if not math.isfinite(args.real_fraction) or not 0.0 <= args.real_fraction <= 1.0:
         p.error("--real-fraction must be between 0 and 1")
+    if not math.isfinite(args.lily_fraction) or not 0.0 <= args.lily_fraction <= 1.0:
+        p.error("--lily-fraction must be between 0 and 1")
+    if args.lr is not None and (not math.isfinite(args.lr) or args.lr <= 0):
+        p.error("--lr must be a positive number")
+    if args.save_every < 0:
+        p.error("--save-every cannot be negative")
     max_steps = int(args.max_steps if args.steps is None else args.steps)
     max_steps = max(1, min(HARD_MAX_STEPS, max_steps))
     patience = max(1, int(args.patience))
@@ -332,10 +407,15 @@ def main() -> None:
         ckpt = installed
     if ckpt is not None:
         # Prevent a continuation from replacing the checkpoint it is reading.
-        if Path(ckpt).resolve() in {
+        protected = {
             (out / "best-checkpoint.pt").resolve(),
+            (out / "last-checkpoint.pt").resolve(),
             (out / f"{MODEL_NAME}.pt").resolve(),
-        }:
+        }
+        if args.save_every:
+            protected.update((out / f"step-{n:04d}.pt").resolve()
+                             for n in range(args.save_every, max_steps + 1, args.save_every))
+        if Path(ckpt).resolve() in protected:
             p.error("choose an output folder that will not overwrite the starting checkpoint")
         net = load_bytes(Path(ckpt).read_bytes())
         print(f"loaded starting weights from {ckpt}", flush=True)
@@ -346,13 +426,25 @@ def main() -> None:
         starting_step = torch.load(io.BytesIO(Path(ckpt).read_bytes()), map_location="cpu",
                                    weights_only=True).get("step")
     initial_lr = 5e-4 if args.from_checkpoint is not None else 1e-3
+    if args.lr is not None:
+        # A chosen starting rate, e.g. a gentler one for short top-up runs.
+        initial_lr = args.lr
     opt = torch.optim.Adam(net.parameters(), lr=initial_lr)
     rng = np.random.default_rng(args.seed)
 
     real_train, real_val, real_records = _load_real(args.real_dir)
+    # LilyPond strips: rendered from the owner's mensural template, so every
+    # symbol is labelled exactly. They join training only; any 'val' items are
+    # folded into training so the real-print score stays purely real.
+    lily_a, lily_b, _ = _load_real(args.lily_dir)
+    lily_train = lily_a + lily_b
+    if lily_train:
+        print(f"LilyPond strips: {len(lily_train)} for training, fraction {args.lily_fraction:.2f}", flush=True)
     print(f"loaded real strips: {len(real_train)} train, {len(real_val)} val", flush=True)
-    if args.phase_b_from_start and not real_train:
-        p.error("--phase-b-from-start requires a real-strip folder containing training strips")
+    if args.lily_dir is not None and not lily_train:
+        p.error(f"no usable LilyPond strips found in {args.lily_dir}")
+    if args.phase_b_from_start and not (real_train or lily_train):
+        p.error("--phase-b-from-start requires a folder containing real or LilyPond training strips")
     if args.paper_dir is not None:
         # Open the paper collection before starting workers so they all share it.
         try:
@@ -365,8 +457,13 @@ def main() -> None:
     # Build the fixed validation set in parallel. Each validation index is one
     # strip; retrying with another index keeps exactly 200 of each kind.
     val_clean, val_aged = [], []
-    context = multiprocessing.get_context("fork") if sys.platform.startswith("linux") else None
-    pool = (multiprocessing.get_context('fork').Pool(args.workers, initializer=_worker_init, initargs=(0,))
+    # Start drawing workers from a fresh process rather than copying this one.
+    # The main process has already started several library threads while loading
+    # the model and pictures. Copying it can leave a worker waiting forever for
+    # a thread that no longer exists in that worker. Fresh workers avoid this,
+    # and each picture still depends only on its seed, so the drawings are unchanged.
+    context = multiprocessing.get_context("forkserver") if sys.platform.startswith("linux") else None
+    pool = (multiprocessing.get_context('forkserver').Pool(args.workers, initializer=_worker_init, initargs=(0,))
             if context is not None and args.workers else None)
     try:
         for age, dest in ((False, val_clean), (True, val_aged)):
@@ -389,7 +486,13 @@ def main() -> None:
     loader_args = dict(batch_size=None, shuffle=False, num_workers=args.workers, collate_fn=_identity)
     if args.workers:
         loader_args.update(worker_init_fn=_worker_init, prefetch_factor=2,
-                           multiprocessing_context=multiprocessing.get_context("fork"))
+                           multiprocessing_context=multiprocessing.get_context("forkserver"))
+    if args.lily_only:
+        # Every place in each training batch will be filled from the saved
+        # LilyPond strips. Supply empty places so no discarded pictures are
+        # drawn. The fixed validation pictures are still drawn as before.
+        dataset = [[None] * args.batch] * max_steps
+        loader_args = dict(batch_size=None, shuffle=False, num_workers=0, collate_fn=_identity)
     loader = DataLoader(dataset, **loader_args)
 
     phase = "B" if args.phase_b_from_start else "A"
@@ -404,6 +507,8 @@ def main() -> None:
     last = None
     synthetic_count = 0
     real_fraction = 0.0
+    lily_carry = 0.0
+    lily_seen = 0
     evaluated_step = -1
     recent: list[float] = []
 
@@ -411,18 +516,25 @@ def main() -> None:
     def evaluate_all():
         """Return clean, aged, combined synthetic, and real validation results."""
         # Evaluate once per set. The combined synthetic score weights each
-        # decoded comparison equally, matching an evaluation of the whole set.
+        # strip by its number of symbols, matching an evaluation of the whole set.
         clean = _evaluate_detail(net, torch, val_clean)
         aged = _evaluate_detail(net, torch, val_aged)
         real = _evaluate_detail(net, torch, real_val)
-        combined = _rates(tuple(a + b for a, b in zip(clean, aged)))
-        return _rates(clean), _rates(aged), combined, _rates(real)
+        both = tuple(a + b for a, b in zip(clean, aged))
+        # Remember the shape-only scores for the written progress report.
+        shape_scores.update(clean=_shape_rate(clean), aged=_shape_rate(aged),
+                            synthetic=_shape_rate(both), real=_shape_rate(real))
+        return _rates(clean), _rates(aged), _rates(both), _rates(real)
+
+    shape_scores: dict[str, float] = {}
 
     def consider() -> bool:
         """Evaluate both validation sets, save an improvement, and report exhaustion."""
         nonlocal stale, best_score, best, evaluated_step, phase
         clean, aged, combined, real = evaluate_all()
         evaluated_step = step
+        # Choose the saved reader by adding the synthetic and real-print
+        # accuracies. Both are based on the number of corrections needed.
         score = combined[0] + real[0]
         improved = score > best_score or best is None
         if improved:
@@ -432,6 +544,7 @@ def main() -> None:
                 "state": {k: v.detach().cpu().clone() for k, v in net.state_dict().items()},
                 "step": step, "phase": phase, "clean": clean, "aged": aged,
                 "combined": combined, "real": real,
+                "shape_scores": dict(shape_scores),
                 "synthetic_count": synthetic_count,
                 "used_real": phase == "B" and real_seen > 0,
             }
@@ -442,7 +555,9 @@ def main() -> None:
         print(f"step {step}/{max_steps} phase {phase} loss {0 if last is None else last:.3f} "
               f"lr {lr:.6f} synth acc {combined[0]:.4f} ter {combined[1]:.4f} "
               f"clean acc {clean[0]:.4f} aged acc {aged[0]:.4f} "
-              f"real acc {real[0]:.4f} ter {real[1]:.4f} sum {score:.4f} "
+              f"real acc {real[0]:.4f} ter {real[1]:.4f} "
+              f"shapes synth {shape_scores['synthetic']:.4f} real {shape_scores['real']:.4f} "
+              f"sum {score:.4f} "
               f"stale {stale}/{patience} {'saved ' if improved else ''}"
               f"{time.time() - t0:.0f}s", flush=True)
         if phase == "A" and (combined[0] >= PHASE_A_ACCURACY or step >= PHASE_A_STEPS):
@@ -495,7 +610,19 @@ def main() -> None:
                 for pos in places:
                     batch[pos] = real_train[int(rng.integers(0, len(real_train)))]
                 real_seen += n_real
-            synthetic_count += len(batch) - (n_real if phase == "B" and real_train else 0)
+            n_lily = 0
+            if phase == "B" and lily_train and args.lily_fraction > 0:
+                # Same carrying rule as the real strips, filling places the real
+                # strips did not take.
+                lily_carry += args.lily_fraction * args.batch
+                used = set(places) if real_train else set()
+                free = [j for j in range(args.batch) if j not in used]
+                n_lily = min(len(free), int(lily_carry + 1e-9))
+                lily_carry -= n_lily
+                for k in range(n_lily):
+                    batch[free[(step + k) % len(free)]] = lily_train[int(rng.integers(0, len(lily_train)))]
+                lily_seen += n_lily
+            synthetic_count += len(batch) - (n_real if phase == "B" and real_train else 0) - n_lily
 
             # Cosine decay follows whichever limit is closer, so the learning
             # rate still declines if the time limit arrives before the step limit.
@@ -505,6 +632,7 @@ def main() -> None:
                 group["lr"] = lr
 
             net.train()
+            step_started = time.time()
             loss = training_loss(net, [b[0] for b in batch], [b[1] for b in batch])
             if loss is not None and bool(torch.isfinite(loss)):
                 opt.zero_grad(set_to_none=True)
@@ -516,6 +644,29 @@ def main() -> None:
                 if len(recent) > 100:
                     recent.pop(0)
             step += 1
+            if args.save_every:
+                avg_now = sum(recent) / len(recent) if recent else float("nan")
+                # Record the training error so later checks can show when the
+                # reader began to memorise its pictures.
+                if step % 50 == 0 or step == max_steps or step % args.save_every == 0:
+                    loss_path = out / "losses.csv"
+                    new_log = not loss_path.exists()
+                    with loss_path.open("a", encoding="utf-8") as loss_file:
+                        if new_log:
+                            loss_file.write("step,loss,average_last_100,learning_rate,elapsed_seconds\n")
+                        current = float("nan") if loss is None else float(loss.detach())
+                        loss_file.write(f"{step},{current:.6f},{avg_now:.6f},{lr:.6f},{time.time() - t0:.1f}\n")
+                if step % args.save_every == 0:
+                    checkpoint_path = out / f"step-{step:04d}.pt"
+                    _save_checkpoint(torch, net, step, phase, checkpoint_path)
+                    print(f"saved checkpoint {checkpoint_path.name} at step {step}; "
+                          f"average loss {avg_now:.4f}; {time.time() - t0:.0f}s", flush=True)
+            # Report any unusually slow step with the widths of its strips, so a
+            # stall can be traced to the pictures that caused it.
+            took = time.time() - step_started
+            if took > 20:
+                widths = sorted(int(b[0].shape[-1]) for b in batch)
+                print(f"slow step {step}: {took:.0f}s, strip widths {widths}", flush=True)
             if (step in (1, 10) or step % 50 == 0) and step % max(1, args.eval_every) != 0:
                 if step == 1:
                     print(f"first batch: {n_real if phase == 'B' and real_train else 0} real strips, "
@@ -545,6 +696,9 @@ def main() -> None:
         # Do not invent validation results: save and evaluate as a last resort.
         print("no checkpoint saved yet; evaluating current weights", flush=True)
         consider()
+    # Keep the final weights before restoring the best ones for export. The
+    # next short run continues from these final weights.
+    _save_checkpoint(torch, net, step, phase, out / "last-checkpoint.pt")
     assert best is not None
     net.load_state_dict(best["state"])
     net.eval()
@@ -594,7 +748,9 @@ def main() -> None:
         "clean_token_error_rate": round(clean[1], 4),
         "real_val_token_accuracy": round(real[0], 4) if real_val else None,
         "real_val_token_error_rate": round(real[1], 4) if real_val else None,
-        "trained_on": _trained_on(real_records if best["used_real"] else [], best["synthetic_count"]),
+        "trained_on": ("only default-style synthetic strips generated by make_default_strips.py"
+                       if args.lily_only else
+                       _trained_on(real_records if best["used_real"] else [], best["synthetic_count"])),
         "not_trained_on": "MODE, JRP, SEILS, IMSLP, editorial accidentals, modern edition pictures; "
                           "handwritten manuscripts; held-out validation strips",
         "note": "Agnostic tokens (glyph shape and staff position). Pitch and duration are not in the network.",
@@ -622,17 +778,30 @@ def main() -> None:
                 if ((exported.is_file() and exported.read_bytes() == Path(ckpt).read_bytes())
                         or (Path(ckpt).name == "best-checkpoint.pt"
                             and candidate.parent == Path(ckpt).parent
-                            and candidate_card.get("best_step") == starting_step)):
+                            and candidate_card.get("best_step") == starting_step)
+                        or (Path(ckpt).name == "last-checkpoint.pt"
+                            and candidate.parent == Path(ckpt).parent
+                            and candidate_card.get("steps") == starting_step)):
                     previous = candidate_card
                     break
         earlier = previous.get("trained_on") if previous else "previous training recorded by the starting checkpoint"
         card["trained_on"] = f"continued from an earlier staff-ctc-2 model [{earlier}]; this run: " + card["trained_on"]
         card["continued_from_step"] = starting_step
         card["initial_learning_rate"] = initial_lr
+    card["accuracy_method"] = (
+        "One minus the number of added, missing and wrong symbols, divided by the number of "
+        "correct symbols; never below zero for each strip.")
+    card["shape_accuracy"] = {k: round(v, 4) for k, v in best.get("shape_scores", {}).items()}
     if args.paper_dir is not None:
         card["trained_on"] += "; 60% of this run's synthetic strips placed on blank paper cropped from public-domain facsimiles (scans are not in git)"
         card["paper_texture_fraction"] = synth.PAPER_FRACTION
     card["real_fraction"] = args.real_fraction
+    card["lily_strips"] = len(lily_train)
+    card["lily_fraction"] = args.lily_fraction if lily_train else 0.0
+    card["lily_seen"] = lily_seen
+    if lily_train:
+        card["trained_on"] += (f"; {len(lily_train)} staff strips rendered by LilyPond from the owner's "
+                               "mensural template (labels exact, generated music)")
     (out / f"{MODEL_NAME}.json").write_text(json.dumps(card, indent=1), encoding="utf-8")
     print(json.dumps(card, indent=1), flush=True)
     if args.install:
