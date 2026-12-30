@@ -161,6 +161,83 @@ export function ledgerPositions(pos: number): number[] {
   return out;
 }
 
+/**
+ * The staff positions at which the editor may draw each kind of rest.
+ * 0 is the bottom line, 2, 4 and 6 are the next lines up, and 8 is the top line.
+ * Every rest drawing is anchored to a line, and every allowed position keeps
+ * the drawing within the five staff lines:
+ * - a semibreve rest hangs below its line;
+ * - a breve rest rises to the next line, filling one space;
+ * - minim and shorter rests stand on their line;
+ * - a longa rest (perfect or imperfect) is centred on its line and fills two spaces;
+ * - the maxima rest drawing rises two spaces above its line and extends one below.
+ * These positions only control the drawing. They do not change the reader's labels.
+ * An empty list means the symbol is not a rest with these restrictions.
+ */
+export function validRestPositions(cls: string): readonly number[] {
+  const base = (cls || "").endsWith(".colored") ? cls.slice(0, -8) : cls;
+  switch (base) {
+    case "rest.semibrevis": return [2, 4, 6, 8];
+    case "rest.brevis":
+    case "rest.minima":
+    case "rest.semiminima":
+    case "rest.fusa":
+    case "rest.semifusa": return [0, 2, 4, 6];
+    case "rest.longa":
+    case "rest.longa.perfecta":
+    case "rest.longa.imperfecta": return [2, 4, 6];
+    case "rest.maxima": return [2, 4];
+    default: return [];
+  }
+}
+
+/** Closest allowed line for a rest, or null for other symbols. Halfway between two lines, choose the upper one. */
+export function nearestRestPos(cls: string, pos: number): number | null {
+  const valid = validRestPositions(cls);
+  if (!valid.length) return null;
+  if (!Number.isFinite(pos)) pos = 4;
+  let best = valid[0];
+  for (const p of valid) {
+    if (Math.abs(p - pos) <= Math.abs(best - pos)) best = p;
+  }
+  return best;
+}
+
+/**
+ * The next allowed position when the person moves a rest up (positive delta) or down.
+ * An older rest that sits between allowed lines first moves to the nearest allowed one.
+ * At the edge of the staff the rest stays on the last allowed line.
+ */
+export function stepRestPos(cls: string, pos: number, delta: number): number | null {
+  const valid = validRestPositions(cls);
+  if (!valid.length) return null;
+  if (!valid.includes(pos)) return nearestRestPos(cls, pos);
+  if (Math.abs(delta) > 1) return nearestRestPos(cls, pos + delta);
+  const i = valid.indexOf(pos) + Math.sign(delta);
+  return valid[Math.max(0, Math.min(valid.length - 1, i))];
+}
+
+type RestBox = { x: number; y: number; w: number; h: number };
+
+/**
+ * Carry or nudge a rest by translating the line on which its drawing is anchored.
+ * Rest boxes are often taller above that line than below it (or the reverse),
+ * so the box keeps its existing distance from the drawing instead of being recentred.
+ */
+export function moveRestBox(
+  cls: string, box: RestBox, currentPos: number, dx: number, dy: number,
+  layout: { staves?: unknown } | null, nextPos?: number,
+): { box: RestBox; pos: number } | null {
+  if (!validRestPositions(cls).length) return null;
+  const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+  const old = staffAt(layout, cx, cy);
+  const anchor = old ? yForPos(old, currentPos) : cy;
+  const target = staffAt(layout, cx + dx, anchor + dy) || staffAt(layout, cx + dx, cy + dy);
+  if (!target) return null;
+  const pos = nextPos ?? nearestRestPos(cls, target.raw)!;
+  return { box: { ...box, x: box.x + dx, y: box.y + yForPos(target, pos) - anchor }, pos };
+}
+
 export function placeAt(
   cls: string,
   x: number,
@@ -196,6 +273,10 @@ export function placeAt(
   // A mensuration sign or a proportion figure is centred on the middle line.
   if (cls.startsWith("mensur.") || cls.startsWith("proport.")) pos = 4;
   pos = clampPos(pos);
+  // Rests go to an allowed line inside the staff, even when Alt keeps the
+  // sideways position free.
+  const restPos = nearestRestPos(cls, raw);
+  if (restPos != null) pos = restPos;
   if (cls.startsWith("clef.")) pos = nearestLine(clampPos(pos));
   if ((cls === "clef.G" || cls === "clef.G2" || cls.startsWith("clef.G")) && Math.abs(raw - 2) <= 1.25) {
     pos = 2;

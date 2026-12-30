@@ -6,7 +6,7 @@ import { clampMenu } from "./viewer/contextmenu";
 import { fittedPageInInset, insetClickOnPage, staffVerticalTarget } from "./viewer/inset";
 import { noteHead } from "./noteplace";
 import { readingOrder, showSymbol } from "./review";
-import { ledgerPositions, placeAt, staffAt, staffBandY, storesPlace } from "./snap";
+import { ledgerPositions, moveRestBox, nearestRestPos, placeAt, staffAt, staffBandY, stepRestPos, storesPlace, validRestPositions } from "./snap";
 
 const SPACE = 20;
 const X0 = 50;
@@ -31,16 +31,65 @@ const tests: Record<string, () => void> = {
   rest_high() {
     const p = placeAt("rest.minima", 200, yOf(12) + 3, layout(), [], {});
     assert.equal(p.snapped, true);
-    assert.equal(p.pos, 12);
-    assert.ok(Math.abs(p.y - yOf(12)) < 1e-6);
+    assert.equal(p.pos, 6);
+    assert.ok(Math.abs(p.y - yOf(6)) < 1e-6);
+    // Notes can still be placed above the staff, with ledger lines.
+    assert.equal(placeAt("note.minima", 200, yOf(12) + 3, layout(), [], {}).pos, 12);
     assert.deepEqual(ledgerPositions(12), [10, 12]);
   },
   rest_low() {
     const p = placeAt("rest.longa.imperfecta", 220, yOf(-4) - 2, layout(), [], {});
-    assert.equal(p.pos, -4);
-    assert.ok(Math.abs(p.y - yOf(-4)) < 1e-6);
+    assert.equal(p.pos, 2);
+    assert.ok(Math.abs(p.y - yOf(2)) < 1e-6);
+    assert.equal(placeAt("note.minima", 220, yOf(-4) - 2, layout(), [], {}).pos, -4);
     assert.deepEqual(ledgerPositions(-4), [-2, -4]);
-    assert.equal(p.pos, -4);
+  },
+  rests_only_use_allowed_lines() {
+    const expected: Record<string, number[]> = {
+      "rest.semibrevis": [2, 4, 6, 8],
+      "rest.minima": [0, 2, 4, 6],
+      "rest.semiminima": [0, 2, 4, 6],
+      "rest.fusa": [0, 2, 4, 6],
+      "rest.semifusa": [0, 2, 4, 6],
+      "rest.brevis": [0, 2, 4, 6],
+      "rest.longa.imperfecta": [2, 4, 6],
+      "rest.longa.perfecta": [2, 4, 6],
+      "rest.maxima": [2, 4],
+    };
+    for (const [cls, allowed] of Object.entries(expected)) {
+      assert.deepEqual(validRestPositions(cls), allowed, cls);
+      const offered = new Set<number>();
+      // Sweep across and beyond the staff. Every preview and click must land
+      // on one of the listed positions, and every listed position is reachable.
+      for (let pos = -4; pos <= 12; pos += 0.25) {
+        const p = placeAt(cls, 220, yOf(pos), layout(), [], { alt: true });
+        assert.ok(p.pos != null && allowed.includes(p.pos), cls + " at " + pos + ": " + p.pos);
+        assert.equal(p.anchor, p.pos);
+        offered.add(p.pos!);
+        const nearest = Math.min(...allowed.map((a) => Math.abs(a - pos)));
+        assert.ok(Math.abs(Math.abs(p.pos! - pos) - nearest) < 1e-6, cls + " nearest at " + pos);
+      }
+      assert.deepEqual([...offered].sort((a, b) => a - b), allowed, cls);
+
+      // An older saved rest between lines moves to the nearest allowed line.
+      // Moving it keeps the existing distance between its box and its drawing.
+      const box = { x: 210, y: yOf(3) - 12, w: 10, h: 16 };
+      const saved = { ...box };
+      const moved = moveRestBox(cls, box, 3, 15, 0, layout());
+      assert.ok(moved);
+      assert.equal(moved!.pos, 4);
+      assert.equal(moved!.box.x, 225);
+      assert.equal(moved!.box.y, yOf(4) - 12);
+      assert.deepEqual(box, saved);
+
+      assert.equal(stepRestPos(cls, 3, 1), 4);
+      for (let i = 0; i < allowed.length; i++) {
+        assert.equal(stepRestPos(cls, allowed[i], 1), allowed[Math.min(i + 1, allowed.length - 1)]);
+        assert.equal(stepRestPos(cls, allowed[i], -1), allowed[Math.max(i - 1, 0)]);
+      }
+    }
+    assert.deepEqual(validRestPositions("note.minima"), []);
+    assert.equal(nearestRestPos("note.minima", 3), null);
   },
   g_on_its_line() {
     // Just off the G line. Rounding to a staff step first used to jump a whole line away.
@@ -108,12 +157,15 @@ const tests: Record<string, () => void> = {
     assert.equal(on.x, 410);
   },
   alt_keeps_x_and_snaps_y() {
-    const p = placeAt("rest.minima", 403, yOf(4) + 6, layout(), [boxAt(403, 4, 20, 16)], { alt: true });
+    const p = placeAt("note.minima", 403, yOf(4) + 6, layout(), [boxAt(403, 4, 20, 16)], { alt: true });
     assert.equal(p.free, true);
     assert.equal(p.snapped, true);
     assert.equal(p.pos, 3);
     assert.equal(p.x, 403);
     assert.ok(Math.abs(p.y - yOf(3)) < 1e-6);
+    const rest = placeAt("rest.minima", 403, yOf(4) + 6, layout(), [], { alt: true });
+    assert.equal(rest.pos, 4);
+    assert.equal(rest.x, 403);
   },
   mensur_on_middle_line() {
     const high = placeAt("mensur.C.slash", 180, yOf(8), layout(), [], {});

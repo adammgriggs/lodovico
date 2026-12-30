@@ -64,9 +64,9 @@ function defaultLayout(api: DockviewApi) {
   api.addPanel({ id: "shortcuts", component: "shortcuts", title: "Shortcuts", position: { referencePanel: "jobs", direction: "within" }, inactive: true });
 }
 
-function ensureAllPanes(api: DockviewApi) {
+function ensureAllPanes(api: DockviewApi, only?: string) {
   for (const id of Object.keys(PANES)) {
-    if (api.getPanel(id)) continue;
+    if ((only && id !== only) || api.getPanel(id)) continue;
     // An older saved layout has no Palette tab. Put the new tab in the same
     // group as Pages, so it appears where the owner already looks for tools.
     if (id === "palette") {
@@ -161,6 +161,32 @@ export function createWorkspace(el: HTMLElement, comps: Record<string, Component
 
 export const Workspaces = {
   setup,
+  /** Show the Palette when the person asks to add a symbol. */
+  showPalette() {
+    if (!dock) return;
+    // The person may have closed the Palette. Reopen it beside Pages without
+    // reopening any other closed panes.
+    if (!dock.getPanel("palette")) ensureAllPanes(dock, "palette");
+    const panel = dock.getPanel("palette");
+    if (!panel) return;
+    // A different pane enlarged to fill the workspace would hide the Palette.
+    if (dock.hasMaximizedGroup() && !panel.api.isMaximized()) dock.exitMaximizedGroup();
+    const group = panel.api.group.api;
+    if (group.isCollapsed()) group.expand();
+    const location = panel.api.location;
+    if (location.type === "edge") dock.setEdgeGroupVisible(location.position, true);
+    if (location.type === "popout") location.getWindow().focus();
+    // Selecting the tab brings the Palette in front of the other tabs in its
+    // group. Activating a floating group also brings that window forward.
+    if (location.type === "floating" && panel.api.isGroupActive) {
+      const other = dock.groups.find((g) => g.id !== panel.api.group.id && g.panels.length > 0);
+      // Dockview raises floating windows when their active state changes.
+      // Briefly changing the active group therefore raises a Palette that
+      // was already active but is covered by another floating window.
+      if (other) (other.activePanel || other.panels[0]).api.setActive();
+    }
+    panel.api.setActive();
+  },
   reset() {
     if (!dock) return;
     defaultLayout(dock);

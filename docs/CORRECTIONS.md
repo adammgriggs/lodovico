@@ -9,7 +9,7 @@ again, can be undone, and is exported as training data.
 
 | Action | Default key | Notes |
 |---|---|---|
-| Add symbol tool | E | Pick the type in the palette, then click the symbol or drag a box round it |
+| Add symbol tool | E | Brings the Palette to the front. Pick the type there, then click the symbol or drag a box round it |
 | Note input on / off | N | Letters become pitches. Escape leaves it. See the manual. |
 | Next region | Tab | This used to be N |
 | Change type | palette button | With a symbol selected (Select tool) |
@@ -42,6 +42,22 @@ that ink. A note uses only a note-head window, so a stem cannot pull it. If
 no ink is found, the click is kept.
 
 A dragged box is the symbol's own box, and its pitch is measured from the ink.
+
+## Placement of rests
+
+When you add or move a rest, Lodovico uses only positions that fit that rest
+within the five staff lines. A semibreve rest hangs from a line. Minim,
+semiminim, fusa and semifusa rests stand on a line. A breve rest fills one
+space, and a longa rest fills two spaces between lines. The maxima rest spans
+three spaces between lines.
+
+Select a rest and use **Rest position** in the Regions pane to choose from its
+allowed positions. The ↑ and ↓ keys move it to the next allowed position.
+Changing the kind of rest moves it to the nearest position allowed for the new
+kind. Older projects open with their saved positions unchanged; an older rest
+moves to an allowed position only when you move or change it. Undo restores its
+previous position. Perfect and imperfect longa rests look the same and have
+separate palette buttons.
 
 TODO: ligatures (`ligature.recta`, `ligature.obliqua`) are not snapped. One staff
 step cannot describe several notes, or the slope of an oblique. They still sit

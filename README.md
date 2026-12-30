@@ -425,7 +425,7 @@ carry it. If you restart Lodovico, use the new link.
 * **Correcting the reading** (see `docs/CORRECTIONS.md`). The Palette tab,
   beside Pages and Project, has notes and rests by value, accidentals, dot,
   custos, clefs and ligatures.
-  * **Add symbol** (E): pick the type, then click the symbol on the page (a note,
+  * **Add symbol** (E): brings the Palette to the front (reopening it if closed). Pick the type, then click the symbol on the page (a note,
     accidental or custos gets the staff position you clicked) or drag a box round it.
   * With a symbol selected, a palette button changes its type. ↑ / ↓ move a note,
     accidental or custos a step, **M** goes back to the measured position,
@@ -433,6 +433,9 @@ carry it. If you restart Lodovico, use the new link.
     after a note, **F** marks an accidental heeded or unheeded, the Regions pane
     can say whether an accidental is part of the key signature, and Delete removes a
     false detection.
+  * Rests are placed only at positions that fit them within the staff. Select a rest
+    to choose its **Rest position** in the Regions pane. Perfect and imperfect longa
+    rests are drawn alike but keep separate palette buttons.
   * The Regions pane shows what Lodovico reads for the symbol now (for example
     "Reads d3 · staff 9, position 0") and where it came from.
   * Every correction is saved in project.mei with its provenance, and can be undone.

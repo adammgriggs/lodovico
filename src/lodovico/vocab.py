@@ -43,10 +43,10 @@ _S: list[tuple[str, str, str]] = [
     ("note.brevis.colored", "Coloured breve", "note[@dur='brevis'][@colored='true']"),
     ("note.semibrevis.colored", "Coloured semibreve", "note[@dur='semibrevis'][@colored='true']"),
     ("note.minima.colored", "Coloured minim", "note[@dur='minima'][@colored='true']"),
-    # rests (MEI <rest> with @dur; longa rests may span 2 or 3 spaces)
+    # rests (MEI <rest> with @dur; both longa rests are drawn across 2 spaces)
     ("rest.maxima", "Maxima rest", "rest[@dur='maxima']"),
-    ("rest.longa.perfecta", "Perfect longa rest (3 spaces)", "rest[@dur='longa'][@num='3']"),
-    ("rest.longa.imperfecta", "Imperfect longa rest (2 spaces)", "rest[@dur='longa'][@num='2']"),
+    ("rest.longa.perfecta", "Perfect longa rest", "rest[@dur='longa'][@num='3']"),
+    ("rest.longa.imperfecta", "Imperfect longa rest", "rest[@dur='longa'][@num='2']"),
     ("rest.brevis", "Breve rest", "rest[@dur='brevis']"),
     ("rest.semibrevis", "Semibreve rest", "rest[@dur='semibrevis']"),
     ("rest.minima", "Minim rest", "rest[@dur='minima']"),

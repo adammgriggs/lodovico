@@ -1161,27 +1161,27 @@ def test_symbols_snap_on_the_staff_and_alt_is_free(page, server):
 
     page.keyboard.press("e")
 
-    # a high rest, with ledger lines, and a low one
+    # a rest above or below the staff moves to the nearest allowed line inside it
     page.click("[data-testid='palette-rest.minima']")
     page.mouse.move(*screen(480, _ypos(12)))
-    page.wait_for_function("() => document.querySelector('[data-testid=shadow-note]')?.dataset.pos === '12'")
-    assert page.locator("[data-testid=shadow-ledger]").count() == 2
+    page.wait_for_function("() => document.querySelector('[data-testid=shadow-note]')?.dataset.pos === '6'")
+    assert page.locator("[data-testid=shadow-ledger]").count() == 0
     head = page.locator("[data-testid=shadow-head]").bounding_box()
-    assert abs((head["y"] + head["height"] / 2) - screen(480, _ypos(12))[1]) <= 4
+    assert abs((head["y"] + head["height"] / 2) - screen(480, _ypos(6))[1]) <= 4
     page.mouse.click(*screen(480, _ypos(12)))
     page.wait_for_timeout(400)
     high = [r for r in regions(server, hdl) if r["cls"] == "rest.minima"]
-    assert len(high) == 1 and high[0]["pos"] == 12 and high[0]["intent"] == "reading"
-    assert abs((high[0]["y"] + high[0]["h"] / 2) - _ypos(12)) <= 2
+    assert len(high) == 1 and high[0]["pos"] == 6 and high[0]["intent"] == "reading"
+    assert abs((high[0]["y"] + high[0]["h"] / 2) - _ypos(6)) <= 2
 
     page.mouse.move(*screen(540, _ypos(-4)))
-    page.wait_for_function("() => document.querySelector('[data-testid=shadow-note]')?.dataset.pos === '-4'")
-    assert page.locator("[data-testid=shadow-ledger]").count() == 2
+    page.wait_for_function("() => document.querySelector('[data-testid=shadow-note]')?.dataset.pos === '0'")
+    assert page.locator("[data-testid=shadow-ledger]").count() == 0
     page.mouse.click(*screen(360, _ypos(-4)))
     page.wait_for_timeout(400)
-    lows = [r for r in regions(server, hdl) if r["cls"] == "rest.minima" and r["pos"] == -4]
+    lows = [r for r in regions(server, hdl) if r["cls"] == "rest.minima" and r["pos"] == 0]
     assert len(lows) == 1
-    assert abs((lows[0]["y"] + lows[0]["h"] / 2) - _ypos(-4)) <= 2
+    assert abs((lows[0]["y"] + lows[0]["h"] / 2) - _ypos(0)) <= 2
     reading = api(server, "GET", f"/api/p/{hdl}/pages/{pg.id}/reading").json()
     for rid in (high[0]["id"], lows[0]["id"]):
         assert not reading["symbols"][rid].get("pitch")

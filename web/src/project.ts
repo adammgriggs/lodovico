@@ -9,6 +9,8 @@ import { hasPosition, stepValue, storesPlace } from "./palette";
 import { getState, setState, showError, toast } from "./store";
 import { clearHistory, grouped, perform } from "./undo";
 import { updateSettings } from "./settings";
+import { clampBox } from "./viewer/interaction";
+import { moveRestBox, nearestRestPos, staffAt, stepRestPos, validRestPositions } from "./snap";
 
 export const KINDS = ["music", "voice", "piece", "text", "initial", "ignore", "lyrics", "symbol", "ornament", "furniture", "custos", "staff"] as const;
 export const KIND_COLOURS: Record<string, string> = {
@@ -113,7 +115,8 @@ export async function createRegion(pageId: string, box: [number, number, number,
   const cmd = {
     label: "draw region",
     redo: async () => {
-      const r = await api<Region>("POST", `/api/p/${h}/regions`, { page: pageId, box, rotate, label, kind, cls: kind === "symbol" ? cls || "other" : "", clip: true, id });
+      const r = await api<Region>("POST", `/api/p/${h}/regions`, { page: pageId, box, rotate, label, kind, cls: kind === "symbol" ? cls || "other" : "", clip: true, id,
+        ...(kind === "symbol" && validRestPositions(cls).length ? { pos: await newRestPos(pageId, box, cls, null) } : {}) });
       id = r.id;
       box = [r.x, r.y, r.w, r.h];
       replaceRegion(r);
@@ -176,7 +179,7 @@ export async function deleteRegion(r: Region, label = "delete region") {
 // ------------------------------------------------------------ corrections
 // Correcting the symbol reading (GAB-10). Every edit is one undo step; undo puts the
 // symbol back exactly as it was, provenance included (status, edit time, reader's class).
-export type SymbolPatch = { cls?: string; pos?: number | null; heeded?: boolean | null; key_signature?: boolean | null; stem_up?: boolean | null; ligature?: string | null; step?: number; box?: [number, number, number, number]; intent?: "" | "reading" | "emendation"; clef_change?: boolean };
+export type SymbolPatch = { restNudge?: { dx: number; dy: number }; restStep?: number; cls?: string; pos?: number | null; heeded?: boolean | null; key_signature?: boolean | null; stem_up?: boolean | null; ligature?: string | null; step?: number; box?: [number, number, number, number]; intent?: "" | "reading" | "emendation"; clef_change?: boolean };
 
 const symbolState = (r: Region) => ({ kind: r.kind, cls: r.cls || "other", box: [r.x, r.y, r.w, r.h] as [number, number, number, number], pos: r.pos ?? null, heeded: r.heeded ?? null,
   key_signature: r.key_signature ?? null, stem_up: r.stem_up ?? null, ligature: r.ligature ?? null, clef_change: !!r.clef_change,
@@ -192,6 +195,45 @@ export async function correctSymbol(r: Region, patch: SymbolPatch, label = "corr
   });
 }
 
+/**
+ * The height at which an existing rest is currently drawn. The person's own
+ * position wins, then the page reading, then the middle line as a fallback.
+ * Reading this value never saves anything.
+ */
+export function drawnRestPos(r: Region, layout: Layout | null = null): number {
+  return restPosition(r, layout) ?? 4;
+}
+
+/** Staff lines for an edit the person requested. Returns null if no staves were found. */
+async function restLayout(pageId: string): Promise<Layout | null> {
+  const page = getState().project?.pages.find((p) => p.id === pageId);
+  if (!page) return null;
+  try {
+    return await loadLayout(page);
+  } catch {
+    return null;
+  }
+}
+
+/** Find the displayed rest position, using the box itself when the page reading is unavailable. */
+function restPosition(r: Region, layout: Layout | null): number | null {
+  if (typeof r.pos === "number" && Number.isFinite(r.pos)) return r.pos;
+  const reading = getState().reading;
+  const rd = reading?.page === r.page_id ? reading.symbols[r.id] : undefined;
+  if (typeof rd?.pos === "number" && Number.isFinite(rd.pos)) return rd.pos;
+  const st = staffAt(layout, r.x + r.w / 2, r.y + r.h / 2);
+  return st ? st.raw : null;
+}
+
+/** Every new rest is recorded on an allowed line. A drawn box without a position is measured from its middle. */
+async function newRestPos(pageId: string, box: [number, number, number, number], cls: string, pos: number | null): Promise<number | null> {
+  if (!validRestPositions(cls).length) return pos;
+  if (pos != null) return nearestRestPos(cls, pos);
+  const layout = await restLayout(pageId);
+  const st = staffAt(layout, box[0] + box[2] / 2, box[1] + box[3] / 2);
+  return st ? nearestRestPos(cls, st.raw) : null;
+}
+
 async function correctSymbolOne(r: Region, patch: SymbolPatch, label = "correct symbol") {
   const h = handle();
   const current = () => getState().project?.regions.find((x) => x.id === r.id) || r;
@@ -201,8 +243,64 @@ async function correctSymbolOne(r: Region, patch: SymbolPatch, label = "correct 
     label,
     redo: async () => {
       before = current();
+      // Apply rest placement rules only when the person edits a symbol.
+      // Opening a project leaves older saved positions untouched, and undo
+      // restores the exact earlier position. Nudge instructions are handled
+      // here and are not sent to the server.
+      const { restNudge, restStep, ...requested } = patch;
+      if (!after && before.kind === "symbol") {
+        const targetCls = patch.cls ?? before.cls ?? "";
+        const changedClass = patch.cls !== undefined && patch.cls !== before.cls;
+        if (validRestPositions(targetCls).length &&
+            (restNudge || restStep !== undefined || patch.pos !== undefined || patch.box !== undefined || changedClass)) {
+          const layout = await restLayout(before.page_id);
+          const now = restPosition(before, layout);
+          const original = { x: before.x, y: before.y, w: before.w, h: before.h };
+          const page = getState().project?.pages.find((p) => p.id === before!.page_id);
+          const follow = (from: number, to: number, dx = 0) => {
+            const moved = moveRestBox(targetCls, original, from, dx, 0, layout, to);
+            if (moved) {
+              const b = page ? clampBox(moved.box, page) : moved.box;
+              requested.box = [b.x, b.y, b.w, b.h];
+            }
+          };
+          if (restNudge || restStep !== undefined) {
+            const base = now ?? 4;
+            const direction = restStep ?? (restNudge && restNudge.dy ? -Math.sign(restNudge.dy) : 0);
+            const next = (direction ? stepRestPos(targetCls, base, direction) : nearestRestPos(targetCls, base))!;
+            requested.pos = next;
+            follow(base, next, restNudge?.dx || 0);
+            if (!requested.box && restNudge?.dx) {
+              const shifted = { ...original, x: original.x + restNudge.dx };
+              const b = page ? clampBox(shifted, page) : shifted;
+              requested.box = [b.x, b.y, b.w, b.h];
+            }
+          } else {
+            let base = now;
+            if (patch.pos !== undefined && patch.pos !== null) {
+              base = patch.pos;
+            } else if (patch.box && patch.pos === undefined) {
+              // A box edited by resizing or typing its measurements keeps the
+              // distance between the box and the drawn rest, then snaps it.
+              const b = patch.box;
+              const old = staffAt(layout, before.x + before.w / 2, before.y + before.h / 2);
+              const st = staffAt(layout, b[0] + b[2] / 2, b[1] + b[3] / 2);
+              if (st) base = old && now != null ? now + st.raw - old.raw : st.raw;
+            } else if (patch.pos === null) {
+              const b = patch.box || [before.x, before.y, before.w, before.h];
+              const st = staffAt(layout, b[0] + b[2] / 2, b[1] + b[3] / 2);
+              base = st ? st.raw : null;
+            }
+            if (base != null) {
+              const next = nearestRestPos(targetCls, base)!;
+              requested.pos = next;
+              if (!patch.box && now != null && next !== now) follow(now, next);
+            }
+          }
+        }
+      }
       // the first time as asked (a step is relative); a redo puts back the very result
-      const body = after ? { cls: after.cls, pos: after.pos ?? null, heeded: after.heeded ?? null, key_signature: after.key_signature ?? null, stem_up: after.stem_up ?? null, ligature: after.ligature ?? null, box: [after.x, after.y, after.w, after.h], intent: after.intent || "", clef_change: !!after.clef_change } : patch;
+      const body = after ? { cls: after.cls, pos: after.pos ?? null, heeded: after.heeded ?? null, key_signature: after.key_signature ?? null, stem_up: after.stem_up ?? null, ligature: after.ligature ?? null, box: [after.x, after.y, after.w, after.h], intent: after.intent || "", clef_change: !!after.clef_change } : requested;
       const res = await api<Region>("PATCH", `/api/p/${h}/regions/${r.id}`, { ...body, clip: true });
       after ??= res;
       replaceRegion(res);
@@ -226,7 +324,8 @@ export async function addSymbol(pageId: string, box: [number, number, number, nu
   return perform({
     label: `add ${cls.replace(/^(note|rest|accid)\./, "")}`,
     redo: async () => {
-      const body = made ? { ...restoreBody(made) } : { page: pageId, box, kind: "symbol", cls, origin, clip: true, pos: storesPlace(cls) ? pos : null, intent, id, clef_change: !!clefChange && cls.startsWith("clef."), ...(typeof stemUp === "boolean" ? { stem_up: stemUp } : {}) };
+      const initialPos = made ? pos : await newRestPos(pageId, box, cls, pos);
+      const body = made ? { ...restoreBody(made) } : { page: pageId, box, kind: "symbol", cls, origin, clip: true, pos: storesPlace(cls) ? initialPos : null, intent, id, clef_change: !!clefChange && cls.startsWith("clef."), ...(typeof stemUp === "boolean" ? { stem_up: stemUp } : {}) };
       const r = await api<Region>("POST", `/api/p/${h}/regions`, body);
       id = r.id;
       made = r;
@@ -245,6 +344,12 @@ export async function addSymbol(pageId: string, box: [number, number, number, nu
 }
 
 export function stepPitch(r: Region, delta: number) {
+  // A rest moves between the lines allowed for its shape. This only changes
+  // the drawing; the rest still has no pitch.
+  if (r.kind === "symbol" && validRestPositions(r.cls || "").length) {
+    correctSymbol(r, { restStep: delta }, delta > 0 ? "move rest up" : "move rest down");
+    return true;
+  }
   if (r.kind !== "symbol" || !hasPosition(r.cls || "")) return false;
   correctSymbol(r, { step: delta }, delta > 0 ? "pitch up" : "pitch down");
   return true;

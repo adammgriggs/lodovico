@@ -9,6 +9,8 @@ import { updateSettings } from "../settings";
 import { boxAround, hasPosition, isStemmedNote } from "../palette";
 import { setState, showError, toast, useStore } from "../store";
 import { printedStemUp } from "../glyphs/draw";
+import { nearestRestPos, validRestPositions } from "../snap";
+import { drawnRestPos } from "../project";
 
 // ---------------------------------------------------------------- regions
 function RegionEditor({ r }: { r: Region }) {
@@ -56,10 +58,53 @@ function RegionEditor({ r }: { r: Region }) {
       <div class="grid4">
         {(["x", "y", "w", "h"] as const).map((k) => (
           <label>{k}<NumberField value={r[k]} min={k === "w" || k === "h" ? 1 : 0} max={1e6}
-            onCommit={(v) => { const b: any = { x: r.x, y: r.y, w: r.w, h: r.h }; b[k] = Math.round(v); changeRegion(r, { box: [b.x, b.y, b.w, b.h] }, "change region size"); }} /></label>
+            onCommit={(v) => {
+              const b: any = { x: r.x, y: r.y, w: r.w, h: r.h }; b[k] = Math.round(v);
+              if (r.kind === "symbol" && validRestPositions(r.cls || "").length)
+                correctSymbol(r, { box: [b.x, b.y, b.w, b.h] }, "change region size");
+              else changeRegion(r, { box: [b.x, b.y, b.w, b.h] }, "change region size");
+            }} /></label>
         ))}
       </div>
       <button class="danger" onClick={() => deleteRegion(r)}>Delete region</button>
+    </div>
+  );
+}
+
+/** Describe an allowed rest position in words, counting staff lines from the bottom. */
+function restPositionLabel(cls: string, pos: number): string {
+  const line = pos / 2 + 1;
+  if (cls.startsWith("rest.semibrevis")) return "Hanging from line " + line;
+  if (cls.startsWith("rest.longa")) return "From line " + (line - 1) + " to line " + (line + 1);
+  if (cls.startsWith("rest.maxima")) return "From line " + (line - 1) + " to line " + (line + 2);
+  if (cls.startsWith("rest.brevis")) return "From line " + line + " to line " + (line + 1);
+  return "Standing on line " + line;
+}
+
+/** A list of the allowed heights for the selected rest. Showing it does not change saved data. */
+function RestPositionChoice({ r }: { r: Region }) {
+  const cls = r.cls || "";
+  const valid = validRestPositions(cls);
+  if (!valid.length) return null;
+  const current = drawnRestPos(r);
+  const allowed = valid.includes(current);
+  return (
+    <div class="row">
+      <label>Rest position (lines counted from the bottom){" "}
+        <select value={allowed ? String(current) : ""} data-testid="rest-position"
+          onChange={(e) => {
+            const value = (e.target as HTMLSelectElement).value;
+            if (value !== "") void correctSymbol(r, { pos: Number(value) }, "move rest");
+          }}>
+          {!allowed && <option value="" disabled>Choose a position</option>}
+          {[...valid].reverse().map((pos) => <option key={pos} value={String(pos)}>{restPositionLabel(cls, pos)}</option>)}
+        </select>
+      </label>
+      <button onClick={() => stepPitch(r, 1)} disabled={allowed && current === valid[valid.length - 1]}
+        title="Move the rest up (I)" aria-label="Move rest up">▲</button>
+      <button onClick={() => stepPitch(r, -1)} disabled={allowed && current === valid[0]}
+        title="Move the rest down (K)" aria-label="Move rest down">▼</button>
+      {!allowed && <button onClick={() => void correctSymbol(r, { pos: nearestRestPos(cls, current)! }, "move rest")}>Move to nearest allowed position</button>}
     </div>
   );
 }
@@ -111,6 +156,7 @@ function SymbolCorrection({ r }: { r: Region }) {
         {isAcc && <label class="toggle" title="Heeded: it changes the sounding pitch (F)">
           <input type="checkbox" checked={(r.heeded ?? rd?.heeded ?? true) !== false} onChange={() => toggleHeeded(r)} data-testid="heeded" />Heeded</label>}
       </div>
+      <RestPositionChoice r={r} />
       {isAcc && (
         <div class="row" data-testid="key-signature-choice">
           <span>Key signature</span>

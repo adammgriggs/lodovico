@@ -1,10 +1,27 @@
 // Palette ladders and the notes-over-rests grid. Run through web/run-palette-test.mjs.
 import assert from "node:assert/strict";
-import { fittedClefBox } from "./glyphs/draw";
+import { fittedClefBox, RestGlyph } from "./glyphs/draw";
 import { NOTE_VALUES, PALETTE, REST_VALUES, VALUE_COLUMNS, boxAround, boxExtents, stepValue } from "./palette";
 import { paletteClefCentred, paletteClefFits, paletteClefGaps, paletteClefNudge, paletteGlyphSvgHeight, paletteGlyphViewBox } from "./paletteui";
 
 const tests: Record<string, () => void> = {
+  both_longa_rests_draw_alike() {
+    const perfect = "rest.longa.perfecta", imperfect = "rest.longa.imperfecta";
+    // Compare both the usual outline and the simple fallback drawing.
+    for (const glyphs of [undefined, {}]) {
+      const a = RestGlyph({ cls: perfect, sp: 10, glyphs }) as any;
+      const b = RestGlyph({ cls: imperfect, sp: 10, glyphs }) as any;
+      assert.equal(a.type, b.type);
+      // Compare the drawn shape only; the screen library gives every element its own internal number.
+      const { glyphs: ag, ...ap } = a.props;
+      const { glyphs: bg, ...bp } = b.props;
+      assert.deepEqual(ap, bp);
+    }
+    assert.deepEqual(boxExtents(perfect), boxExtents(imperfect));
+    assert.equal(PALETTE.find((p) => p.cls === perfect)?.label, "Perfect longa rest");
+    assert.equal(PALETTE.find((p) => p.cls === imperfect)?.label, "Imperfect longa rest");
+    assert.deepEqual(VALUE_COLUMNS[1].rests, [perfect, imperfect]);
+  },
   semifusa_rest_is_on_the_palette() {
     assert.ok(PALETTE.some((p) => p.cls === "rest.semifusa"));
     assert.equal(REST_VALUES[REST_VALUES.length - 1], "rest.semifusa");

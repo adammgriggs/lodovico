@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CASES = [
     "rest_high",
     "rest_low",
+    "rests_only_use_allowed_lines",
     "clef_line",
     "g_on_its_line",
     "g_clef_near_g_line",

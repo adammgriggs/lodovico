@@ -18,7 +18,9 @@ import { boxAround, boxExtents, hasPosition, isStemmedNote, PALETTE } from "../p
 import { fitBlob, fitNotehead, lineYAt, stableNotehead, stemFromInk, type InkImage, type StableHead } from "../inkfit";
 import { cropPageInk, darknessFromRgba, type PageInk } from "../pageink";
 import { pickPalette } from "../paletteui";
-import { placeAt, staffAt, staffBandY, storesPlace, yForPos } from "../snap";
+import { moveRestBox, placeAt, staffAt, staffBandY, storesPlace, validRestPositions, yForPos } from "../snap";
+import { drawnRestPos } from "../project";
+import { Workspaces } from "../workspace";
 import { getState, setState, showError, toast, useStore } from "../store";
 import { redo, undo } from "../undo";
 import { applyResize, clampBox, cycleStack, HANDLES, machineRead, MIN_SIZE, norm, nudgeBox, NUDGE, NUDGE_FAR, stackAtPoint, largestFirst, type Box, type Carry, type Drag, type UnderlayLink } from "./interaction";
@@ -748,6 +750,16 @@ export function FacsimilePanel() {
     const b = c.box;
     if (c.handle === "body" && c.setPos && c.region.kind === "symbol") {
       correctSymbol(c.region, { box: [b.x, b.y, b.w, b.h], pos: c.placePos ?? null }, "move region");
+    } else if (c.region.kind === "symbol" && validRestPositions(c.region.cls || "").length) {
+      // Putting down or resizing a rest also corrects an older position that
+      // is no longer allowed for that rest.
+      const moved = moveRestBox(c.region.cls || "", c.origin, drawnRestPos(c.region, layoutRef.current), b.x - c.origin.x, b.y - c.origin.y, layoutRef.current);
+      if (c.handle === "body" && moved) {
+        const snapped = clampBox(moved.box, page);
+        correctSymbol(c.region, { box: [snapped.x, snapped.y, snapped.w, snapped.h], pos: moved.pos }, "move region");
+      } else {
+        correctSymbol(c.region, { box: [b.x, b.y, b.w, b.h] }, c.handle === "body" ? "move region" : "resize region");
+      }
     } else {
       changeRegion(c.region, { box: [b.x, b.y, b.w, b.h] }, c.handle === "body" ? "move region" : "resize region");
     }
@@ -840,7 +852,14 @@ export function FacsimilePanel() {
         const cx = c.origin.x + c.origin.w / 2 + dx;
         const cy = c.origin.y + c.origin.h / 2 + dy;
         const free = e.altKey || altRef.current;
-        if (free) {
+        const restMove = cls.startsWith("rest.") ? moveRestBox(cls, c.origin, drawnRestPos(c.region, layoutRef.current), dx, dy, layoutRef.current) : null;
+        if (restMove) {
+          // A carried rest stays on an allowed line, including when Alt is held.
+          x = restMove.box.x;
+          y = restMove.box.y;
+          setPos = true;
+          placePos = restMove.pos;
+        } else if (free) {
           x = cx - c.origin.w / 2;
           y = cy - c.origin.h / 2;
           setPos = true;
@@ -902,7 +921,14 @@ export function FacsimilePanel() {
           const cx = r.x + r.w / 2 + dx;
           const cy = r.y + r.h / 2 + dy;
           const free = e.altKey || altRef.current;
-          if (free) {
+          const restMove = cls.startsWith("rest.") ? moveRestBox(cls, { x: r.x, y: r.y, w: r.w, h: r.h }, drawnRestPos(r, layoutRef.current), dx, dy, layoutRef.current) : null;
+          if (restMove) {
+            // Moving a rest uses the same allowed lines as picking it up and putting it down.
+            x = restMove.box.x;
+            y = restMove.box.y;
+            setPos = true;
+            placePos = restMove.pos;
+          } else if (free) {
             x = cx - r.w / 2;
             y = cy - r.h / 2;
             setPos = true;
@@ -978,6 +1004,8 @@ export function FacsimilePanel() {
         const sameBox = b.x === d.region.x && b.y === d.region.y && b.w === d.region.w && b.h === d.region.h;
         const samePos = (d.placePos ?? null) === (d.region.pos ?? null);
         if (!sameBox || !samePos) correctSymbol(d.region, { box: [b.x, b.y, b.w, b.h], pos: d.placePos ?? null }, "move region");
+      } else if (d.region.kind === "symbol" && validRestPositions(d.region.cls || "").length) {
+        correctSymbol(d.region, { box: [b.x, b.y, b.w, b.h] }, d.mode === "move" ? "move region" : "resize region");
       } else {
         changeRegion(d.region, { box: [b.x, b.y, b.w, b.h] }, d.mode === "move" ? "move region" : "resize region");
       }
@@ -1056,7 +1084,7 @@ export function FacsimilePanel() {
       <div class="toolbar" role="toolbar" aria-label="Facsimile tools">
         <button class={tool === "select" ? "on" : ""} onClick={() => setState({ tool: "select" })} title="Select and move (V)" data-testid="tool-select">Select</button>
         <button class={tool === "draw" ? "on" : ""} onClick={() => setState({ tool: "draw" })} title="Draw a region (R)" data-testid="tool-draw">Draw</button>
-        <button class={tool === "add" ? "on" : ""} onClick={() => setState({ tool: "add" })} title="Add a missed symbol: choose its type in the palette, then click it or drag a box around it (E)" data-testid="tool-add">Add symbol</button>
+        <button class={tool === "add" ? "on" : ""} onClick={() => { setState({ tool: "add" }); Workspaces.showPalette(); }} title="Add a missed symbol: choose its type in the palette, then click it or drag a box around it (E)" data-testid="tool-add">Add symbol</button>
         <button class={noteInput ? "on" : ""} onClick={() => toggleNoteInput()} title="Note input (N). Escape leaves it. A to G are pitches." data-testid="tool-note">Note input</button>
         <label class="kindpick">
           New:

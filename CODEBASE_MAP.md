@@ -74,10 +74,10 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `keymap.ts`, `palette.ts` | Shortcuts and the list of palette symbols, including the semifusa rest |
 | `paletteui.tsx` | Palette tab: notes and rests lined up by value, other signs in groups; filled glyphs drawn with fill alone |
 | `glyphs/` | Parmesan outlines from LilyPond's Emmentaler font, with source and licence; `draw.tsx` draws them; `set.ts` is the staff pane's glyph-set lookup |
-| `workspace.ts` | Pane layout; Pages, Project and Palette share the left-hand tabs; Staff sits under the facsimile |
+| `workspace.ts` | Pane layout; `Workspaces.showPalette` brings the Palette forward for Add symbol; Pages, Project and Palette share the left-hand tabs; Staff sits under the facsimile |
 | `noteinput.ts` | Keyboard note entry, including a semifusa rest |
 | `lodovicofile.tsx` | Save and open a `.lodovico` file |
-| `snap.ts` | Staff snap up and down; sideways placement comes from inkfit.ts, Alt places exactly at the pointer |
+| `snap.ts` | Staff snap up and down; `validRestPositions`, `nearestRestPos`, `stepRestPos` and `moveRestBox` limit rests to allowed lines inside the staff; sideways placement comes from inkfit.ts, Alt places exactly at the pointer |
 | `inkfit.ts` | Best-fit of a click onto nearby page ink |
 
 ## Tests and tools

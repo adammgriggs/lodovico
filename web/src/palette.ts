@@ -141,7 +141,8 @@ export function boxExtents(cls: string, opts?: { stemUp?: boolean; pos?: number 
     const above = base === "rest.semifusa" ? 1.3 : base === "rest.fusa" ? 1.15 : 1.0;
     return { left: 0.4, right: 0.4, above, below: 0.15 };
   }
-  if (base.startsWith("rest.longa.perfecta") || base === "rest.maxima") return { left: 0.3, right: 0.3, above: 1.5, below: 1.5 };
+  if (base === "rest.maxima") return { left: 0.3, right: 0.3, above: 1.5, below: 1.5 };
+  // Both kinds of longa rest are drawn across the same two staff spaces.
   if (base.startsWith("rest.longa")) return { left: 0.3, right: 0.3, above: 1.0, below: 1.0 };
   if (base === "custos") return { left: 0.5, right: 0.5, above: 0.8, below: 0.8 };
   if (base === "dot") return { left: 0.25, right: 0.25, above: 0.25, below: 0.25 };

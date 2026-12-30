@@ -95,12 +95,17 @@ start. An old bookmark will not get you in.
    the signum, clefs, ligatures, and the time signs (C, cut C, O, cut O,
    the dotted and reversed signs, and the figures 3, 3/2 and 2, including
    C3 and cut C 3). Notes sit above the rests of the same value.
-   * **E** adds a symbol. Pick a sign in the palette. A light-blue
+   * **E** adds a symbol and brings the Palette to the front, reopening it if it was closed. Pick a sign in the palette. A light-blue
      shadow follows the pointer over a staff and sits on the nearest
      line or space. Above or below the staff it draws ledger lines.
-     A rest does this too, so you can set a short rest on the note's
-     own line, or stack long rests one above another. Where a rest
-     sits does not change how long it lasts. A clef sits on a line,
+     Rests stay within the five staff lines. A semibreve rest hangs
+     from a line, and a minim or shorter rest stands on a line. A breve
+     rest fills one space between two lines, and a longa rest fills two
+     spaces, from one line to the line two spaces above. You can choose
+     another allowed position under **Rest position** in the Regions
+     pane, or with the ↑ / ↓ keys. Where a rest
+     sits does not change how long it lasts. Perfect and imperfect longa
+     rests are drawn alike but have separate palette buttons. A clef sits on a line,
      and that line is the clef: C on the bottom line is C1, on the
      fourth line C4; F on the middle line is F3, on the fourth F4;
      G on the second line is G2.      A custos takes its pitch from the

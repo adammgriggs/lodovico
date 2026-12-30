@@ -10,7 +10,8 @@ import { acceptRegion, changeRegion, correctSymbol, deleteRegion, detectLayout, 
 import { cycleEnharmonic, cycleMensuration, enterLetter, enterMensuration, enterRest, leaveNoteInput, octaveSelected, setDuration, stepSelected, toggleAccidental, toggleColourKey, toggleDotKey, toggleNoteInput } from "../noteinput";
 import { hasPosition, PALETTE } from "../palette";
 import { pickPalette } from "../paletteui";
-import { staffAt } from "../snap";
+import { staffAt, validRestPositions } from "../snap";
+import { Workspaces } from "../workspace";
 import { getState, setState, showError } from "../store";
 import { redo, undo } from "../undo";
 import { updateSettings } from "../settings";
@@ -132,7 +133,7 @@ const offs = [
     updateSettings((st) => { st.showUnderlay = next; });
     return { showUnderlay: next };
   })),
-  onAction("tool.add", () => setState({ tool: "add" })),
+  onAction("tool.add", () => { setState({ tool: "add" }); Workspaces.showPalette(); }),
   onAction("symbol.pitchUp", () => {
     const r = sel();
     return r ? stepPitch(r, 1) : false;
@@ -164,6 +165,12 @@ const offs = [
     const r = sel();
     const pg = getState().project?.pages.find((p) => p.id === getState().pageId);
     if (!r || !pg) return false;
+    if (r.kind === "symbol" && validRestPositions(r.cls || "").length) {
+      // Up and down move a rest to its next allowed line. Sideways movement
+      // keeps that line, correcting an older off-line position if necessary.
+      correctSymbol(r, { restNudge: { dx, dy } }, "nudge rest");
+      return;
+    }
     const box = nudgeBox({ x: r.x, y: r.y, w: r.w, h: r.h }, dx, dy, pg);
     changeRegion(r, { box: [box.x, box.y, box.w, box.h] }, "nudge region");
   })),

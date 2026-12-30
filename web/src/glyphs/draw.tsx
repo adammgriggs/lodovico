@@ -190,7 +190,9 @@ export function NoteGlyph({ cls, pos, sp, stemUp, glyphs = PARMESAN, stemCentere
 }
 
 function restGlyphName(cls: string): string | null {
-  if (cls.startsWith("rest.maxima") || cls.startsWith("rest.longa.perfecta")) return "rests.M3mensural";
+  if (cls.startsWith("rest.maxima")) return "rests.M3mensural";
+  // Perfect and imperfect longa rests look the same in print: a stroke across
+  // two staff spaces. They remain different symbols with different durations.
   if (cls.startsWith("rest.longa")) return "rests.M2mensural";
   if (cls.startsWith("rest.brevis")) return "rests.M1mensural";
   if (cls.startsWith("rest.semibrevis")) return "rests.0mensural";
@@ -205,7 +207,6 @@ export function RestGlyph({ cls, sp, glyphs = PARMESAN }: { cls: string; sp: num
   const name = restGlyphName(cls);
   if (name && glyphs[name]) return <ParmesanPath name={name} sp={sp} centerX={true} glyphs={glyphs} />;
   const w = sp * 0.42;
-  if (cls.startsWith("rest.longa.perfecta")) return <rect class="shadow-head" x={-w} y={-sp * 1.5} width={w * 2} height={sp * 3} />;
   if (cls.startsWith("rest.longa")) return <rect class="shadow-head" x={-w} y={-sp} width={w * 2} height={sp * 2} />;
   if (cls.startsWith("rest.brevis")) return <rect class="shadow-head" x={-w} y={-sp * 0.5} width={w * 2} height={sp} />;
   if (cls.startsWith("rest.semibrevis")) return <rect class="shadow-head" x={-w} y={-sp * 0.5} width={w * 2} height={sp * 0.72} />;
