@@ -90,18 +90,48 @@ No page from MODE, JRP, SEILS or IMSLP was used. The file is `staff-ctc-2`.
 When ONNX Runtime is not installed (as on the newest Python, until a wheel
 exists), the same file runs through Lodovico's own NumPy reader.
 
-To cut the real strips (outside the repository) and train again, with the
-same caps every time:
+Prepare real strips one staff at a time, outside the repository, and label
+each with `tools/symbols/convert_transcription.py`. The former automatic
+division of a voice across staves in `tools/symbols/real_strips.py` is disabled:
+it guessed staff boundaries and assumed C3 or F3 clefs, which produced incorrect
+labels. To train with prepared real strips:
 
 ```bash
-python tools/symbols/real_strips.py --src /path/to/training-files --out /tmp/lodovico-real-strips
-python tools/symbols/train_ctc.py --real-dir /tmp/lodovico-real-strips --install
+python tools/symbols/train_ctc.py --real-dir /path/to/lodovico-real-strips --install
 ```
 
 Training uses Adam with a learning rate starting at 0.001 and decreasing along
-a cosine curve. It checks both validation sets every 500 steps and keeps the
-checkpoint with the highest sum of synthetic and real token accuracy. It stops
+a cosine curve. Use `--lr` to choose another starting rate. By default it checks
+both validation sets every 500 steps and keeps the checkpoint with the highest
+sum of synthetic and real token accuracy. Accuracy counts the fewest added,
+missing and changed symbols, so one missing symbol does not make the rest of
+the staff count as wrong. The report also gives accuracy for shapes alone. It stops
 after six checks without improvement, at 25,000 steps, or after 150 minutes.
+A step that takes more than 20 seconds is reported with the widths of its strips.
+On Linux, drawing workers start from a separate fresh process, which avoids
+workers stopping while waiting for a lock copied from the main process.
+
+## Training on the default style
+
+`tools/symbols/make_default_strips.py` uses LilyPond 2.26 to engrave labelled
+strips in the **default style**, following [melodic rules](DEFAULT_STYLE_MELODY.md)
+and [printing conventions](PRINTING_CONVENTIONS.md).
+`tools/symbols/degrade_strips.py` then makes most of them look like old paper.
+These tools do not change the packaged reader or the `base-mensural` profile
+unless a new model is explicitly installed.
+
+| Option of `train_ctc.py` | Effect |
+| --- | --- |
+| `--lily-dir DIR` | Load saved LilyPond strips for training |
+| `--lily-fraction F` | Use this share of each phase-B batch for those strips (default 0.25); real strips take their share first |
+| `--lily-only` | Train from the first step entirely on the saved LilyPond strips, with no real strips |
+| `--lr RATE` | Set the starting learning rate |
+| `--save-every N` | Save the current weights every N steps and record training error in `losses.csv` |
+
+Every run saves both `best-checkpoint.pt`, the weights that scored best during
+that run, and `last-checkpoint.pt`, the weights at the final step.
+`tools/symbols/score_ctc.py` scores saved checkpoints on any labelled set.
+See [REBUILD_TRAINING.md](REBUILD_TRAINING.md) for the complete commands and seeds.
 
 The comparison with the symbol-box reader on the tagged pages in this
 repository is printed by:
@@ -113,9 +143,10 @@ python tools/symbols/benchmark_recognisers.py
 ## Continuing training with real paper textures
 
 Add `--from-checkpoint PATH` to continue from previously learned weights. The
-continuation starts a new cosine learning schedule at 0.0005. Use a separate
+continuation starts a new cosine learning schedule at 0.0005, unless `--lr`
+sets another value. Use a separate
 output folder to preserve the earlier run. With `--phase-b-from-start`, real
-printed strips are included from the first step, and `--real-fraction` sets
+printed strips and any saved LilyPond strips are included from the first step, and `--real-fraction` sets
 their share (0.2 by default; the continuation run uses 0.3).
 
 To use the texture of old paper, first cut blank pieces from facsimile pages:
@@ -218,6 +249,12 @@ not pack profile weights yet.
 | `src/lodovico/symbols/profiles.py` | Named profiles, including the read-only base-mensural profile |
 | `src/lodovico/symbols/metrics.py` | Recognition counts and snapshots over time |
 | `src/lodovico/symbols/models/staff-ctc-2.onnx` | The original network |
-| `tools/symbols/train_ctc.py` | Train it again (synthetic curriculum, optional real strips, step and patience caps) |
-| `tools/symbols/real_strips.py` | Cut labelled strips from stored print scans; writes outside git |
+| `tools/symbols/train_ctc.py` | Train it again (synthetic curriculum, optional default-style or real strips, step and patience caps) |
+| `tools/symbols/make_default_strips.py` | Engrave default-style strips with LilyPond 2.26 and retry overlapping signs |
+| `tools/symbols/degrade_strips.py` | Age generated strips while keeping labels unchanged |
+| `tools/symbols/check_dataset.py`, `check_metre.py`, `check_melodies.py` | Check generated strips for errors of metre, melody and overlapping signs |
+| `tools/symbols/combine_strips.py` | Combine generated batches into one sorted folder |
+| `tools/symbols/convert_transcription.py` | Turn a LilyPond transcription of one real staff into labels |
+| `tools/symbols/score_ctc.py` | Score saved readers on labelled strips |
+| `tools/symbols/real_strips.py` | Find and read staves in images; automatic labelling is disabled |
 | `tools/symbols/benchmark_recognisers.py` | Compare the two readers on the tagged pages |

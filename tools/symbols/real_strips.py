@@ -1,36 +1,28 @@
-"""Cut labelled staff strips from the owner's stored 16th- and 17th-century prints.
+"""Prepare images of staff strips from stored 16th- and 17th-century prints.
 
-    python tools/symbols/real_strips.py --src $LODOVICO_PRIVATE_FIXTURES/training --out /tmp/lodovico-real-strips
-
-The scans, transcriptions and project files stay outside git. This tool only
-writes strip pictures and token lists into ``--out``, which should also sit
-outside the repository. Training then reads that folder with
-``train_ctc.py --real-dir``.
-
-What is labelled
-----------------
-* Sinfonie 1610: the owner's MuseScore transcription of the canto page, split
-  across the ten staves that layout finds on the native-resolution scan.
-* Gabrieli *Hoc tegitur* 1597: the owner's LilyPond transcription. ``\\sa``
-  marks a printed accidental and is kept. ``\\ed``, ``\\rpt`` and the modern
-  edition pictures are never used as labels.
-* Promptuarii 1617 part books: the same motet, labelled from the matching
-  voice, and only on the scans the owner spot-checked as this piece.
-
-How a staff is cut
-------------------
 The page is left at its native size. Layout may look at a smaller copy to
 find the five lines, but the strip itself is sampled from the full-resolution
-page (``lodovico.symbols.strips.extract``). Whole pages are not shrunk before
-that crop.
+page (lodovico.symbols.strips.extract). Whole pages are not shrunk before
+that crop. The synthetic generator uses these same image helpers.
 
-A clean validation split is held out by staff, so a staff used to measure
-accuracy is never also used to choose the weights.
+This module also keeps the older helpers for reading LilyPond transcriptions.
+Only printed signs belong in a label: the LilyPond marker \\sa identifies a
+printed accidental; \\ed, \\rpt and modern edition pictures are never labels.
+
+Automatic division of a whole voice across several staves has been removed.
+It guessed where one staff ended and the next began by counting detected
+symbols. It also assumed that every C clef was C3 and every F clef was F3,
+whichever staff line the clef was actually printed on. The resulting labels
+put notes on the wrong staves and at the wrong heights. Prepare each real staff
+individually, and convert the transcription of that staff with
+tools/symbols/convert_transcription.py.
+
+The scans, transcriptions and labels stay outside git. A validation staff is
+never also used for training.
 """
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
 from fractions import Fraction as Fr
@@ -44,33 +36,9 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from lodovico import layout  # noqa: E402
 from lodovico.editions.mensural import NAME, spell  # noqa: E402
-from lodovico.editions.mscx import read_edition  # noqa: E402
 from lodovico.symbols.agnostic import token_for  # noqa: E402
-from lodovico.symbols.strips import extract  # noqa: E402
 
-# Printed 1617 scans the owner named as this motet. Neighbour scans stay out.
-SPOT_1617 = {
-    "C": ("C-scan00012.jpg", "C-scan00013.jpg"),
-    "A": ("A-scan00180.jpg", "A-scan00181.jpg"),
-    "B": ("B-scan00518.jpg",),
-    "5": ("5-scan00684.jpg", "5-scan00686.jpg"),
-}
 
-# LilyPond voices of Hoc tegitur, in the usual part-book order.
-VOICE_OF_PART = {
-    "C": "PartPOneVoiceOne",
-    "A": "PartPTwoVoiceOne",
-    "T": "PartPThreeVoiceOne",
-    "B": "PartPFourVoiceOne",
-    "5": "PartPFiveVoiceOne",
-    "6": "PartPSixVoiceOne",
-    "7": "PartPSevenVoiceOne",
-    "8": "PartPEightVoiceOne",
-}
-
-DUR_MINIM_HALF = {  # MuseScore value when the half note is the minim
-    Fr(2): "note.breve",  # placeholder replaced below
-}
 NOTE_OF = {
     "maxima": "note.maxima", "longa": "note.longa", "brevis": "note.brevis",
     "semibrevis": "note.semibrevis", "minima": "note.minima",
@@ -112,30 +80,6 @@ def _gray(path: Path) -> np.ndarray:
 def _staves(gray: np.ndarray):
     res = layout.analyse(gray, deadline_s=90.0)
     return list(res.staves)
-
-
-def _clef_from_staff(gray, staff, default=("G", 2)) -> tuple[str, int]:
-    """Guess the opening clef from the left of the staff. Falls back to ``default``."""
-    try:
-        from lodovico.symbols import detector
-        from lodovico.symbols.classes import CLASSES
-        sess, _ = detector.load()
-        strip = extract(gray, staff)
-        dets = detector.run_strip(sess, strip.image, 0.25)
-        left = sorted(dets, key=lambda d: d[2])
-        for c, _sc, x, y, w, h in left[:8]:
-            name = CLASSES[c]
-            if name == "clef.G":
-                return ("G", 2)
-            if name == "clef.F":
-                # F clef on the second line from the top is F3 (staff position 4).
-                return ("F", 3)
-            if name == "clef.C":
-                # Most of these prints put the C clef on the middle line.
-                return ("C", 3)
-    except Exception:
-        pass
-    return default
 
 
 def _events_to_tokens(events, clef, *, printed_accid_only: bool, minim_is: Fr) -> list[str]:
@@ -199,78 +143,6 @@ def _events_to_tokens(events, clef, *, printed_accid_only: bool, minim_is: Fr) -
             if tok:
                 tokens.append(tok)
     return [t for t in tokens if t]
-
-
-def _staff_weights(gray, staves) -> list[int]:
-    """How many signs the box detector sees on each staff. Used only to split a voice.
-
-    The detector's names are not trusted as labels. Its count is a rough guide
-    to how full each staff is, which is better than giving every staff the same
-    number of tokens.
-    """
-    weights = []
-    try:
-        from lodovico.symbols import detector
-        sess, _ = detector.load()
-        for st in staves:
-            strip = extract(gray, st)
-            dets = detector.run_strip(sess, strip.image, 0.25)
-            weights.append(max(1, len(dets)))
-    except Exception:
-        weights = [1] * len(staves)
-    return weights
-
-
-def _staff_weights_packed(packed) -> list[int]:
-    weights = []
-    try:
-        from lodovico.symbols import detector
-        sess, _ = detector.load()
-        for _page, gray, st in packed:
-            strip = extract(gray, st)
-            dets = detector.run_strip(sess, strip.image, 0.25)
-            weights.append(max(1, len(dets)))
-    except Exception:
-        weights = [1] * len(packed)
-    return weights
-
-
-def _split_tokens(tokens: list[str], n_staves: int, weights: list[int] | None = None) -> list[list[str]]:
-    """Share a voice's tokens across its staves, keeping the opening clef on each staff."""
-    if n_staves <= 0:
-        return []
-    body = tokens[1:] if tokens and tokens[0].startswith("clef.") else list(tokens)
-    clef = tokens[0] if tokens and tokens[0].startswith("clef.") else None
-    if not body:
-        return [[clef] if clef else [] for _ in range(n_staves)]
-    if not weights or len(weights) != n_staves or sum(weights) <= 0:
-        weights = [1] * n_staves
-    total_w = float(sum(weights))
-    raw = [len(body) * (w / total_w) for w in weights]
-    sizes = [max(1, int(round(v))) for v in raw]
-    # Fix rounding so the sizes add up to the number of body tokens.
-    while sum(sizes) > len(body) and max(sizes) > 1:
-        sizes[sizes.index(max(sizes))] -= 1
-    while sum(sizes) < len(body):
-        sizes[sizes.index(min(sizes))] += 1
-    out, k = [], 0
-    for i, n in enumerate(sizes):
-        chunk = body[k:k + n] if i < n_staves - 1 else body[k:]
-        k += len(chunk)
-        staff = ([clef] if clef else []) + chunk
-        out.append(staff)
-    return out
-
-
-def _write_strip(out: Path, split: str, key: str, image: np.ndarray, tokens: list[str]) -> dict:
-    dest = out / split
-    dest.mkdir(parents=True, exist_ok=True)
-    png = dest / f"{key}.png"
-    Image.fromarray(image).save(png)
-    rec = {"id": key, "split": split, "file": str(png.relative_to(out)), "tokens": tokens,
-           "width": int(image.shape[1]), "height": int(image.shape[0])}
-    (dest / f"{key}.json").write_text(json.dumps(rec), encoding="utf-8")
-    return rec
 
 
 # ------------------------------------------------------------------ LilyPond (Hoc tegitur)
@@ -486,132 +358,17 @@ def _ly_tokens(events: list[dict], clef: tuple[str, int]) -> list[str]:
                 tokens.append(tok)
     return [t for t in tokens if t]
 
-
-def _hold_out(n: int, every: int = 5) -> set[int]:
-    """Hold out every fifth staff, and always the last one, for validation."""
-    held = {i for i in range(n) if i % every == every - 1}
-    if n:
-        held.add(n - 1)
-    if n >= 2:
-        held.add(0)  # opening staff of a page is a different picture (clef, custos)
-        held.discard(0)  # keep opening staves in train: they carry the clef
-    return held
-
-
-def extract_sinfonie(src: Path, out: Path) -> list[dict]:
-    page = src / "sinfonie-1610" / "p13-canto-primo-coro-la-padovana.jpg"
-    mscz = src / "sinfonie-1610" / "owner-manual-transcription.mscz"
-    if not page.is_file() or not mscz.is_file():
-        return []
-    gray = _gray(page)
-    staves = _staves(gray)
-    ed = read_edition(mscz)
-    staff_ed = next(iter(ed.staves.values()))
-    clef = ("G", 2)
-    tokens = _events_to_tokens(staff_ed["events"], clef, printed_accid_only=False, minim_is=Fr(1, 2))
-    chunks = _split_tokens(tokens, len(staves), _staff_weights(gray, staves))
-    held = _hold_out(len(staves))
-    rows = []
-    for i, st in enumerate(staves):
-        strip = extract(gray, st)  # native page, not a shrunken copy
-        split = "val" if i in held else "train"
-        rows.append(_write_strip(out, split, f"sinfonie-p13-s{i+1:02d}", strip.image, chunks[i]))
-    return rows
-
-
-def extract_gabrieli_1597(src: Path, out: Path) -> list[dict]:
-    folder = src / "gabrieli-hoc-tegitur"
-    ly_path = folder / "hoc-tegitur-transcription.ly"
-    if not ly_path.is_file():
-        return []
-    text = ly_path.read_text(encoding="utf-8")
-    pages = [folder / f"sc-{i:02d}.png" for i in range(1, 12)]
-    pages = [p for p in pages if p.is_file()]
-    # Map pages to voices by the opening clef: F-clef pages are the bass voices.
-    voices_c = ["PartPOneVoiceOne", "PartPTwoVoiceOne", "PartPThreeVoiceOne",
-                "PartPFiveVoiceOne", "PartPSixVoiceOne", "PartPSevenVoiceOne"]
-    voices_f = ["PartPFourVoiceOne", "PartPEightVoiceOne"]
-    used_c = used_f = 0
-    rows = []
-    for pi, page in enumerate(pages):
-        gray = _gray(page)
-        staves = _staves(gray)
-        if not staves:
-            continue
-        clef = _clef_from_staff(gray, staves[0], default=("C", 3))
-        if clef[0] == "F":
-            voice = voices_f[used_f % len(voices_f)]
-            used_f += 1
-        else:
-            voice = voices_c[used_c % len(voices_c)]
-            used_c += 1
-        events = parse_ly_voice(text, voice)
-        tokens = _ly_tokens(events, clef)
-        chunks = _split_tokens(tokens, len(staves), _staff_weights(gray, staves))
-        held = _hold_out(len(staves))
-        # The last 1597 page is entirely validation, so a whole page stays unseen.
-        page_val = pi == len(pages) - 1
-        for i, st in enumerate(staves):
-            strip = extract(gray, st)
-            split = "val" if page_val or i in held else "train"
-            rows.append(_write_strip(out, split, f"g1597-{page.stem}-s{i+1:02d}", strip.image, chunks[i]))
-    return rows
-
-
-def extract_gabrieli_1617(src: Path, out: Path) -> list[dict]:
-    folder = src / "gabrieli-hoc-tegitur"
-    ly_path = folder / "hoc-tegitur-transcription.ly"
-    scans = folder / "promptuarii-1617"
-    if not ly_path.is_file() or not scans.is_dir():
-        return []
-    text = ly_path.read_text(encoding="utf-8")
-    rows = []
-    for part, names in SPOT_1617.items():
-        voice = VOICE_OF_PART[part]
-        events = parse_ly_voice(text, voice)
-        pages = [scans / n for n in names if (scans / n).is_file()]
-        if not pages:
-            continue
-        # Read every staff of this part, then split the voice across all of them.
-        packed = []
-        for page in pages:
-            gray = _gray(page)
-            for st in _staves(gray):
-                packed.append((page, gray, st))
-        if not packed:
-            continue
-        clef = _clef_from_staff(packed[0][1], packed[0][2], default=("C", 3) if part != "B" else ("F", 3))
-        tokens = _ly_tokens(events, clef)
-        chunks = _split_tokens(tokens, len(packed), _staff_weights_packed(packed))
-        held = _hold_out(len(packed))
-        for i, ((page, gray, st), chunk) in enumerate(zip(packed, chunks)):
-            strip = extract(gray, st)
-            split = "val" if i in held else "train"
-            key = f"g1617-{part}-{page.stem}-s{i+1:02d}"
-            rows.append(_write_strip(out, split, key, strip.image, chunk))
-    return rows
-
-
+# There is deliberately no command that divides a voice into labelled staves.
+# Recreating such labels would put the same unreliable results back into training.
 def main() -> None:
-    p = argparse.ArgumentParser(description="Cut labelled staff strips from stored print scans")
-    p.add_argument("--src", type=Path, default=Path("$LODOVICO_PRIVATE_FIXTURES/training"))
+    """Stop without changing any files and explain how to label real staves."""
+    p = argparse.ArgumentParser(description="Automatic labelling of real printed strips has been disabled")
+    p.add_argument("--src", type=Path, help="formerly the folder of stored prints; no longer used")
     p.add_argument("--out", type=Path, default=Path("/tmp/lodovico-real-strips"))
-    args = p.parse_args()
-    args.out.mkdir(parents=True, exist_ok=True)
-    rows = []
-    rows += extract_sinfonie(args.src, args.out)
-    rows += extract_gabrieli_1597(args.src, args.out)
-    rows += extract_gabrieli_1617(args.src, args.out)
-    summary = {
-        "n": len(rows),
-        "train": sum(1 for r in rows if r["split"] == "train"),
-        "val": sum(1 for r in rows if r["split"] == "val"),
-        "sources": sorted({r["id"].split("-")[0] for r in rows}),
-        "note": "Strips and labels stay outside git. Only this summary may be quoted.",
-    }
-    (args.out / "INDEX.json").write_text(json.dumps({"summary": summary, "items": rows}, indent=1),
-                                         encoding="utf-8")
-    print(json.dumps(summary, indent=1))
+    p.parse_args()
+    p.error("automatic division and labelling of real prints is disabled because it produced "
+            "incorrect staff boundaries and clefs. Prepare each staff separately and use "
+            "tools/symbols/convert_transcription.py.")
 
 
 if __name__ == "__main__":

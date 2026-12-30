@@ -121,6 +121,13 @@ installed in a very long Windows folder path.
 4. Next time, run `source lodovico-env/bin/activate` in a terminal before
    you use `lodovico`.
 
+## Optional tools for training the reader
+
+The default-style generator needs LilyPond 2.26, installed separately.
+Pass `--lilypond PATH` if the program is not on your command path.
+Running the Lodovico app itself does not need LilyPond. See
+[REBUILD_TRAINING.md](REBUILD_TRAINING.md).
+
 ## Automatic checks
 
 Every pull request is installed from scratch on a Windows computer, a Mac,

@@ -89,7 +89,9 @@ start. An old bookmark will not get you in.
    means a few false ones remain. The Regions pane can switch the reader to **Whole
    staff**, which reads each staff as one line. That choice, and the
    optional adaptation, are described in
-   [STAFF_CTC.md](STAFF_CTC.md).
+   [STAFF_CTC.md](STAFF_CTC.md). This reader can also be trained on strips in the
+   default style, which Lodovico engraves with LilyPond 2.26; see
+   [REBUILD_TRAINING.md](REBUILD_TRAINING.md).
 6. Correct what is wrong. The Palette tab, beside Pages and Project,
    has note and rest values, accidentals, the dot, custos, the fermata,
    the signum, clefs, ligatures, and the time signs (C, cut C, O, cut O,
@@ -376,6 +378,22 @@ it, which may not be the mensuration sign printed on the page. Always
 check the result against the source. If the input is not a readable
 MuseScore file, it says so in one sentence and stops.
 
+## Training the whole-staff reader
+
+You can create your own practice strips for the whole-staff reader. The
+default style writes single melodic lines and engraves them with LilyPond 2.26
+to resemble printed part books. A separate tool makes some of the pictures look
+like aged paper, and checking tools report errors before training.
+
+For a real printed staff, write a LilyPond transcription of that one staff and
+convert it with `tools/symbols/convert_transcription.py`. The converter records
+the printed signs and leaves out editorial suggestions. Automatic guessing of
+labels across several printed staves is disabled because it produced incorrect
+labels.
+
+The complete procedure is in [REBUILD_TRAINING.md](REBUILD_TRAINING.md).
+Training does not replace the installed reader unless you pass `--install`.
+
 ## Other pages
 
 | Page | What it is for |
@@ -388,3 +406,7 @@ MuseScore file, it says so in one sentence and stops.
 | [RHYTHM_LATE16.md](RHYTHM_LATE16.md) | How late-16th-century note values are read |
 | [SYMBOL_MODEL.md](SYMBOL_MODEL.md) | How the symbol model is doing, in figures |
 | [STAFF_CTC.md](STAFF_CTC.md) | The whole-staff reader, and adapting a project |
+| [REBUILD_TRAINING.md](REBUILD_TRAINING.md) | Make default-style training strips, train the reader, and score it |
+| [DEFAULT_STYLE_MELODY.md](DEFAULT_STYLE_MELODY.md) | Melodic and metrical rules of the default style |
+| [PRINTING_CONVENTIONS.md](PRINTING_CONVENTIONS.md) | Printed conventions imitated by the default style |
+| [LIGATURE_RULES.md](LIGATURE_RULES.md) | How white mensural ligatures are drawn and read |

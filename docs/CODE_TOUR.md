@@ -42,6 +42,10 @@ NumPy runner in `numpy_onnx.py`. The answers are the same.
 
 Each found symbol becomes a dashed suggestion. You confirm or correct it.
 
+To see how the whole-staff reader is taught, read
+[REBUILD_TRAINING.md](REBUILD_TRAINING.md) and then
+`tools/symbols/make_default_strips.py`, which engraves the default-style practice strips.
+
 ## 5. Reading pitch and rhythm
 
 `src/lodovico/pitch/` decides which line or space a note sits on, which clef
