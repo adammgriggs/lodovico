@@ -304,7 +304,7 @@ def cmd_profiles(args) -> int:
         return 0
     if action == "show":
         if not args.profile:
-            raise E.UsageError("Say which profile, for example: lodovico profiles show base")
+            raise E.UsageError("Say which profile, for example: lodovico profiles show base-mensural")
         rec = P.get_profile(args.profile)
         _out(args, rec, f"{rec['id']}: {rec['name']}\n{rec.get('description') or ''}")
         return 0
@@ -313,7 +313,7 @@ def cmd_profiles(args) -> int:
             raise E.UsageError("Give the new profile a name, for example: "
                                "lodovico profiles create --name \"Italian prints\"")
         rec = P.create_profile(name=args.name, description=args.description or "",
-                               parent_id=args.parent or "base", blank=bool(args.blank))
+                               parent_id=args.parent or P.BASE_ID, blank=bool(args.blank))
         _out(args, rec, f"Created profile {rec['id']} ({rec['name']}).")
         return 0
     if action == "rename":
@@ -326,7 +326,7 @@ def cmd_profiles(args) -> int:
         if not args.profile:
             raise E.UsageError("Say which profile to reset.")
         rec = P.reset_profile(args.profile)
-        _out(args, rec, f"Profile {rec['id']} was reset to the base readers.")
+        _out(args, rec, f"Profile {rec['id']} was reset to the base-mensural readers.")
         return 0
     if action == "delete":
         if not args.profile:
@@ -387,11 +387,12 @@ def cmd_metrics(args) -> int:
 def cmd_staff_ctc(args) -> int:
     """The whole-staff reader: choose it, turn adaptation on or off, reset, or mark a staff checked."""
     from .symbols import learn
+    from .symbols import profiles as P
     proj = _open(args.project)
     action = args.action
     if action == "status":
         st = learn.reader_status(proj)
-        profile = st.get("profile_name") or st.get("profile_id") or "base"
+        profile = st.get("profile_name") or st.get("profile_id") or P.BASE_ID
         _out(args, st, f"Reader: {st['recogniser']}. Adaptation: {'on' if st['learn'] else 'off'}. "
                        f"Profile: {profile}. Adapted copy: {'yes' if st['adapted'] else 'no'}. {st['fallback']}")
         return 0
@@ -847,16 +848,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--staff", type=int, help="for check/uncheck: staff number, 1 is the first on the page")
     sp.add_argument("--steps", type=int, default=6, help="for tune/check: adaptation steps (1-30, default 6)")
     sp.add_argument("--auto-branch", action="store_true",
-                    help="if the project is still on the read-only base profile, branch a new profile first")
+                    help="if the project is still on the read-only base-mensural profile, branch a new profile first")
     sp.set_defaults(func=cmd_staff_ctc)
 
     sp = common(sub.add_parser("profiles", help="named recognition profiles: list, create, rename, reset, delete, use"))
     sp.add_argument("action", choices=["list", "show", "create", "rename", "reset", "delete", "use"])
-    sp.add_argument("profile", nargs="?", help="profile id, e.g. base or pr-0001")
+    from .symbols.profiles import BASE_ID
+    sp.add_argument("profile", nargs="?", help=f"profile id, e.g. {BASE_ID} or pr-0001")
     sp.add_argument("project", nargs="?", help="for 'use': the project folder")
     sp.add_argument("--name", help="display name (create or rename)")
     sp.add_argument("--description", help="short note about the profile")
-    sp.add_argument("--from", dest="parent", default="base", help="for create: profile to branch from (default base)")
+    sp.add_argument("--from", dest="parent", default=BASE_ID, help=f"for create: profile to branch from (default {BASE_ID})")
     sp.add_argument("--blank", action="store_true", help="for create: start from untrained weights")
     sp.add_argument("--holding", help="for use: point one source (so-0001) at the profile")
     sp.set_defaults(func=cmd_profiles)

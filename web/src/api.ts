@@ -222,7 +222,7 @@ export function fetchMetricsOverview(): Promise<MetricsOverview> {
   return api<MetricsOverview>("GET", "/api/metrics");
 }
 
-/** GET /api/profiles — named recognition profiles, base first. */
+/** GET /api/profiles — named recognition profiles, base-mensural first. */
 export async function fetchProfiles(): Promise<ProfileRecord[]> {
   const data = await api<{ profiles: ProfileRecord[] }>("GET", "/api/profiles");
   return Array.isArray(data?.profiles) ? data.profiles : [];

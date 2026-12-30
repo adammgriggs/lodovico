@@ -44,9 +44,9 @@ def test_snapshot_after_check_and_cli(project, tmp_path):
     rec = metrics.project_metrics(project)
     assert rec["checked_staves"] == 1
     assert rec["snapshots"] and rec["snapshots"][-1]["reason"] == "page-check"
-    stored = metrics.profile_metrics("base")
-    assert stored["profile_id"] == "base"
+    stored = metrics.profile_metrics(profiles.BASE_ID)
+    assert stored["profile_id"] == profiles.BASE_ID
     from lodovico.cli import main
     assert main(["metrics", str(project.path), "--json"]) == 0
     profiles.create_profile(name="Metric copy")
-    assert main(["metrics", "--profile", "base", "--json"]) == 0
+    assert main(["metrics", "--profile", profiles.BASE_ID, "--json"]) == 0

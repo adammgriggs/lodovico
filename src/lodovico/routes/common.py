@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 
 from .. import errors as E
+from ..symbols.profiles import PROFILE_ID_RE
 
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 COOKIE = "lodovico_session"
@@ -23,6 +24,6 @@ BOOK_RE = re.compile(r"^bk-\d{4,9}$")
 PIECE_RE = re.compile(r"^pc-\d{4,9}$")
 HOLDING_RE = re.compile(r"^so-\d{4,9}$")
 TILEKEY_RE = re.compile(r"^p-\d{4,9}-[0-9a-f]{16}$")
-PROFILE_RE = re.compile(r"^(base|pr-\d{4,9})$")
+PROFILE_RE = PROFILE_ID_RE
 SYLLABLE_RE = re.compile(r"^sy-\d{4,9}$")
 UPLOAD_RE = re.compile(r"^[0-9a-f]{16}$")

@@ -1,16 +1,19 @@
 """Named recognition-model profiles, kept apart so one source cannot spoil another.
 
 A profile is a folder of weights plus a short description. The folder name is
-an id that never changes (`base`, `pr-0001`, …). The display name can change:
+an id that never changes (`base-mensural`, `pr-0001`, …). The display name can change:
 renaming only rewrites the description, so every project that points at the
 id keeps working.
 
-`base` is always present and read-only. It holds the shipped general weights,
+`base-mensural` is always present and read-only. It holds the shipped readers for early printed mensural music,
 the full white-mensural vocabulary, the default staff-strip settings, and the
-baseline accuracy card. You branch a new profile from `base` (or from any
+baseline accuracy card. You branch a new profile from `base-mensural` (or from any
 other profile) when a print or a hand needs its own copy. You can also start
 blank, with untrained weights, when the script is so different that the
-printed-music reader would be a hindrance.
+printed-music reader would be a hindrance. The shipped profile was formerly
+named `base`. It was renamed because
+a second notation family, an orchestral-part reader, is planned. Older saved
+work is switched to the new name automatically.
 
 Profiles live in Lodovico's settings folder, not inside one project, so the
 same Italian-print profile can be used by several projects. A project, and
@@ -32,8 +35,12 @@ from ..model import clean_text, now_iso
 from .ctc import MODEL_DIR
 from .strips import ABOVE, BELOW, HEIGHT, SPACE
 
-BASE_ID = "base"
-PROFILE_ID_RE = re.compile(r"^(base|pr-\d{4,9})$")
+# The single name of the shipped profile. It was renamed from `base` to leave
+# room for a planned second notation family, an orchestral-part reader.
+BASE_ID = "base-mensural"
+# Older projects and profile stores still contain this name, so accept it.
+LEGACY_BASE_ID = "base"
+PROFILE_ID_RE = re.compile(rf"^(?:{re.escape(BASE_ID)}|{re.escape(LEGACY_BASE_ID)}|pr-\d{{4,9}})$")
 INDEX_NAME = "index.json"
 PROFILE_JSON = "profile.json"
 # Files that belong to a profile's weights. Copied when branching or resetting.
@@ -89,12 +96,45 @@ def _now() -> str:
     return now_iso()
 
 
+def canonical_profile_id(profile_id):
+    """Return the current shipped-profile id when given its former id."""
+    return BASE_ID if profile_id == LEGACY_BASE_ID else profile_id
+
+
+def _base_folder() -> Path:
+    """Locate the shipped profile, moving an older folder on first use.
+
+    The whole folder moves together, preserving its reader files and recorded
+    measurements. If a current folder already exists, prefer it and keep the
+    older folder as it is. If the filesystem refuses the move, use the old folder.
+    """
+    root = profiles_root()
+    current = root / BASE_ID
+    legacy = root / LEGACY_BASE_ID
+    if not current.exists() and legacy.is_dir():
+        with _LOCK:
+            if not current.exists() and legacy.is_dir():
+                try:
+                    legacy.rename(current)
+                except OSError:
+                    if not current.exists():
+                        return legacy
+    return current
+
+
+def _normalise_record(record: dict) -> dict:
+    """Read an older profile record using the shipped profile's current name."""
+    if record.get("parent_id") == LEGACY_BASE_ID:
+        record = {**record, "parent_id": BASE_ID}
+    return record
+
+
 def _check_id(profile_id: str) -> str:
     pid = str(profile_id or "").strip()
     if not PROFILE_ID_RE.fullmatch(pid):
         raise E.UsageError(f"'{pid[:40]}' is not a profile id.",
-                           "Use 'base', or an id such as pr-0001.")
-    return pid
+                           f"Use '{BASE_ID}', or an id such as pr-0001.")
+    return canonical_profile_id(pid)
 
 
 def _check_name(name: str) -> str:
@@ -127,8 +167,10 @@ def _read_index() -> dict:
         ids = [BASE_ID]
     clean = []
     for item in ids:
-        if isinstance(item, str) and PROFILE_ID_RE.fullmatch(item) and item not in clean:
-            clean.append(item)
+        if isinstance(item, str) and PROFILE_ID_RE.fullmatch(item):
+            item = canonical_profile_id(item)
+            if item not in clean:
+                clean.append(item)
     if BASE_ID not in clean:
         clean.insert(0, BASE_ID)
     return {"next": nxt, "ids": clean}
@@ -139,7 +181,10 @@ def _write_index(index: dict) -> None:
 
 
 def _profile_dir(profile_id: str) -> Path:
-    return profiles_root() / _check_id(profile_id)
+    pid = _check_id(profile_id)
+    if pid == BASE_ID:
+        return _base_folder()
+    return profiles_root() / pid
 
 
 def _read_json(path: Path) -> dict | None:
@@ -226,8 +271,8 @@ def _base_record() -> dict:
     now = _now()
     return {
         "id": BASE_ID,
-        "name": "Base (shipped readers)",
-        "description": "The shipped general readers, the full white-mensural vocabulary, "
+        "name": f"{BASE_ID} (shipped readers)",
+        "description": "The shipped readers for early printed mensural music, the full white-mensural vocabulary, "
                        "and the default staff-strip settings. This profile cannot be changed.",
         "parent_id": None,
         "source_kind": "base",
@@ -247,19 +292,48 @@ def _write_profile(folder: Path, record: dict) -> None:
 
 
 def ensure_base() -> dict:
-    """Make sure the read-only base profile exists, and return its description."""
+    """Make sure the shipped mensural profile exists, and return its description.
+
+    This is the read-only base-mensural profile (the shipped readers for early printed mensural music).
+    """
     with _LOCK:
         return _ensure_base_unlocked()
 
 
 def _ensure_base_unlocked() -> dict:
-    folder = profiles_root() / BASE_ID
+    folder = _base_folder()
     card_path = folder / PROFILE_JSON
     existing = _read_json(card_path) if card_path.is_file() else None
+    saved_index = _read_json(_index_path())
+    old_index = bool(saved_index and isinstance(saved_index.get("ids"), list)
+                     and LEGACY_BASE_ID in saved_index["ids"])
+    old_record = bool(existing and existing.get("id") == LEGACY_BASE_ID
+                      and existing.get("read_only") is True)
+    if old_record or old_index:
+        # Bring the saved descriptions into line with the renamed folder.
+        # Personal profiles keep all their learned work; only the note saying
+        # which profile they were copied from changes.
+        for path in profiles_root().iterdir():
+            if not path.is_dir() or not re.fullmatch(r"pr-\d{4,9}", path.name):
+                continue
+            child = _read_json(path / PROFILE_JSON)
+            if child and child.get("parent_id") == LEGACY_BASE_ID:
+                _write_profile(path, _normalise_record(child))
+        if old_record:
+            fresh = _base_record()
+            existing = dict(existing)
+            existing["id"] = BASE_ID
+            if existing.get("name") == "Base (shipped readers)":
+                existing["name"] = fresh["name"]
+            if str(existing.get("description") or "").startswith("The shipped general readers, "):
+                existing["description"] = fresh["description"]
+            _write_profile(folder, existing)
+        if old_index:
+            _write_index(_read_index())
     if existing and existing.get("id") == BASE_ID and existing.get("read_only") is True:
         # Refresh the shipped files if a reinstall brought newer weights, but
-        # never let a caller rewrite the description of base.
-        # An existing base profile may predate the current whole-staff reader.
+        # never let a caller rewrite the description of base-mensural.
+        # An existing base-mensural profile may predate the current whole-staff reader.
         # Store the current shipped reader there so new branches start from it.
         # Adaptations belonging to other profiles remain untouched.
         if not (folder / "staff-ctc-2.onnx").is_file() and (MODEL_DIR / "staff-ctc-2.onnx").is_file():
@@ -290,19 +364,19 @@ def _ensure_base_unlocked() -> dict:
 def _load(profile_id: str) -> dict:
     _ensure_base_unlocked()
     pid = _check_id(profile_id)
-    folder = profiles_root() / pid
+    folder = _profile_dir(pid)
     record = _read_json(folder / PROFILE_JSON)
     if record is None or record.get("id") != pid:
         raise E.UsageError(f"There is no profile '{pid}'.",
                            "List the profiles with: lodovico profiles list")
-    return record
+    return _normalise_record(record)
 
 
 def _save(record: dict) -> dict:
     pid = _check_id(record["id"])
     if pid == BASE_ID or record.get("read_only"):
-        raise E.UsageError("The base profile cannot be changed.",
-                           "Branch a new profile from base, then adapt that copy.")
+        raise E.UsageError("The base-mensural profile cannot be changed.",
+                           "Branch a new profile from base-mensural, then adapt that copy.")
     record["updated_at"] = _now()
     folder = profiles_root() / pid
     folder.mkdir(parents=True, exist_ok=True)
@@ -337,17 +411,17 @@ def _next_id(index: dict) -> str:
 
 
 def list_profiles() -> list[dict]:
-    """Every profile, base first, then the others in id order."""
+    """Every profile, base-mensural first, then the others in id order."""
     with _LOCK:
         _ensure_base_unlocked()
         index = _read_index()
         found = []
         seen = set()
         for pid in [BASE_ID, *sorted(i for i in index["ids"] if i != BASE_ID)]:
-            folder = profiles_root() / pid
+            folder = _profile_dir(pid)
             record = _read_json(folder / PROFILE_JSON)
             if record and record.get("id") == pid:
-                found.append(record)
+                found.append(_normalise_record(record))
                 seen.add(pid)
         # Folders that exist but were missing from the index still count.
         try:
@@ -359,7 +433,7 @@ def list_profiles() -> list[dict]:
                 continue
             record = _read_json(profiles_root() / pid / PROFILE_JSON)
             if record and record.get("id") == pid:
-                found.append(record)
+                found.append(_normalise_record(record))
         return found
 
 
@@ -372,7 +446,7 @@ def profile_dir(profile_id: str) -> Path:
     """The folder for one profile. Creates base if needed. Does not create other ids."""
     with _LOCK:
         rec = _load(profile_id)
-        return profiles_root() / rec["id"]
+        return _profile_dir(rec["id"])
 
 
 def create_profile(*, name: str, description: str = "", parent_id: str | None = BASE_ID,
@@ -404,7 +478,7 @@ def create_profile(*, name: str, description: str = "", parent_id: str | None = 
         else:
             parent = _check_id(parent_id or BASE_ID)
             parent_rec = _load(parent)
-            _copy_weights(profiles_root() / parent, folder)
+            _copy_weights(_profile_dir(parent), folder)
             if parent == BASE_ID and not (folder / "symbols-1.onnx").is_file():
                 _copy_packaged_weights(folder)
             kind = "branched"
@@ -436,7 +510,7 @@ def rename_profile(profile_id: str, name: str, description: str | None = None) -
     with _LOCK:
         rec = _load(profile_id)
         if rec.get("read_only") or rec["id"] == BASE_ID:
-            raise E.UsageError("The base profile cannot be renamed.",
+            raise E.UsageError("The base-mensural profile cannot be renamed.",
                                "Branch a new profile if you want a different name.")
         rec["name"] = _unique_name(name, except_id=rec["id"])
         if description is not None:
@@ -445,14 +519,14 @@ def rename_profile(profile_id: str, name: str, description: str | None = None) -
 
 
 def reset_profile(profile_id: str) -> dict:
-    """Put a mutable profile back to the shipped base weights. The id and name stay."""
+    """Put a mutable profile back to the shipped base-mensural weights. The id and name stay."""
     with _LOCK:
         rec = _load(profile_id)
         if rec.get("read_only") or rec["id"] == BASE_ID:
-            raise E.UsageError("The base profile is already the shipped readers.",
+            raise E.UsageError("The base-mensural profile is already the shipped readers.",
                                "There is nothing to reset.")
         folder = profiles_root() / rec["id"]
-        # Remove adapted copies, then copy base (or the packaged files) back in.
+        # Remove adapted copies, then copy base-mensural (or the packaged files) back in.
         for name in WEIGHT_FILES:
             path = folder / name
             try:
@@ -460,7 +534,7 @@ def reset_profile(profile_id: str) -> dict:
                     path.unlink()
             except OSError as e:
                 raise E.storage_error_from_oserror(e, "reset the profile") from None
-        base_dir = profiles_root() / BASE_ID
+        base_dir = _base_folder()
         if (base_dir / "symbols-1.onnx").is_file() or (base_dir / "staff-ctc-2.onnx").is_file():
             _copy_weights(base_dir, folder)
         else:
@@ -476,11 +550,11 @@ def reset_profile(profile_id: str) -> dict:
 
 
 def delete_profile(profile_id: str) -> dict:
-    """Remove a mutable profile. Projects that still name it fall back to base."""
+    """Remove a mutable profile. Projects that still name it fall back to base-mensural."""
     with _LOCK:
         rec = _load(profile_id)
         if rec.get("read_only") or rec["id"] == BASE_ID:
-            raise E.UsageError("The base profile cannot be deleted.")
+            raise E.UsageError("The base-mensural profile cannot be deleted.")
         folder = profiles_root() / rec["id"]
         try:
             shutil.rmtree(folder)
@@ -490,7 +564,7 @@ def delete_profile(profile_id: str) -> dict:
         index["ids"] = [i for i in index["ids"] if i != rec["id"]]
         _write_index(index)
         return {"deleted": rec["id"], "name": rec["name"],
-                "message": f"Profile '{rec['name']}' was deleted. Projects that used it will read with base."}
+                "message": f"Profile '{rec['name']}' was deleted. Projects that used it will read with base-mensural."}
 
 
 def append_training_log(profile_id: str, entry: dict) -> dict:
@@ -498,8 +572,8 @@ def append_training_log(profile_id: str, entry: dict) -> dict:
     with _LOCK:
         rec = _load(profile_id)
         if rec.get("read_only") or rec["id"] == BASE_ID:
-            raise E.UsageError("The base profile cannot be trained.",
-                               "Branch a new profile from base first.")
+            raise E.UsageError("The base-mensural profile cannot be trained.",
+                               "Branch a new profile from base-mensural first.")
         log = list(rec.get("training_log") or [])
         log.append(entry)
         rec["training_log"] = log[-200:]
@@ -519,7 +593,7 @@ def resolve_profile_id(project, source_id: str | None = None) -> str:
     """The profile a project, or one of its sources, is using.
 
     A source may name its own profile. Otherwise the project's profile is used.
-    A missing or unknown id falls back to base, so a deleted profile cannot
+    A missing or unknown id falls back to base-mensural, so a deleted profile cannot
     stop a project from opening.
     """
     ensure_base()
@@ -533,7 +607,8 @@ def resolve_profile_id(project, source_id: str | None = None) -> str:
         pid = getattr(d, "profile_id", "") or BASE_ID
     if not PROFILE_ID_RE.fullmatch(pid):
         return BASE_ID
-    folder = profiles_root() / pid / PROFILE_JSON
+    pid = canonical_profile_id(pid)
+    folder = _profile_dir(pid) / PROFILE_JSON
     if not folder.is_file():
         return BASE_ID
     return pid
@@ -558,7 +633,7 @@ def require_mutable(project, source_id: str | None = None, *, auto_branch: bool 
                     branch_name: str | None = None) -> dict:
     """Return the mutable profile this source may train.
 
-    If the project is still on read-only base, either refuse with a plain
+    If the project is still on read-only base-mensural, either refuse with a plain
     message or, when the caller asked, branch a new profile and point the
     source at it.
     """
@@ -568,7 +643,7 @@ def require_mutable(project, source_id: str | None = None, *, auto_branch: bool 
         return rec
     if not auto_branch:
         raise E.UsageError(
-            "This project is using the read-only base profile, so the shipped readers were not changed.",
+            "This project is using the read-only base-mensural profile (the shipped readers for early printed mensural music), so the shipped readers were not changed.",
             "Branch a new profile first (lodovico profiles create --name \"…\"), "
             "or ask to branch automatically.")
     holding = None
@@ -584,7 +659,7 @@ def require_mutable(project, source_id: str | None = None, *, auto_branch: bool 
     while name.casefold() in taken:
         name = f"{base_name} ({n})"
         n += 1
-    created = create_profile(name=name, description="Branched automatically so adaptation would not change base.",
+    created = create_profile(name=name, description="Branched automatically so adaptation would not change base-mensural.",
                              parent_id=BASE_ID, blank=False)
     select_profile(project, created["id"], source_id=source_id)
     if not source_id:
@@ -594,16 +669,17 @@ def require_mutable(project, source_id: str | None = None, *, auto_branch: bool 
 
 def detector_weights(profile_id: str) -> Path | None:
     """The symbol-box ONNX file for this profile, or None to use the packaged one."""
-    if profile_id == BASE_ID:
+    if canonical_profile_id(profile_id) == BASE_ID:
         return None
-    folder = profiles_root() / _check_id(profile_id)
+    folder = _profile_dir(profile_id)
     path = folder / "symbols-1.onnx"
     return path if path.is_file() else None
 
 
 def staff_weights(profile_id: str) -> Path | None:
     """The whole-staff ONNX file for this profile, preferring an adapted copy."""
-    folder = profiles_root() / _check_id(profile_id)
+    profile_id = _check_id(profile_id)
+    folder = _profile_dir(profile_id)
     adapted = folder / "staff-ctc-adapted.onnx"
     if adapted.is_file():
         return adapted
@@ -615,7 +691,7 @@ def staff_weights(profile_id: str) -> Path | None:
 
 def staff_train_weights(profile_id: str) -> Path | None:
     """PyTorch weights to start an adaptation from, if this profile has them."""
-    folder = profiles_root() / _check_id(profile_id)
+    folder = _profile_dir(profile_id)
     for name in ("staff-ctc-adapted.pt", "staff-ctc-2.pt"):
         path = folder / name
         if path.is_file():

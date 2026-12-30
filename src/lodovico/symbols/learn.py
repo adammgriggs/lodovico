@@ -1,6 +1,6 @@
 """Continuous learning for the whole-staff reader, stored on the active profile.
 
-The packaged model and the read-only ``base`` profile are never modified.
+The packaged model and the read-only ``base-mensural`` profile are never modified.
 Adaptation is off unless the project asks for it. When it is on, a correction
 of a misreading (not an editorial change to a wrong source) starts a short
 fine-tune on that staff plus a few earlier examples and a handful of the
@@ -12,12 +12,12 @@ one part teaches the sequence of shapes, and the other teaches their staff
 positions at the places found by matching those shapes to the picture. The
 saved result contains both output layers.
 
-If the project is still pointed at ``base``, adaptation refuses unless the
+If the project is still pointed at ``base-mensural``, adaptation refuses unless the
 caller asked to branch a new profile first. Weights are read from and written
 to the selected mutable profile folder.
 
 A damaged adapted file is ignored and the original model is used, with a plain
-message. Reset puts a mutable profile back to the base weights.
+message. Reset puts a mutable profile back to the base-mensural weights.
 """
 from __future__ import annotations
 
@@ -127,7 +127,7 @@ def reader_status(project, source_id: str | None = None) -> dict:
     ``adapted`` is about one source (the first, unless another is named). Each
     source is also listed, so a print and a manuscript can be told apart.
     """
-    from .profiles import get_profile, resolve_profile_id
+    from .profiles import BASE_ID, get_profile, resolve_profile_id
     d = project.data
     sid = _source_id(project, source_id) if d.holdings else ""
     ok, fallback = (False, "")
@@ -153,7 +153,7 @@ def reader_status(project, source_id: str | None = None) -> dict:
     try:
         profile = get_profile(pid)
     except E.LodovicoError:
-        profile = {"id": pid, "name": pid, "read_only": pid == "base"}
+        profile = {"id": pid, "name": pid, "read_only": pid == BASE_ID}
     return {"recogniser": d.recogniser, "learn": bool(d.learn_recogniser), "adapted": ok,
             "fallback": fallback, "source": sid, "sources": per,
             "profile_id": profile.get("id"), "profile_name": profile.get("name"),
@@ -163,15 +163,15 @@ def reader_status(project, source_id: str | None = None) -> dict:
 def resolved_model(project, source_id: str | None = None) -> tuple[Path | None, str]:
     """The adapted file for this source's profile, or None for the packaged model.
 
-    A bad copy is not returned. The read-only base profile always uses the
+    A bad copy is not returned. The read-only base-mensural profile always uses the
     packaged files.
     """
-    from .profiles import resolve_profile_id
+    from .profiles import BASE_ID, resolve_profile_id
     if not project.data.holdings:
         return None, ""
     sid = _source_id(project, source_id)
     pid = resolve_profile_id(project, sid)
-    if pid == "base":
+    if pid == BASE_ID:
         return None, ""
     path = _reader_file(project, sid)
     ok, fallback = _check_adapted(path)
@@ -190,24 +190,24 @@ def resolved_model(project, source_id: str | None = None) -> tuple[Path | None, 
 
 
 def reset_adapted(project, source_id: str | None = None) -> dict:
-    """Put the active mutable profile back to the base weights. Base itself is not touched."""
-    from .profiles import get_profile, reset_profile, resolve_profile_id
+    """Put the active mutable profile back to the base-mensural weights. base-mensural itself is not touched."""
+    from .profiles import BASE_ID, get_profile, reset_profile, resolve_profile_id
     sid = _source_id(project, source_id) if project.data.holdings else None
     pid = resolve_profile_id(project, sid)
     rec = get_profile(pid)
-    if rec.get("read_only") or pid == "base":
+    if rec.get("read_only") or pid == BASE_ID:
         # Also clear any leftover Week 2 copy in the project folder.
         removed = _clear_legacy(project, sid)
         if removed:
             return {"reset": True, "removed": removed, "source": sid or "",
-                    "message": "The old project copy was removed. The base profile is unchanged."}
+                    "message": "The old project copy was removed. The base-mensural profile is unchanged."}
         return {"reset": True, "removed": [], "source": sid or "",
-                "message": "This project is using the read-only base profile. There is nothing to reset."}
+                "message": "This project is using the read-only base-mensural profile. There is nothing to reset."}
     reset_profile(pid)
     removed = [ADAPTED_ONNX, ADAPTED_PT, ADAPTED_JSON]
     _clear_legacy(project, sid)
     return {"reset": True, "removed": removed, "source": sid or "", "profile_id": pid,
-            "message": "The profile was reset to the base readers. The shipped files are unchanged."}
+            "message": "The profile was reset to the base-mensural readers. The shipped files are unchanged."}
 
 
 def _clear_legacy(project, source_id: str | None) -> list[str]:
@@ -472,19 +472,19 @@ def collect_examples(project, *, source_id: str | None = None, limit: int = MAX_
 
 def _write_adapted(project, source_id: str, onnx_bytes: bytes, pt_bytes: bytes, steps: int, examples: int) -> None:
     from ..fsio import atomic_write_bytes
-    from .profiles import get_profile, resolve_profile_id
+    from .profiles import BASE_ID, get_profile, resolve_profile_id
     pid = resolve_profile_id(project, source_id)
     rec = get_profile(pid)
-    if rec.get("read_only") or pid == "base":
-        raise E.UsageError("The base profile cannot be overwritten.",
-                           "Branch a new profile from base, then adapt that copy.")
+    if rec.get("read_only") or pid == BASE_ID:
+        raise E.UsageError("The base-mensural profile cannot be overwritten.",
+                           "Branch a new profile from base-mensural, then adapt that copy.")
     d = models_dir(project, source_id)
     digest = hashlib.sha256(onnx_bytes).hexdigest()
     blank = rec.get("source_kind") == "blank"
     card = {"name": "staff-ctc-adapted", "version": "staff-ctc-adapted",
             "base": "blank" if blank else "staff-ctc-2",
             "profile_id": pid, "sha256": digest, "steps": int(steps), "examples": int(examples),
-            "note": "A copy for this profile only. The packaged staff-ctc-2 model and the base profile "
+            "note": "A copy for this profile only. The packaged staff-ctc-2 model and the base-mensural profile "
                     "are unchanged. Trained from reading corrections and staves marked checked, never "
                     "from editorial emendations."}
     atomic_write_bytes(d / ADAPTED_PT, pt_bytes, "save the adapted reader")
@@ -652,7 +652,7 @@ def adapt(project, *, source_id: str | None = None, steps: int = 6, cancel=None,
 
     Runs the training in a helper process with a time limit. Safe to call when
     there is nothing to learn from: that is a plain message, not a new file.
-    The read-only base profile is never written.
+    The read-only base-mensural profile is never written.
     """
     from ..worker import run_isolated
     if not _LOCK.acquire(timeout=0.01):

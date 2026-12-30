@@ -11,7 +11,7 @@ syllables that do not follow modern hyphenation. This package:
 3. Attaches each syllable to the nearest note of minim length or longer on
    the staff above it.
 4. Remembers spelling and alignment corrections on the active mutable
-   recognition profile, never on the read-only ``base`` profile.
+   recognition profile, never on the read-only ``base-mensural`` profile.
 """
 from .align import MINIM_OR_LONGER, align_syllables, is_minim_or_longer
 from .lexicon import available_lexicons, language_id, load_lexicon, match_words, normalise
