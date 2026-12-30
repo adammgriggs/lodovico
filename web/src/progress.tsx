@@ -19,6 +19,7 @@ import {
   type ProfileRecord,
 } from "./api";
 import { setState, showError, useStore } from "./store";
+import { BASE_PROFILE_ID, normaliseProfileId } from "./project";
 
 function pct(n: number | undefined): string {
   if (n == null || !Number.isFinite(n)) return "—";
@@ -147,8 +148,8 @@ export function ProgressDrawer() {
         if (!alive) return;
         setProfiles(list);
         setOverview(over);
-        const start = projectProfile || over.default_profile || list[0]?.id || "base";
-        setPicked((cur) => cur || start);
+        const start = projectProfile || over.default_profile || list[0]?.id || BASE_PROFILE_ID;
+        setPicked((cur) => cur || normaliseProfileId(start));
       })
       .catch((e) => {
         if (!alive) return;
@@ -202,7 +203,7 @@ export function ProgressDrawer() {
 
         <label class="progress-pick">Profile
           <select data-testid="progress-profile" value={picked} onChange={(e) => setPicked((e.target as HTMLSelectElement).value)}>
-            {(profiles.length ? profiles : [{ id: "base", name: "Base (shipped readers)", read_only: true }]).map((p) => (
+            {(profiles.length ? profiles : [{ id: BASE_PROFILE_ID, name: BASE_PROFILE_ID + " (shipped readers)", read_only: true }]).map((p) => (
               <option value={p.id}>{p.name}{p.id === projectProfile ? " (this project)" : ""}</option>
             ))}
           </select>

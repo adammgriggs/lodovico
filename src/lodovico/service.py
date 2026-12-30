@@ -45,6 +45,7 @@ from .importer import import_files, import_iiif
 from .jobs import Job, JobManager
 from .limits import Limits
 from .project import Project
+from .symbols.profiles import BASE_ID, PROFILE_ID_RE
 
 log = logging.getLogger("lodovico.service")
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
@@ -60,7 +61,7 @@ BOOK_RE = re.compile(r"^bk-\d{4,9}$")
 PIECE_RE = re.compile(r"^pc-\d{4,9}$")
 HOLDING_RE = re.compile(r"^so-\d{4,9}$")
 TILEKEY_RE = re.compile(r"^p-\d{4,9}-[0-9a-f]{16}$")
-PROFILE_RE = re.compile(r"^(base|pr-\d{4,9})$")
+PROFILE_RE = PROFILE_ID_RE
 SYLLABLE_RE = re.compile(r"^sy-\d{4,9}$")
 UPLOAD_RE = re.compile(r"^[0-9a-f]{16}$")
 
@@ -352,7 +353,7 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
                              "rights": s.rights.model_dump() if s.rights else None} for s in d.sources],
                 "regions": [r.model_dump() for r in d.regions], "openings": [o.model_dump() for o in d.openings],
                 "reader": reader_status(proj),
-                "profile_id": getattr(d, "profile_id", "base"),
+                "profile_id": getattr(d, "profile_id", BASE_ID),
                 "staff_checks": [c.model_dump() for c in d.staff_checks],
                 "underlay": [s.model_dump() for s in getattr(d, "underlay", [])]}
 
@@ -431,7 +432,7 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
         """Adapt one source. A correction on that source mid-run causes one more pass.
 
         Another source is a separate job, so a print and a manuscript never share a reader.
-        The read-only base profile is not trained; pass auto_branch to copy it first.
+        The read-only base-mensural profile is not trained; pass auto_branch to copy it first.
         """
         key = f"{h}:{source_id or ''}"
 

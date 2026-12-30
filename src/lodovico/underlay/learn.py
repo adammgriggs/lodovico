@@ -7,8 +7,8 @@ Two kinds of correction are stored:
   used later as a horizontal offset and a left/right preference.
 
 The files live in the profile folder (``underlay.json``), next to that
-profile's other learned material. The read-only ``base`` profile is never
-written. If the project is still on ``base``, the correction is kept on the
+profile's other learned material. The read-only ``base-mensural`` profile is never
+written. If the project is still on ``base-mensural``, the correction is kept on the
 project itself, and learning waits until a mutable profile is selected.
 """
 from __future__ import annotations
@@ -67,8 +67,8 @@ def profile_underlay_path(profile_id: str) -> Path:
 def load_learning(project, source_id: str | None = None) -> dict:
     """Corrections for the profile this project (or source) is using.
 
-    Base has no learned file of its own: the shipped defaults are empty, and
-    reading base never creates a writable copy.
+    base-mensural has no learned file of its own: the shipped defaults are empty, and
+    reading base-mensural never creates a writable copy.
     """
     pid = resolve_profile_id(project, source_id)
     rec = get_profile(pid)
@@ -78,7 +78,7 @@ def load_learning(project, source_id: str | None = None) -> dict:
 
 
 def _mutable_path(project, source_id: str | None) -> Path | None:
-    """The underlay file of a mutable profile, or None when base is active."""
+    """The underlay file of a mutable profile, or None when base-mensural is active."""
     pid = resolve_profile_id(project, source_id)
     rec = get_profile(pid)
     if rec.get("read_only") or pid == BASE_ID:
@@ -98,7 +98,7 @@ def record_ocr_correction(project, printed: str, corrected: str, *,
         return {"saved": False, "reason": "nothing to learn"}
     path = _mutable_path(project, source_id)
     if path is None:
-        return {"saved": False, "reason": "base profile is read-only"}
+        return {"saved": False, "reason": "base-mensural profile is read-only"}
     data = _read(path)
     # Replace an earlier correction of the same printed form.
     data["ocr"] = [p for p in data["ocr"] if str(p.get("printed") or "").casefold() != printed.casefold()]
@@ -120,7 +120,7 @@ def record_align_correction(project, *, syllable_x: float, note_x: float,
     """
     path = _mutable_path(project, source_id)
     if path is None:
-        return {"saved": False, "reason": "base profile is read-only"}
+        return {"saved": False, "reason": "base-mensural profile is read-only"}
     data = _read(path)
     delta = float(note_x) - float(syllable_x)
     samples = list(data["align"].get("samples") or [])
@@ -140,7 +140,7 @@ def record_align_correction(project, *, syllable_x: float, note_x: float,
 
 
 def alignment_bias(project, source_id: str | None = None) -> tuple[float, float]:
-    """``(offset, prefer_left)`` learned for this profile, or zeros on base."""
+    """``(offset, prefer_left)`` learned for this profile, or zeros on base-mensural."""
     data = load_learning(project, source_id)
     align = data.get("align") or {}
     return float(align.get("offset") or 0.0), float(align.get("prefer_left") or 0.0)

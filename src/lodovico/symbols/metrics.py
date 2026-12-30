@@ -183,7 +183,7 @@ def record_snapshot(project, *, reason: str, source_id: str | None = None) -> di
     pstore["updated_at"] = snap["at"]
     pstore["snapshots"] = (list(pstore.get("snapshots") or []) + [snap])[-MAX_SNAPSHOTS:]
     _write_store(project_metrics_path(project), pstore)
-    # Profile history (base is allowed to record measurements; it is not trained)
+    # Profile history (base-mensural is allowed to record measurements; it is not trained)
     try:
         mstore = _read_store(profile_metrics_path(pid))
         mstore["profile_id"] = pid

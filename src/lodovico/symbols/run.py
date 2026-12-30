@@ -8,7 +8,7 @@ suggestions, and the staff finder never removes symbol suggestions.
 
 The symbol-box reader is the default. The whole-staff reader can be chosen instead.
 Both read weights from the project's active profile when that profile has its own
-copy; the shipped ``base`` profile uses the packaged files. Checked or corrected
+copy; the shipped ``base-mensural`` profile uses the packaged files. Checked or corrected
 staves are left alone.
 """
 from __future__ import annotations

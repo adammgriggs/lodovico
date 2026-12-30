@@ -157,7 +157,7 @@ def test_edit_and_reconnect_keep_printed_breaks(project, tmp_path):
 
 def test_learning_writes_mutable_profile_not_base(project, tmp_path):
     pg = _page_with_staff(project, tmp_path)
-    base_dir = profiles.profile_dir("base")
+    base_dir = profiles.profile_dir(profiles.BASE_ID)
     before = (base_dir / "underlay.json").exists()
     skipped = record_ocr_correction(project, "Iubi1emus", "Iubilemus")
     assert skipped["saved"] is False

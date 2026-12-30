@@ -199,8 +199,11 @@ Adaptation needs the training libraries (`pip install -e ".[train]"`). Without
 them, Lodovico tells you so and leaves the reader unchanged.
 
 The adapted copy lives in the active recognition profile (see
-`lodovico profiles`). The read-only `base` profile is never trained: branch a
-new profile first, or pass `--auto-branch`. Saving a `.lodovico` file does
+`lodovico profiles`). Lodovico supplies the read-only base-mensural profile (the shipped readers for early printed mensural music).
+It is never trained: branch a new profile first, or pass `--auto-branch`.
+This profile was formerly called `base`. The new name distinguishes it from a
+planned second notation family, an orchestral-part reader. Older projects and
+profile folders switch to `base-mensural` automatically. Saving a `.lodovico` file does
 not pack profile weights yet.
 
 ## Files
@@ -212,7 +215,7 @@ not pack profile weights yet.
 | `src/lodovico/symbols/crnn_torch.py` | The two-part network, shared training loss, and ONNX export |
 | `src/lodovico/symbols/semantic.py` | From those tokens to pitch and duration |
 | `src/lodovico/symbols/learn.py` | Adaptation on the active profile, reset, and the short fine-tune |
-| `src/lodovico/symbols/profiles.py` | Named profiles, including the read-only base profile |
+| `src/lodovico/symbols/profiles.py` | Named profiles, including the read-only base-mensural profile |
 | `src/lodovico/symbols/metrics.py` | Recognition counts and snapshots over time |
 | `src/lodovico/symbols/models/staff-ctc-2.onnx` | The original network |
 | `tools/symbols/train_ctc.py` | Train it again (synthetic curriculum, optional real strips, step and patience caps) |

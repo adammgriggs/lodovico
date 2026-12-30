@@ -160,10 +160,16 @@ class StaffCheckRequest(BaseModel):
     checked: bool = True
 
 
+def _default_parent() -> str:
+    """Use the shipped mensural profile when a new copy names no starting profile."""
+    from .symbols.profiles import BASE_ID
+    return BASE_ID
+
+
 class ProfileCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=500)
-    parent_id: str | None = Field(default="base", max_length=20)
+    parent_id: str | None = Field(default_factory=_default_parent, max_length=20)
     blank: bool = False
 
 

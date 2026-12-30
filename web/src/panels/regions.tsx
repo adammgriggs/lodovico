@@ -2,7 +2,7 @@
 // for the selected symbol.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, fetchProfiles, type Layout, type ProfileRecord, type Region } from "../api";
-import { acceptRegion, bulkSuggestions, changeRegion, checkStaff, clearPageSymbols, copyAndUseProfile, correctSymbol, deleteRegion, detectLayout, detectSymbols, forgetRejections, KIND_COLOURS, KINDS, loadLayout, loadVocabulary, pageSuggestions, refresh, rejectRegion, resetReader, setAdapt, setReader, stepPitch, stepSymbolValue, toggleDot, toggleHeeded, useProfile, vocabulary } from "../project";
+import { acceptRegion, bulkSuggestions, changeRegion, checkStaff, clearPageSymbols, copyAndUseProfile, correctSymbol, deleteRegion, detectLayout, detectSymbols, forgetRejections, BASE_PROFILE_ID, normaliseProfileId, KIND_COLOURS, KINDS, loadLayout, loadVocabulary, pageSuggestions, refresh, rejectRegion, resetReader, setAdapt, setReader, stepPitch, stepSymbolValue, toggleDot, toggleHeeded, useProfile, vocabulary } from "../project";
 import { NOTE_LANGUAGES, spell, spellLetter } from "../notenames";
 import { readingOrder, showSymbol } from "../review";
 import { updateSettings } from "../settings";
@@ -328,9 +328,9 @@ export function RegionsPanel() {
         </label>
         <label class="toggle" title="The recognition weights this project uses. Switching does not copy or train anything.">
           Profile
-          <select data-testid="project-profile" value={project.profile_id || "base"}
+          <select data-testid="project-profile" value={normaliseProfileId(project.profile_id || BASE_PROFILE_ID)}
             onChange={(e) => useProfile((e.target as HTMLSelectElement).value)}>
-            {(profiles.length ? profiles : [{ id: "base", name: "Base (shipped readers)", read_only: true }]).map((p) => (
+            {(profiles.length ? profiles : [{ id: BASE_PROFILE_ID, name: BASE_PROFILE_ID + " (shipped readers)", read_only: true }]).map((p) => (
               <option value={p.id}>{p.name}{p.read_only ? " (read only)" : ""}</option>
             ))}
           </select>

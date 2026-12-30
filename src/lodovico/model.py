@@ -28,6 +28,28 @@ ID_RE = r"^[a-z]{1,8}-[0-9]{4,9}$"
 SHA_RE = r"^[0-9a-f]{64}$"
 REL_RE = r"^(sources|derived)/[^/\\]+$"
 from .vocab import LICENCES, REGION_KINDS, SYMBOL_CLASSES  # noqa: E402,F401
+
+
+def _default_profile() -> str:
+    """The shipped profile for early printed mensural music.
+
+    Load the profile settings only when a project is read or created, because
+    the profile settings module itself uses the project definitions in this file.
+    """
+    from .symbols.profiles import BASE_ID
+    return BASE_ID
+
+
+def _normalise_profile(v: str) -> str:
+    """Check a saved profile id and translate the shipped profile's former name.
+
+    The shipped profile was renamed to distinguish it from a planned second
+    notation family, an orchestral-part reader.
+    """
+    from .symbols.profiles import PROFILE_ID_RE, canonical_profile_id
+    if not PROFILE_ID_RE.fullmatch(v):
+        raise ValueError("bad profile id")
+    return canonical_profile_id(v)
 Format = Literal["png", "jpeg", "tiff", "pdf"]
 
 
@@ -528,9 +550,8 @@ class Source(_Strict):
     @classmethod
     def _profile(cls, v: str) -> str:
         v = (v or "").strip()
-        if v and not re.fullmatch(r"^(base|pr-\d{4,9})$", v):
-            raise ValueError("bad profile id")
-        return v
+        # An empty value still means that this source follows the project's choice.
+        return _normalise_profile(v) if v else v
 
 
 class Book(_Strict):
@@ -698,18 +719,21 @@ class ProjectData(_Strict):
     recogniser: Literal["detector", "staff-ctc"] = "detector"
     learn_recogniser: bool = False
     staff_checks: list[StaffCheck] = Field(default_factory=list)
-    # Named recognition profile. "base" is the shipped read-only readers.
-    profile_id: str = Field(default="base", max_length=20)
+    # Named recognition profile. The default is the read-only base-mensural
+    # profile (the shipped readers for early printed mensural music).
+    # The longer name leaves room for the planned orchestral-part reader.
+    profile_id: str = Field(default_factory=_default_profile, max_length=20)
     # Printed lyric syllables, each linked to a note when alignment has run.
     underlay: list[UnderlaySyllable] = Field(default_factory=list)
 
     @field_validator("profile_id")
     @classmethod
     def _profile_id(cls, v: str) -> str:
-        v = (v or "base").strip() or "base"
-        if not re.fullmatch(r"^(base|pr-\d{4,9})$", v):
-            raise ValueError("bad profile id")
-        return v
+        default = _default_profile()
+        v = (v or default).strip() or default
+        # Older projects naming the former shipped profile open on the renamed
+        # one. The project file itself changes the next time it is saved.
+        return _normalise_profile(v)
 
     @field_validator("title")
     @classmethod

@@ -449,10 +449,19 @@ export async function setReader(patch: { recogniser?: "detector" | "staff-ctc"; 
   }
 }
 
-/** The profile this project is pointed at. Missing means the shipped base profile. */
+// The shipped readers for early printed mensural music. The name distinguishes
+// them from a planned second notation family, an orchestral-part reader.
+export const BASE_PROFILE_ID = "base-mensural";
+
+/** Translate the shipped profile's former name, so older selections still work. */
+export function normaliseProfileId(id: string): string {
+  return id === "base" ? BASE_PROFILE_ID : id;
+}
+
+/** The profile this project is pointed at. Missing means the shipped base-mensural profile. */
 export function currentProfileId(): string {
   const p = getState().project;
-  return p?.profile_id || p?.reader?.profile_id || "base";
+  return normaliseProfileId(p?.profile_id || p?.reader?.profile_id || BASE_PROFILE_ID);
 }
 
 function unusedProfileName(wanted: string, taken: ProfileRecord[]): string {
@@ -491,7 +500,7 @@ export async function copyAndUseProfile(name: string): Promise<boolean> {
     const made = await createProfileCopy(wanted, parent);
     await selectProjectProfile(h, made.id);
     await refresh();
-    toast(`This project now uses ${made.name}.`, "The shipped base profile was not changed.", "info");
+    toast(`This project now uses ${made.name}.`, "The shipped base-mensural profile was not changed.", "info");
     return true;
   } catch (e) {
     showError(e);
@@ -500,20 +509,20 @@ export async function copyAndUseProfile(name: string): Promise<boolean> {
 }
 
 /**
- * Turn adaptation on or off. If the project is still on the read-only base
+ * Turn adaptation on or off. If the project is still on the read-only base-mensural
  * profile, first make a copy and switch to it, so later corrections can be learned.
  */
 export async function setAdapt(learn: boolean) {
   if (learn) {
     const p = getState().project;
     const pid = currentProfileId();
-    const readOnly = pid === "base" || !!p?.reader?.profile_read_only;
+    const readOnly = pid === BASE_PROFILE_ID || !!p?.reader?.profile_read_only;
     if (readOnly) {
       try {
         const list = await fetchProfiles();
         const title = (p?.summary?.title || "This project").trim() || "This project";
         const name = unusedProfileName(`${title} reader`, list);
-        const made = await createProfileCopy(name, pid === "base" ? "base" : pid);
+        const made = await createProfileCopy(name, pid === BASE_PROFILE_ID ? BASE_PROFILE_ID : pid);
         await selectProjectProfile(handle(), made.id);
       } catch (e) {
         showError(e);
