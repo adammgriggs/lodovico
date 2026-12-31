@@ -521,6 +521,28 @@ export async function exportMscz(scope: { page?: string | null; piece?: string |
   }
 }
 
+/** Download the current reading as a LilyPond .ly file (one staff, default template). */
+export async function exportLy(scope: { page?: string | null; piece?: string | null; working?: boolean } | null) {
+  try {
+    const body: Record<string, unknown> = {};
+    if (scope?.page) body.page = scope.page;
+    if (scope?.piece) body.piece = scope.piece;
+    if (scope?.working) body.working = true;
+    const r = await api<any>("POST", `/api/p/${handle()}/export/ly`, body, { timeout: 120_000 });
+    const a = document.createElement("a");
+    a.href = `/api/exports/${r.download}`;
+    a.download = r.name;
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    const notes = (r.warnings || []).slice(0, 3).join(" ");
+    toast(`Saved '${r.name}' (${r.notes} note(s), ${r.rests} rest(s); LilyPond).`, notes, "info");
+  } catch (e) {
+    showError(e);
+  }
+}
+
 // ------------------------------------------------------------ suggestions
 export const acceptRegion = (r: Region) => changeRegion(r, { status: "confirmed" }, "accept suggestion");
 export const rejectRegion = (r: Region) => deleteRegion(r, "reject suggestion");

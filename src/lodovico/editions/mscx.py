@@ -46,6 +46,13 @@ class Event:
     chord_size: int = 1
     color: str | None = None
     staff: int = 1
+    # Optional diplomatic details kept for a LilyPond round trip. Defaults keep
+    # older constructors working.
+    rest_staff_position: int | None = None
+    stem_down: bool = False
+    accidentals_hidden: bool = False
+    accidental_offset: float | None = None
+    colored: bool = False
 
 
 @dataclass

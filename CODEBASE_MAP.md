@@ -20,7 +20,7 @@ A one-page index of where things live. Lodovico is a work in progress
 | Path | Job |
 | --- | --- |
 | `__init__.py` | Version and project-format number |
-| `cli.py` | Command line (`lodovico serve`, `detect`, `export-mscz`, …) |
+| `cli.py` | Command line (`lodovico serve`, `detect`, `export-mscz`, `export-ly`, …) |
 | `project.py` | Create, open, save and repair a project folder |
 | `ops.py` | Shared project changes used by the command line and the local service |
 | `worker.py` | Run risky work in a helper process that stays alive between pages |
@@ -54,7 +54,9 @@ A one-page index of where things live. Lodovico is a work in progress
 | `underlay/align.py` | Attach each syllable to the nearest minim-or-longer note |
 | `underlay/learn.py` | Spelling and alignment corrections on the mutable profile |
 | `editions/write_mscz.py` | Thin MuseScore 3.6.2 writer on top of `meaning/` |
-| `editions/lilypond.py` | LilyPond reader: bring a LilyPond edition into a project |
+| `editions/write_ly.py` | LilyPond writer: music as a variable above `\score`, default mensural template |
+| `editions/ly_template.py` | Default LilyPond template, placeholders and substitution |
+| `editions/lilypond.py` | Read LilyPond files into a shared reading |
 | `service.py` | Starts the local web API: safety checks, shared tools, and `create_app()` |
 | `service_models.py` | Request bodies for the local web API |
 | `routes/` | Route groups: pages, regions, symbols, editions, the older `/projects` routes, and session/import/jobs |

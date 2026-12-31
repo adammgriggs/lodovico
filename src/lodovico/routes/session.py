@@ -382,7 +382,8 @@ def register_session(app: FastAPI, ctx: ServiceContext) -> None:
         from starlette.background import BackgroundTask
         f = _transfer_file("exports", uid)
         media = {"lodovico": "application/x-lodovico-project", "mscz": "application/vnd.musescore.score+xml",
-                 "mscx": "application/x-musescore"}.get(f.suffix.lower().lstrip("."), "application/octet-stream")
+                 "mscx": "application/x-musescore", "ly": "text/plain; charset=utf-8"}.get(
+                     f.suffix.lower().lstrip("."), "application/octet-stream")
         return FileResponse(f, media_type=media, filename=f.name,
                             background=BackgroundTask(shutil.rmtree, f.parent, ignore_errors=True))
 

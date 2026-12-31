@@ -645,11 +645,22 @@ def write_mscz(voice: dict, dest: str | Path, *, title: str = "", label: str = "
     return report
 
 
-def voice_from_pages(project, page_ids: list[str] | None = None) -> dict:
-    """Assemble the current reading of the given pages, in order, as one voice."""
+def voice_from_pages(project, page_ids: list[str] | None = None, *, diplomatic: bool = False,
+                     staff: int | None = None, symbol: str | None = None) -> dict:
+    """Assemble the current reading of the given pages, in order, as one voice.
+
+    diplomatic=True keeps printed details for LilyPond. staff (1-based, counting every
+    detected staff) or symbol (a region id) then selects one staff of one page. The
+    ordinary MuseScore reading is unchanged when diplomatic is false.
+    """
     from .. import voice as V
     from ..detect import read_layout
     from ..reading import _gray, _staff_lines, _staff_of
+
+    if staff is not None and symbol is not None:
+        raise E.UsageError("Choose either one staff number or one symbol, not both.")
+    if (staff is not None or symbol is not None) and not diplomatic:
+        raise E.UsageError("Choosing one staff is only available for a diplomatic reading.")
 
     pages = []
     for pid in (page_ids or [p.id for p in project.data.pages]):
@@ -659,9 +670,13 @@ def voice_from_pages(project, page_ids: list[str] | None = None) -> dict:
         pages.append(pg)
     if not pages:
         raise E.UsageError("This project has no pages to export.")
+    if (staff is not None or symbol is not None) and len(pages) != 1:
+        raise E.UsageError("Choose one page when exporting a single staff.")
     staves_in: list[dict] = []
     n = 0
     gray0 = None
+    selected_index = None          # 0-based detected staff on the single page
+    detected_count = 0
     for pg in pages:
         rec = read_layout(project, pg.id)
         lines = _staff_lines(((rec or {}).get("layout") or {}).get("staves") or [])
@@ -669,6 +684,7 @@ def voice_from_pages(project, page_ids: list[str] | None = None) -> dict:
             raise E.UsageError(
                 f"Page {pg.label or pg.id} has no staves to export.",
                 "Find the staves first (in the screens: Find staves), then export.")
+        detected_count = len(lines)
         # Leave out symbols that are still only suggestions. Fair copy shows
         # confirmed symbols only, so the MuseScore file should match it and
         # never contain a suggested symbol the person has not accepted.
@@ -685,12 +701,31 @@ def voice_from_pages(project, page_ids: list[str] | None = None) -> dict:
             si = _staff_of(lines, (r.x, r.y, r.w, r.h))
             if si is not None:
                 per[si].append(r)
+        if symbol is not None:
+            hit = next((r for r in project.data.regions if r.id == symbol and r.page_id == pg.id), None)
+            if hit is None:
+                raise E.UsageError("There is no such symbol on this page.")
+            si = _staff_of(lines, (hit.x, hit.y, hit.w, hit.h))
+            if si is None:
+                raise E.UsageError("That symbol does not sit on a staff that was found.")
+            selected_index = si
+        elif staff is not None:
+            if not isinstance(staff, int) or staff < 1 or staff > len(lines):
+                raise E.UsageError(f"There is no staff {staff} on this page.")
+            selected_index = staff - 1
         used = 0
         for i, (L, rs) in enumerate(zip(lines, per)):
+            if selected_index is not None and i > selected_index:
+                break
             if not rs:
+                if selected_index is not None and i == selected_index:
+                    raise E.UsageError(f"Staff {i + 1} on this page has no symbols to export.")
                 continue
             used += 1
             n += 1
+            extra = {}
+            if diplomatic:
+                extra["gray"] = gray
             syms = [{"cls": r.cls, "box": [r.x, r.y, r.w, r.h], "id": r.id,
                      **({"user_pos": auth} if (auth := pitch_position(r.cls, r.pos)) is not None else {}),
                      **({"user_heeded": r.heeded} if r.heeded is not None else {}),
@@ -699,16 +734,45 @@ def voice_from_pages(project, page_ids: list[str] | None = None) -> dict:
                      **({"lyrics": r.lyrics} if r.lyrics else {}),
                      **({"figured_bass": r.figured_bass} if r.figured_bass else {}),
                      **({"ligature": r.ligature} if r.ligature else {}),
-                     **({"pos": r.pos} if r.pos is not None else {})} for r in rs]
-            staves_in.append({"n": n, "symbols": syms, "line_ys_at": L["at"], "space": L["space"]})
+                     **({"pos": r.pos} if r.pos is not None else {}),
+                     **({"stem_up": r.stem_up} if diplomatic and r.stem_up is not None else {})} for r in rs]
+            staves_in.append({"n": n, "symbols": syms, "line_ys_at": L["at"], "space": L["space"],
+                              "detected": i + 1, **extra})
         if not used:
             raise E.UsageError(
                 f"None of the symbols on page {pg.label or pg.id} sit on a staff that was found.",
                 "Find the staves again, or move the symbols onto them.")
-    assembled = V.assemble(staves_in, gray=gray0)
+    assembled = V.assemble(staves_in, gray=gray0, diplomatic=diplomatic)
+    if selected_index is not None:
+        assembled = _keep_selected_staff(assembled, selected_index + 1, detected_count)
     meta = metadata_from_project(project)
     assembled["title"] = meta.title
     assembled["composer"] = meta.composer
     assembled["part"] = meta.part_name
     assembled["continuo"] = meta.continuo
     return assembled
+
+
+def _keep_selected_staff(assembled: dict, detected: int, detected_count: int) -> dict:
+    """Keep only the chosen staff, but keep the clef, signature and mensuration it inherited."""
+    staves = assembled.get("staves") or []
+    chosen = next((s for s in staves if s.get("detected") == detected), None)
+    if chosen is None and staves:
+        # assemble numbers used staves; fall back to the last staff read through the selection
+        chosen = staves[-1]
+    if chosen is None:
+        raise E.UsageError(f"Staff {detected} on this page has no symbols to export.")
+    events = list(chosen.get("events") or [])
+    opening = chosen.get("opening_clef")
+    if opening and not any(e.get("kind") == "clef" for e in events[:3]):
+        events.insert(0, {"kind": "clef", "shape": opening.get("shape"), "line": opening.get("line")})
+    # Drop a key-signature event that only records the inherited opening signature:
+    # the staff's own signature field already carries it.
+    if events and events[0].get("kind") == "keySig":
+        events = events[1:]
+    elif len(events) > 1 and events[0].get("kind") == "clef" and events[1].get("kind") == "keySig":
+        events = [events[0]] + events[2:]
+    kept = {**chosen, "events": events, "n": 1}
+    # Inherited mensuration stays on the voice dict; it is not printed as a new sign
+    # unless this staff itself has a mensuration event.
+    return {**assembled, "staves": [kept]}

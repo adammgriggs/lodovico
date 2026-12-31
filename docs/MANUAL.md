@@ -18,8 +18,8 @@ On top of the pages it keeps a reading: where the staves are, which
 symbols it thinks it sees, and any corrections you make. That reading
 is not your edition. Your LilyPond files stay the edition. Lodovico can
 read a MuseScore or LilyPond file in, so the edition can be compared
-with the source. Writing MusicXML, and writing LilyPond back out, are
-not done yet.
+with the source. It can also write the current reading out as LilyPond.
+Writing MusicXML is not done yet.
 
 Changes are saved in the project folder as you go. When you want one
 file you can copy or back up, save the project as a `.lodovico` file.
@@ -331,6 +331,33 @@ clef, time signature, key signature, notes and rests, including the
 corrections you have made. It is a way to look at the reading. It is
 not a finished edition.
 
+## Export to LilyPond
+
+You can write the current reading as a LilyPond file (`.ly`) in the
+same house style as a mensural edition: original note values, relative
+pitches, and the printed signs.
+
+* In the screens: **Project › Export › Export LilyPond (.ly)…**
+* The same scope choices as MuseScore: This page, Working set, One
+  piece, or Every page.
+* Or:
+
+```text
+lodovico export-ly "Arcadelt" canto.ly --page p-0001
+```
+
+The notes sit in a variable above the `\score` block, for example
+`music = \relative c'' { ... }`. The staff inside the score only calls
+`\music`, so the music is easy to find. The first sounding note’s
+letter and octave set the relative anchor. Rests are plain `r` with
+their printed staff position when that is known. A hidden tempo is
+written for MIDI, and there is no `\midi` block. Original staff and
+page endings go in a separate `breaks` variable, not inside the music.
+`--no-breaks` leaves that variable out.
+
+The file is a way to take the reading into LilyPond. Check it against
+the source.
+
 ## The command line, briefly
 
 You do not have to use it. The same jobs, if you prefer a terminal:
@@ -370,9 +397,10 @@ checks the project. Add `--repair` only when you want it to fix what it
 safely can. Anything it sets aside goes in the project's `recovered`
 folder. It is not deleted.
 
-## LilyPond export (Experimental)
+## Convert an older MuseScore file to LilyPond
 
-This is a stopgap. A proper LilyPond exporter is planned for later.
+Direct LilyPond export from the Project pane is preferred. This older
+tool remains for a MuseScore file you already have.
 
 First export the page from Lodovico as a MuseScore file (a `.mscz` file).
 Then, in a terminal, in the Lodovico folder:

@@ -78,6 +78,15 @@ figures when they are present.
 
 From the command line: `lodovico export-mscz "My project" voice.mscz`.
 
+## 7b. LilyPond export
+
+`src/lodovico/editions/write_ly.py` uses the same meaning layer and writes a
+LilyPond file. The notes live in a variable above `\score`; the template in
+`editions/ly_template.py` only calls that variable. `editions/lilypond.py`
+reads LilyPond files back in.
+
+From the command line: `lodovico export-ly "My project" voice.ly`.
+
 ## 8. The screens
 
 `web/src/viewer/facsimile.tsx` is the page viewer. Zoom and the mini inset

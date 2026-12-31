@@ -731,6 +731,31 @@ def cmd_export_mscz(args) -> int:
     return E.ExitCode.PARTIAL if rep.warnings else 0
 
 
+def cmd_export_ly(args) -> int:
+    from .collation import pages_for_export
+    from .editions.write_ly import write_ly
+    from .editions.write_mscz import voice_from_pages
+    from .meaning import metadata_from_project
+    from .editions.ly_template import default_template
+    proj = _open(args.project)
+    pages = pages_for_export(proj, page=args.page, piece=getattr(args, "piece", None),
+                             working=bool(getattr(args, "working", False)))
+    voice = voice_from_pages(proj, pages, diplomatic=True, staff=getattr(args, "staff", None))
+    meta = metadata_from_project(proj)
+    piece = proj.data.piece
+    title = args.title or proj.data.title or (piece.imprint if piece else "") or "Untitled"
+    label = args.label or meta.part_name or "Voice"
+    tmpl = default_template()
+    if getattr(args, "no_breaks", False):
+        tmpl.breaks = False
+    rep = write_ly(voice, args.out, title=title, label=label, metadata=meta, template=tmpl)
+    msg = f"Wrote {rep.path} ({rep.notes} note(s), {rep.rests} rest(s); LilyPond)."
+    for w in rep.warnings:
+        msg += f"\n  Note: {w}"
+    _out(args, rep.to_dict(), msg)
+    return E.ExitCode.PARTIAL if rep.warnings else 0
+
+
 
 def cmd_serve(args) -> int:
     try:
@@ -962,6 +987,22 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--title", default="", help="title on the score (default: the project's title)")
     sp.add_argument("--label", default="Voice", help="the staff name (default: Voice)")
     sp.set_defaults(func=cmd_export_mscz)
+
+    sp = common(sub.add_parser("export-ly",
+                               help="export a page reading as a LilyPond file (.ly)",
+                               description="Write a LilyPond 2.26 file from the current reading of one page "
+                                           "or of the whole project: one mensural staff, with the original "
+                                           "note values, relative pitches and the printed signs."))
+    sp.add_argument("project")
+    sp.add_argument("out", help="the .ly file to write (never overwritten)")
+    sp.add_argument("--page", help="one page (e.g. p-0001); default: every page, in order, as one staff")
+    sp.add_argument("--piece", help="only this piece (its name, or an id such as pc-0001)")
+    sp.add_argument("--working", action="store_true", help="only the working set")
+    sp.add_argument("--staff", type=int, help="one staff of the chosen page (1 = the top staff)")
+    sp.add_argument("--title", default="", help="title in the file comment (default: the project's title)")
+    sp.add_argument("--label", default="", help="voice name in the file comment (default: the project's part name)")
+    sp.add_argument("--no-breaks", action="store_true", help="leave out the separate line-break variable")
+    sp.set_defaults(func=cmd_export_ly)
 
     sp = sub.add_parser("serve", help="start the Lodovico screens in your web browser (this computer only)")
     sp.add_argument("--host", default="127.0.0.1")

@@ -25,20 +25,185 @@ DUR = {"Mx": "maxima", "L": "longa", "B": "brevis", "S": "semibrevis", "M": "min
        "F": "fusa", "Sf": "semifusa"}
 CLEFS = {"C": "C", "F": "F", "G": "G"}
 
+# Diplomatic export keeps printed details that the ordinary reading throws away.
+# Rest heights use the same allowed lines as the editor (web/src/snap.ts validRestPositions).
+_KEEP_SIGNS = {"repeat.sign", "fermata", "signum.congruentiae", "ligature.recta", "ligature.obliqua", "other"}
+_IGNORE_SIGNS = {"stem", "ledger"}
+_REST_LINES = {
+    "rest.semibrevis": (2, 4, 6, 8),
+    "rest.brevis": (0, 2, 4, 6),
+    "rest.minima": (0, 2, 4, 6, 8),
+    "rest.semiminima": (0, 2, 4, 6, 8),
+    "rest.fusa": (0, 2, 4, 6, 8),
+    "rest.semifusa": (0, 2, 4, 6, 8),
+    "rest.longa": (2, 4, 6),
+    "rest.longa.perfecta": (2, 4, 6),
+    "rest.longa.imperfecta": (2, 4, 6),
+    "rest.maxima": (2, 4),
+}
+
+
+def _round_tie_up(x: float) -> int:
+    """Nearest integer; a halfway tie chooses the higher staff position."""
+    import math
+    return int(math.floor(float(x) + 0.5))
+
+
+def _nearest_kind(x: float, odd: bool) -> int:
+    """Nearest even or odd integer; a tie chooses the higher position."""
+    n = _round_tie_up(x)
+    if (n % 2 == 1) == odd:
+        return n
+    down, up = n - 1, n + 1
+    if abs(x - down) < abs(x - up):
+        return down
+    if abs(x - up) < abs(x - down):
+        return up
+    return up
+
+
+def _rest_base(cls: str) -> str:
+    c = cls or ""
+    return c[:-8] if c.endswith(".colored") else c
+
+
+def valid_rest_positions(cls: str) -> tuple[int, ...]:
+    """Allowed rest lines, 0 = bottom line. Copied from web/src/snap.ts validRestPositions."""
+    return _REST_LINES.get(_rest_base(cls), ())
+
+
+def _snap_rest_line(cls: str, pos: int) -> int:
+    """Nearest allowed line; a tie chooses the upper line, as the editor does."""
+    valid = valid_rest_positions(cls)
+    if not valid:
+        return pos
+    best = valid[0]
+    for p in valid:
+        if abs(p - pos) <= abs(best - pos):
+            best = p
+    return best
+
+
+def _staff_pos_from_y(y: float, line_ys: list[float]) -> float:
+    """Continuous staff position from the bottom line (0) to the top line (8)."""
+    top, bottom = float(line_ys[0]), float(line_ys[4])
+    span = (bottom - top) / 8.0
+    if span == 0:
+        return 4.0
+    return (bottom - float(y)) / span
+
+
+def measured_rest_staff_position(cls: str, box, line_ys_at) -> int | None:
+    """LilyPond rest staff-position from the printed box (0 = middle line)."""
+    try:
+        x, y, w, h = (float(v) for v in box)
+        ys = list(line_ys_at(x + w / 2.0))
+    except (TypeError, ValueError):
+        return None
+    if len(ys) < 5:
+        return None
+    base = _rest_base(cls)
+    top = _staff_pos_from_y(y, ys)
+    bot = _staff_pos_from_y(y + h, ys)
+    mid = _staff_pos_from_y(y + h / 2.0, ys)
+    if base == "rest.semibrevis":
+        anchor = _round_tie_up(top)
+    elif base in ("rest.minima", "rest.semiminima", "rest.fusa", "rest.semifusa"):
+        anchor = _round_tie_up(bot)
+    elif base.startswith("rest.longa"):
+        anchor = _nearest_kind(mid, odd=False)
+    elif base == "rest.brevis":
+        anchor = _nearest_kind(mid, odd=True) - 1
+    elif base == "rest.maxima":
+        anchor = _nearest_kind(mid - 1.0, odd=False)
+    else:
+        anchor = _round_tie_up(mid)
+    return _snap_rest_line(cls, anchor) - 4
+
+
+def printed_stem_up(box, head_y, corrected=None) -> bool | None:
+    """Which way the printed stem goes. Same rule as web/src/glyphs/draw.tsx printedStemUp."""
+    if isinstance(corrected, bool):
+        return corrected
+    if head_y is None or not box:
+        return None
+    try:
+        y, h = float(box[1]), float(box[3])
+        head = float(head_y)
+    except (TypeError, ValueError, IndexError):
+        return None
+    if not (h > 0):
+        return None
+    above, below = head - y, y + h - head
+    if above > below + 2:
+        return True
+    if below > above + 2:
+        return False
+    return None
+
+
+def _letter_signature(signature: dict | None) -> dict[str, str]:
+    from .meaning.score import _signature_map
+    return _signature_map(signature)
+
+
+def _opening_signature_from_items(items: list[dict], carried: dict | None) -> dict[str, str]:
+    """Signature in force at the start of this staff, from the pitch items before the first note or rest."""
+    letters = _letter_signature(carried)
+    started_with_clef = False
+    seen_clef = False
+    for it in items:
+        cls = str(it.get("cls") or "")
+        if cls.startswith("note.") or cls.startswith("rest."):
+            break
+        if cls.startswith("clef."):
+            if not seen_clef:
+                started_with_clef = True
+                seen_clef = True
+                letters = {}
+            continue
+        if it.get("role") == "signature" and it.get("accid") in ("f", "s"):
+            pitch = str(it.get("pitch") or "")
+            letter = pitch[:1].lower()
+            if letter in "cdefgab":
+                letters[letter] = it["accid"]
+    if not started_with_clef:
+        # No clef on this staff: keep the carried signature and apply any signature items.
+        letters = _letter_signature(carried)
+        for it in items:
+            cls = str(it.get("cls") or "")
+            if cls.startswith("note.") or cls.startswith("rest."):
+                break
+            if it.get("role") == "signature" and it.get("accid") in ("f", "s"):
+                pitch = str(it.get("pitch") or "")
+                letter = pitch[:1].lower()
+                if letter in "cdefgab":
+                    letters[letter] = it["accid"]
+    return letters
+
 
 def _m(t):
     return f"{{{MEI_NS}}}{t}"
 
 
-def assemble(staves: list[dict], *, gray=None, profile="late16", rhythm_settings=None, pitch_settings=None) -> dict:
+def assemble(staves: list[dict], *, gray=None, profile="late16", rhythm_settings=None, pitch_settings=None,
+             diplomatic: bool = False) -> dict:
     """staves: [{"n": staff number, "symbols": [...], "line_ys_at": f(x) -> 5 ys, "space": S}] in
-    reading order. Returns {"staves": [{"n", "events": [...]}], "flags": [...], "mensuration"}."""
+    reading order. Returns {"staves": [{"n", "events": [...]}], "flags": [...], "mensuration"}.
+
+    diplomatic=True keeps printed details a LilyPond export needs: staff positions, rest
+    heights, stem directions, linked accidentals, key changes and a few other signs.
+    The ordinary reading, and the saved project, stay as they were.
+    """
     if not isinstance(staves, list) or not staves:
         raise E.UsageError("A voice needs at least one staff.")
     out, flags = [], []
     mens = None
     clef = sig = active = suspended = None
+    prev_sig_letters: dict[str, str] | None = None
     for si, st in enumerate(staves):
+        gray_here = st.get("gray", gray) if diplomatic else gray
+        carried_sig = sig
         syms = st["symbols"]
         toks, src, m = tokens_from_symbols(syms, black_minim="semiminima" if profile == "late16" else "coloured")
         nbm = sum(1 for t in toks if t.get("black_minim"))
@@ -49,14 +214,14 @@ def assemble(staves: list[dict], *, gray=None, profile="late16", rhythm_settings
         mens = mens or m
         last = si == len(staves) - 1
         r = read_voice(toks, m or mens, profile=profile, settings=rhythm_settings, open_end=True)
-        p = read_staff_pitches(syms, st["line_ys_at"], st["space"], gray, pitch_settings, clef=clef, signature=sig,
+        p = read_staff_pitches(syms, st["line_ys_at"], st["space"], gray_here, pitch_settings, clef=clef, signature=sig,
                                active=active, suspended=suspended)
         if clef is None and any(f["code"] == "NO_CLEF" for f in p["flags"]):
             # no clef carried over and notes before any clef (a missed first clef): take the
             # first clef read on this staff or on a later one, and say so
-            borrowed, frm = _first_clef(staves, si, gray, pitch_settings)
+            borrowed, frm = _first_clef(staves, si, gray_here, pitch_settings)
             if borrowed is not None:
-                p = read_staff_pitches(syms, st["line_ys_at"], st["space"], gray, pitch_settings, clef=borrowed,
+                p = read_staff_pitches(syms, st["line_ys_at"], st["space"], gray_here, pitch_settings, clef=borrowed,
                                        signature=sig, active=active, suspended=suspended)
                 p["flags"].append({"code": "CLEF_BORROWED", "symbol": None,
                                    "message": f"No clef was read before the first notes; the {borrowed['shape']} "
@@ -64,6 +229,7 @@ def assemble(staves: list[dict], *, gray=None, profile="late16", rhythm_settings
         clef, sig = p["clef"], p["signature"]
         active, suspended = p.get("active"), p.get("suspended")
         pitch_by_sym = {it["symbol"]: it for it in p["items"]}
+        pitch_by_id = {str(it.get("id")): it for it in p["items"] if it.get("id") is not None}
         ent_by_sym = {}
         lig_of_sym: dict[int, int] = {}
         lig_n = 0
@@ -94,10 +260,15 @@ def assemble(staves: list[dict], *, gray=None, profile="late16", rhythm_settings
             float(syms[k]["box"][0]), float(syms[k]["box"][0]) + float(syms[k]["box"][2]) / 2))
         events = []
         first_mens_done = False
+        opening_letters = _opening_signature_from_items(p["items"], carried_sig) if diplomatic else None
+        if diplomatic and prev_sig_letters is not None and opening_letters != prev_sig_letters:
+            events.append({"kind": "keySig", "signature": dict(opening_letters)})
         for k in order:
             c = str(syms[k].get("cls", ""))
             pi, en = pitch_by_sym.get(k, {}), ent_by_sym.get(k)
             ev = {"symbol": k, "cls": c, "id": syms[k].get("id")}
+            if diplomatic and "pos" in pi:
+                ev["pos"] = pi["pos"]
             if c.startswith("clef.") and pi.get("clef"):
                 ev.update(kind="clef", shape=pi["clef"]["shape"], line=pi["clef"]["line"])
             elif (parsed := parse_class(c)) is not None:
@@ -123,8 +294,35 @@ def assemble(staves: list[dict], *, gray=None, profile="late16", rhythm_settings
                 if "pname" in pi:
                     ev.update(pname=pi["pname"], oct=pi["oct"], accid=pi.get("accid"), accid_ges=pi.get("accid_ges"),
                               heeded=pi.get("heeded"), pitch_unsure=bool(pi.get("unsure")))
+                if diplomatic:
+                    if pi.get("editorial"):
+                        ev["editorial"] = True
+                    if pi.get("accid_from"):
+                        ev["accid_from"] = pi["accid_from"]
+                    acc_id = pi.get("accid_id")
+                    acc_it = pitch_by_id.get(str(acc_id)) if acc_id else None
+                    note_id = pi.get("id") or syms[k].get("id")
+                    if acc_it is not None and acc_it.get("for") == note_id:
+                        ev["accidental_printed"] = acc_it.get("accid")
+                        ev["accidental_pos"] = acc_it.get("pos")
+                        ev["accidental_editorial"] = bool(acc_it.get("editorial"))
+                    stem = printed_stem_up(syms[k].get("box"), pi.get("y"),
+                                           corr if isinstance(corr := syms[k].get("stem_up"), bool) else None)
+                    if stem is not None:
+                        ev["stem_up"] = stem
+                    if lyrics := (syms[k].get("lyrics") or pi.get("lyrics")):
+                        ev["lyrics"] = lyrics
+                    if fb := (syms[k].get("figured_bass") or pi.get("figured_bass")):
+                        ev["figured_bass"] = fb
             elif c.startswith("rest.") and en is not None:
                 ev.update(kind="rest", dur=DUR.get(e_sp(en)), minims=en["minims"], start=en["start"])
+                if diplomatic:
+                    if syms[k].get("pos") is not None:
+                        ev["rest_staff_position"] = int(syms[k]["pos"]) - 4
+                    else:
+                        pos = measured_rest_staff_position(c, syms[k].get("box"), st["line_ys_at"])
+                        if pos is not None:
+                            ev["rest_staff_position"] = pos
             elif c == "dot":
                 ev.update(kind="dot")
             elif c == "custos" and pi.get("custos"):
@@ -133,6 +331,10 @@ def assemble(staves: list[dict], *, gray=None, profile="late16", rhythm_settings
                 ev.update(kind="barLine", form="dbl" if c.endswith("double") else None)
             elif c.startswith("accid."):
                 continue                                # carried by the note (or the signature)
+            elif diplomatic and c in _KEEP_SIGNS:
+                ev.update(kind=c)
+            elif diplomatic and c in _IGNORE_SIGNS:
+                continue
             else:
                 continue
             events.append(ev)
@@ -153,7 +355,14 @@ def assemble(staves: list[dict], *, gray=None, profile="late16", rhythm_settings
                 flags.append({"staff": st["n"], "what": "rhythm", "code": f.code, "message": f.message})
         for f in p["flags"]:
             flags.append({"staff": st["n"], "what": "pitch", "code": f["code"], "message": f["message"]})
-        out.append({"n": st["n"], "events": events, "signature": {str(a): b for a, b in (sig or {}).items()}})
+        staff_out = {"n": st["n"], "events": events, "signature": {str(a): b for a, b in (sig or {}).items()}}
+        if diplomatic:
+            staff_out["signature"] = dict(opening_letters or {})
+            staff_out["opening_clef"] = dict(p["clef"]) if p.get("clef") else None
+            if st.get("detected") is not None:
+                staff_out["detected"] = st["detected"]
+            prev_sig_letters = dict(opening_letters or {})
+        out.append(staff_out)
     return {"staves": out, "flags": flags, "mensuration": mens, "profile": profile}
 
 
@@ -162,7 +371,7 @@ def _first_clef(staves, si, gray, pitch_settings):
     for st in staves[si:]:
         if not any(str(q.get("cls", "")).startswith("clef.") for q in st["symbols"]):
             continue
-        p = read_staff_pitches(st["symbols"], st["line_ys_at"], st["space"], gray, pitch_settings)
+        p = read_staff_pitches(st["symbols"], st["line_ys_at"], st["space"], st.get("gray", gray), pitch_settings)
         for it in p["items"]:
             if it.get("clef"):
                 return dict(it["clef"]), st["n"]

@@ -229,6 +229,13 @@ class ExportMscz(BaseModel):
     label: str = Field(default="Voice", max_length=80)
 
 
+class ExportLy(ExportMscz):
+    label: str = Field(default="", max_length=80)
+    breaks: bool = True
+    staff: int | None = Field(default=None, ge=1)
+    symbol: str | None = Field(default=None, max_length=40)
+
+
 class BookCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     holding: str | None = Field(default=None, max_length=20)

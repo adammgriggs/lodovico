@@ -8,6 +8,8 @@ __pycache__/
 /dist/
 /stress-output/
 web/node_modules/
+# local LilyPond used by export tests; never commit the binary
+/lilypond-bin/
 # private scans are never committed
 tests/fixtures/source_slips/**/*.pdf
 tests/fixtures/source_slips/**/*.png

@@ -2,7 +2,7 @@
 // licences, export, training data, workspaces, and About.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, type Source } from "../api";
-import { exportMscz, exportTraining, openProject, refresh, savePiece } from "../project";
+import { exportLy, exportMscz, exportTraining, openProject, refresh, savePiece } from "../project";
 import { getSettings } from "../settings";
 import { getState, showError, toast, useStore } from "../store";
 import { Workspaces } from "../workspace";
@@ -20,7 +20,7 @@ function ExportSection() {
   return (
     <section data-testid="export-mscz">
       <h4>Export</h4>
-      <p class="hint">A MuseScore 3 file (.mscz) of the current reading: one staff, with the clef, time and key signatures, notes and rests, including your corrections. Open it in MuseScore 3.6 (not MuseScore 4). Breves and longs are written as themselves, not as tied whole notes.</p>
+      <p class="hint">A MuseScore 3 file (.mscz) or a LilyPond file (.ly) of the current reading: one staff, with the clef, time and key signatures, notes and rests, including your corrections. Open a MuseScore file in MuseScore 3.6 (not MuseScore 4). Breves and longs are written as themselves, not as tied whole notes. The LilyPond file keeps the original note values and writes the music as a variable above the score.</p>
       <div class="row">
         <label class="toggle"><input type="radio" name="mscz-scope" checked={scope === "page"} onChange={() => setScope("page")} />This page</label>
         <label class="toggle"><input type="radio" name="mscz-scope" checked={scope === "working"} onChange={() => setScope("working")} />Working set</label>
@@ -43,6 +43,15 @@ function ExportSection() {
           } finally { setBusy(false); }
         }}>
         {busy ? "Exporting…" : "Export MuseScore 3 (.mscz)…"}
+      </button>
+      <button disabled={busy || (scope === "page" && !pageId) || (scope === "piece" && !piece)} data-testid="export-ly-btn"
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await exportLy(scope === "page" ? { page: pageId } : scope === "working" ? { working: true } : scope === "piece" ? { piece } : null);
+          } finally { setBusy(false); }
+        }}>
+        {busy ? "Exporting…" : "Export LilyPond (.ly)…"}
       </button>
     </section>
   );
@@ -250,7 +259,7 @@ function AboutSection() {
         <p>
           Warm thanks also to <a href="https://lilypond.org" target="_blank" rel="noopener noreferrer">LilyPond</a> and{" "}
           <a href="https://musescore.org" target="_blank" rel="noopener noreferrer">MuseScore Studio</a>, indispensable
-          tools for engraving and editing music. Lodovico can export a MuseScore 3 file (.mscz) of a voice reading from the Project pane, and can import both MuseScore and LilyPond editions. A LilyPond export is planned.
+          tools for engraving and editing music. Lodovico can export a MuseScore 3 file (.mscz) of a voice reading from the Project pane, and can import both MuseScore and LilyPond editions. It can also export LilyPond (.ly) from the Project pane.
         </p>
         <p><small>Built with OpenSeadragon, dockview and Preact (see the README for their licences).</small></p>
       </details>

@@ -102,9 +102,30 @@ jobs:
         if: steps.docs.outputs.skip != 'true'
         working-directory: web
         run: npm ci
+      - name: Cache LilyPond 2.26
+        if: steps.docs.outputs.skip != 'true'
+        uses: actions/cache@v4
+        with:
+          path: lilypond-bin/lilypond-2.26.0
+          key: lilypond-2.26.0-linux-x86_64
+      - name: Install LilyPond 2.26
+        if: steps.docs.outputs.skip != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -x lilypond-bin/lilypond-2.26.0/bin/lilypond ]; then
+            mkdir -p lilypond-bin
+            curl --fail --location --retry 3 -o /tmp/lilypond-2.26.0-linux-x86_64.tar.gz \
+              https://gitlab.com/lilypond/lilypond/-/releases/v2.26.0/downloads/lilypond-2.26.0-linux-x86_64.tar.gz
+            tar -xzf /tmp/lilypond-2.26.0-linux-x86_64.tar.gz -C lilypond-bin
+          fi
+          echo "$GITHUB_WORKSPACE/lilypond-bin/lilypond-2.26.0/bin" >> "$GITHUB_PATH"
+          "$GITHUB_WORKSPACE/lilypond-bin/lilypond-2.26.0/bin/lilypond" --version
       - name: Install with the test tools and run the default tests
         if: steps.docs.outputs.skip != 'true'
         shell: bash
+        env:
+          LODOVICO_REQUIRE_LILYPOND: "1"
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip

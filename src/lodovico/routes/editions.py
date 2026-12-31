@@ -15,7 +15,7 @@ from .. import ops
 from ..fsio import sanitize_filename
 from ..service import clean_transfers, transfer_dir
 from ..service_models import (
-    ExportMscz, PieceCreate, PiecePatch, PieceUpdate, RightsUpdate,
+    ExportLy, ExportMscz, PieceCreate, PiecePatch, PieceUpdate, RightsUpdate,
     UnderlayEdit, UnderlayRead, UnderlayReconnect, WorkingUpdate,
 )
 from .common import PAGE_RE, PIECE_RE, REGION_RE, SYLLABLE_RE, UPLOAD_RE
@@ -204,6 +204,46 @@ def register_editions(app: FastAPI, ctx: ServiceContext) -> None:
         except OSError as e:
             shutil.rmtree(d, ignore_errors=True)
             raise E.storage_error_from_oserror(e, "prepare the MuseScore file") from None
+        except BaseException:
+            shutil.rmtree(d, ignore_errors=True)
+            raise
+
+    @app.post("/api/p/{h}/export/ly")
+    def export_ly(h: str, req: ExportLy) -> dict:
+        """Export the current reading as a LilyPond file, using the built-in default template."""
+        from ..editions.write_ly import write_ly
+        from ..editions.write_mscz import voice_from_pages
+        from ..editions.ly_template import default_template
+        from ..meaning import metadata_from_project
+        from ..fsio import sanitize_filename
+        from ..collation import pages_for_export
+        proj = _project(h)
+        if req.page and not PAGE_RE.match(req.page):
+            raise E.UsageError("There is no such page in this project.")
+        if req.symbol and not REGION_RE.match(req.symbol):
+            raise E.UsageError("That symbol id is not valid.")
+        pages = pages_for_export(proj, page=req.page, piece=req.piece, working=req.working)
+        voice = voice_from_pages(proj, pages, diplomatic=True, staff=req.staff, symbol=req.symbol)
+        meta = metadata_from_project(proj)
+        piece = proj.data.piece
+        title = (req.title or proj.data.title or piece.imprint or "Untitled")[:300]
+        label = (req.label or meta.part_name or piece.part or "Voice")[:80]
+        name = sanitize_filename(req.name.strip(), 100) if req.name.strip() else ""
+        name = name or sanitize_filename(title, 80) + ".ly"
+        if not name.lower().endswith(".ly"):
+            name += ".ly"
+        tmpl = default_template()
+        tmpl.breaks = bool(req.breaks)
+        clean_transfers("exports")
+        uid = secrets.token_hex(8)
+        d = transfer_dir("exports") / uid
+        try:
+            d.mkdir(parents=True)
+            rep = write_ly(voice, d / name, title=title, label=label, metadata=meta, template=tmpl)
+            return {"download": uid, "name": name, "size": Path(rep.path).stat().st_size, **rep.to_dict()}
+        except OSError as e:
+            shutil.rmtree(d, ignore_errors=True)
+            raise E.storage_error_from_oserror(e, "prepare the LilyPond file") from None
         except BaseException:
             shutil.rmtree(d, ignore_errors=True)
             raise

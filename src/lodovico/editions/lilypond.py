@@ -25,6 +25,7 @@ and events. Any problem is a clean `InputRejected` / `TooLarge` / `LimitExceeded
 from __future__ import annotations
 
 import bisect
+import re
 from dataclasses import dataclass
 from fractions import Fraction as Fr
 
@@ -298,6 +299,8 @@ class _Staff:
         self.state: dict = {}              # absolute step -> alter so far in this measure
         self.pre_tags: list[str] = []
         self.cadenza = False
+        self.last_pitch = None
+        self.last_forced = False
 
 
 # commands that take no argument and change nothing Lodovico reads (layout, marks, dynamics)
@@ -359,6 +362,11 @@ class Reader:
         self.cur: _Staff | None = None
         self.last_dur = Fr(1, 4)
         self.spacer_warned = False
+        self.mensural_file = "MensuralVoice" in text or "MensuralStaff" in text
+        self.col_helper = False
+        self.once = False
+        self.next_event: dict = {}
+        self.break_positions: list = []
 
     # -- helpers ---------------------------------------------------------------------------
     def line(self, tok: Tok | None) -> int:
@@ -616,6 +624,10 @@ class Reader:
         self.vars[name_tok.val] = (start, s.i)
         if name_tok.val in TAG_NAMES:
             self.tag_mode[name_tok.val] = self.classify(self.toks[start:s.i])
+        if name_tok.val == "col":
+            raw = " ".join(t.val for t in self.toks[start:s.i])
+            if "blackpetrucci" in raw and "NoteHead.style" in raw:
+                self.col_helper = True
 
     def event_value(self, s: _Stream):
         """The value of a definition that is a post-event (-\\markup "sa", -\\tweak ... -\\markup ...,
@@ -765,6 +777,25 @@ class Reader:
                 if s.i == before:
                     s.next()
                 continue
+            # Zero-duration settings are not voices. Counting them used to skip the real music
+            # in a MensuralVoice that starts with tempo, clef and cadenzaOn.
+            if t.kind == "cmd" and t.val in ("tempo", "clef", "key", "time", "cadenzaOn", "cadenzaOff",
+                                             "undo", "stemUp", "stemDown", "stemNeutral"):
+                before = s.i
+                self.music(s, mode)
+                if s.i == before:
+                    s.next()
+                continue
+            if t.kind == "cmd" and t.val == "global" and "global" in self.vars:
+                before = s.i
+                self.music(s, mode)
+                if s.i == before:
+                    s.next()
+                continue
+            if t.kind == "cmd" and t.val == "breaks" and self._is_breaks_var():
+                self._read_breaks()
+                s.next()
+                continue
             voices += 1
             if voices == 1:
                 before = s.i
@@ -780,6 +811,64 @@ class Reader:
                 self.skip_one(s)
                 if s.i == before:
                     s.next()
+
+    def _is_breaks_var(self) -> bool:
+        """True when breaks holds only spacer rests, durations and \\break commands."""
+        if "breaks" not in self.vars:
+            return False
+        a, b = self.vars["breaks"]
+        toks = self.toks[a:b]
+        i = 0
+        if i < len(toks) and toks[i].kind == "punct" and toks[i].val == "{":
+            i += 1
+        if toks and toks[-1].kind == "punct" and toks[-1].val == "}":
+            toks = toks[:len(toks) - (0 if i == 0 else 0)]
+        saw = False
+        while i < len(toks):
+            t = toks[i]
+            if t.kind == "punct" and t.val in ("{", "}"):
+                i += 1
+                continue
+            if t.kind == "word" and t.val == "s":
+                saw = True
+                i += 1
+                if i < len(toks) and toks[i].kind == "num":
+                    i += 1
+                elif i < len(toks) and toks[i].kind == "cmd" and toks[i].val in ("breve", "longa", "maxima"):
+                    i += 1
+                while i < len(toks) and toks[i].kind == "punct" and toks[i].val == ".":
+                    i += 1
+                if i < len(toks) and toks[i].kind == "punct" and toks[i].val == "*":
+                    i += 1
+                    if i < len(toks) and toks[i].kind == "num":
+                        i += 1
+                    if i + 1 < len(toks) and toks[i].kind == "punct" and toks[i].val == "/" and toks[i + 1].kind == "num":
+                        i += 2
+                continue
+            if t.kind == "cmd" and t.val == "break":
+                saw = True
+                i += 1
+                continue
+            return False
+        return saw
+
+    def _read_breaks(self) -> None:
+        """Save break positions from the exporter's breaks variable; do not add spacer rests."""
+        a, b = self.vars["breaks"]
+        sub = _Stream(self.toks, a, b)
+        length = Fr(0)
+        while sub.peek() is not None:
+            t = sub.peek()
+            if t.kind == "word" and t.val == "s":
+                sub.next()
+                d = self.duration(sub, Fr(1))
+                length += d or Fr(1)
+                continue
+            if t.kind == "cmd" and t.val == "break":
+                sub.next()
+                self.break_positions.append(length)
+                continue
+            sub.next()
 
     def skip_one(self, s: _Stream):
         """Skip one music element (a voice that is not read)."""
@@ -842,7 +931,14 @@ class Reader:
                 self.w(f"'{t.val[:30]}' is not a note name here; ignored.", t)
             return
         if t.kind == "cmd":
+            if t.val in ("breve", "longa", "maxima") and self.cur is not None and self.cur.last_pitch is not None:
+                self.repeat_pitch(s, mode)
+                return
             self.command(s, mode)
+            return
+        if t.kind == "num" and self.cur is not None and self.cur.last_pitch is not None:
+            # LilyPond may omit a repeated pitch: d2 4 4 1
+            self.repeat_pitch(s, mode)
             return
         s.next()                                   # a number, string or Scheme value on its own
 
@@ -886,7 +982,19 @@ class Reader:
             self.tag(v, t)
             return
         if v in ("[", "]"):
-            self.tag_post("ligOn" if v == "[" else "ligOff", t)
+            # Owner files with a MensuralVoice put \[ before the first note of the ligature.
+            if self.mensural_file and v == "[":
+                self.staff().pre_tags.append("\\ligOn")
+            elif self.mensural_file and v == "]":
+                self.tag_post("ligOff", t)
+            else:
+                self.tag_post("ligOn" if v == "[" else "ligOff", t)
+            return
+        if v == "col" and self.col_helper:
+            self.music(s, mode)
+            st = self.staff()
+            if st.events:
+                st.events[-1].colored = True
             return
         if v in ("(", ")", "<", ">", "!", "=", "\\"):
             return
@@ -974,7 +1082,8 @@ class Reader:
             return
         if v == "cadenzaOn":
             self.staff().cadenza = True
-            self.w("\\cadenzaOn: measures are not counted until \\cadenzaOff.", t)
+            if not self.mensural_file:
+                self.w("\\cadenzaOn: measures are not counted until \\cadenzaOff.", t)
             return
         if v == "cadenzaOff":
             self.staff().cadenza = False
@@ -982,7 +1091,23 @@ class Reader:
         if v in ("override", "set"):
             self.override(s, v)
             return
-        if v in ("revert", "unset", "omit", "hide", "undo", "accidentalStyle"):
+        if v in ("stemUp", "stemDown", "stemNeutral"):
+            if v == "stemDown":
+                self.next_event["stem_down"] = True
+            self.once = False
+            return
+        if v == "once":
+            self.once = True
+            return
+        if v in ("omit", "hide"):
+            start = s.i
+            self.skip_path(s)
+            path = "".join(tok.val for tok in s.t[start:s.i])
+            if self.once and "AccidentalSuggestion" in path:
+                self.next_event["accidentals_hidden"] = True
+            self.once = False
+            return
+        if v in ("revert", "unset", "undo", "accidentalStyle"):
             self.skip_path(s)
             return
         if v == "tweak":
@@ -1036,9 +1161,15 @@ class Reader:
                 (self.seq if v == "sequential" else self.simultaneous)(s, mode, open_tok)
             return
         if v in ("breve", "longa", "maxima"):
+            if self.cur is not None and self.cur.last_pitch is not None:
+                s.i -= 1
+                self.repeat_pitch(s, mode)
+                return
             self.w(f"A stray \\{v}; ignored.", t)
             return
         if v in NO_ARG:
+            if v == "once":
+                self.once = True
             return
         u = self.unknown.setdefault(v, {"count": 0, "first_line": self.line(t)})
         u["count"] += 1
@@ -1129,6 +1260,43 @@ class Reader:
             key[step] = key.get(step, 0) + (1 if n_sharps > 0 else -1)
         self.staff().key = key
 
+    def _read_path(self, s: _Stream) -> str:
+        path = []
+        for _ in range(20):
+            u = s.peek()
+            if u is None or (u.kind == "punct" and u.val == "="):
+                break
+            if u.kind not in ("word", "scheme", "str", "punct"):
+                break
+            path.append(s.next().val)
+            if s.at("punct", "."):
+                continue
+            if u.kind == "punct" and u.val == ".":
+                continue
+            if s.peek() is not None and s.peek().kind == "word":
+                continue
+            if s.at("scheme") and s.peek().val.startswith("#'"):
+                continue
+            break
+        return "".join(path)
+
+    def _scheme_number(self, tok: Tok | None):
+        """A simple Scheme number: integer, decimal or fraction. Never evaluates Scheme."""
+        if tok is None or tok.kind != "scheme":
+            return None
+        m = re.fullmatch(r"#([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:/\d+)?)", tok.val)
+        if not m:
+            return None
+        raw = m.group(1)
+        try:
+            if "/" in raw:
+                return Fr(raw)
+            if "." in raw:
+                return float(raw)
+            return int(raw)
+        except (ValueError, ZeroDivisionError):
+            return None
+
     def override(self, s: _Stream, v: str):
         path = []
         for _ in range(20):
@@ -1140,11 +1308,21 @@ class Reader:
             return
         s.next()
         val = s.peek()
+        path_s = "".join(path)
         if v == "set" and val is not None and "instrumentName" in path and self.cur is not None and not self.cur.name:
             if val.kind == "str":
                 self.cur.name = val.val[:100]
             elif val.kind == "scheme" and val.val.startswith('#"'):
                 self.cur.name = val.val[2:-1][:100]
+        if self.once:
+            num = self._scheme_number(val)
+            if "Rest" in path and "staff-position" in path_s and num is not None:
+                self.next_event["rest_staff_position"] = int(num)
+            elif "Accidental" in path and "Y-offset" in path_s and num is not None:
+                self.next_event["accidental_offset"] = float(num)
+            elif v == "set" and "suggestAccidentals" in path_s:
+                self.next_event["accidentals_hidden"] = True
+        self.once = False
         self.skip_arg(s)
 
     # -- tags ------------------------------------------------------------------------------
@@ -1306,7 +1484,13 @@ class Reader:
                 self.after_direction(s)
             elif t.kind == "cmd" and t.val in ("[", "]"):
                 s.next()
-                self.tag_post("ligOn" if t.val == "[" else "ligOff", t)
+                if self.mensural_file and t.val == "[":
+                    # \[ after a note still starts the next ligature in a MensuralVoice file.
+                    self.staff().pre_tags.append("\\ligOn")
+                elif self.mensural_file and t.val == "]":
+                    self.tag_post("ligOff", t)
+                else:
+                    self.tag_post("ligOn" if t.val == "[" else "ligOff", t)
             elif t.kind == "cmd" and t.val in ("(", ")", "<", ">", "!"):
                 s.next()
             elif t.kind == "cmd" and t.val in TAG_NAMES:
@@ -1330,6 +1514,19 @@ class Reader:
         if st.pre_tags:
             ev.tags = st.pre_tags + ev.tags
             st.pre_tags = []
+        pending = self.next_event
+        if pending:
+            if "rest_staff_position" in pending:
+                ev.rest_staff_position = pending["rest_staff_position"]
+            if pending.get("stem_down"):
+                ev.stem_down = True
+            if pending.get("accidentals_hidden"):
+                ev.accidentals_hidden = True
+            if "accidental_offset" in pending:
+                ev.accidental_offset = pending["accidental_offset"]
+            if pending.get("colored"):
+                ev.colored = True
+            self.next_event = {}
         if ev.kind == "note" and st.events and st.events[-1].kind == "note" and st.events[-1].tie_next:
             ev.tie_prev = True
         st.events.append(ev)
@@ -1358,6 +1555,16 @@ class Reader:
 
     def note(self, s: _Stream, mode: dict):
         p, forced = self.read_pitch(s, mode)
+        d = self.value(s, mode)
+        st = self.staff()
+        st.last_pitch, st.last_forced = p, forced
+        self.emit(Event("note", 0, Fr(0), d, pitch=p.midi(), tpc=p.tpc(), accid=self.printed(p, forced), tags=[]))
+        self.post_events(s)
+
+    def repeat_pitch(self, s: _Stream, mode: dict):
+        """A duration with no pitch name repeats the previous note's pitch."""
+        st = self.staff()
+        p, forced = st.last_pitch, False
         d = self.value(s, mode)
         self.emit(Event("note", 0, Fr(0), d, pitch=p.midi(), tpc=p.tpc(), accid=self.printed(p, forced), tags=[]))
         self.post_events(s)
