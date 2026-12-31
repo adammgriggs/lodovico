@@ -80,12 +80,12 @@
    "pages": 2,
    "tagged": 74,
    "detections": 69,
-   "detection_precision_iou50": 0.899,
-   "detection_recall_iou50": 0.838,
+   "detection_precision_iou50": 0.884,
+   "detection_recall_iou50": 0.824,
    "detection_precision_iou30": 0.913,
    "detection_recall_iou30": 0.851,
-   "class_accuracy_on_matched": 0.931,
-   "right_class_recall": 0.806,
+   "class_accuracy_on_matched": 0.917,
+   "right_class_recall": 0.764,
    "seconds_per_staff_mean": 0.008,
    "model": "symbols-1 (step 2700)",
    "model_sha256": "12a83e799cb77e47848a22d832304272c77ec9be3057175924452cdb4a761148",
@@ -117,14 +117,14 @@
    "onb/gabrieli_ss1597_c32.jpg": {
     "tagged": 61,
     "detections": 59,
-    "matched_iou50": 55,
+    "matched_iou50": 54,
     "matched_iou30": 55
    }
   },
   "per_class": {
    "accid.flat": {
     "tagged": 1,
-    "detected": 2,
+    "detected": 3,
     "right": 0,
     "precision": 0.0,
     "recall": 0.0
@@ -167,9 +167,9 @@
    "dot": {
     "tagged": 4,
     "detected": 2,
-    "right": 2,
-    "precision": 1.0,
-    "recall": 0.5
+    "right": 1,
+    "precision": 0.5,
+    "recall": 0.25
    },
    "mensur.C.slash": {
     "tagged": 1,
@@ -226,6 +226,27 @@
     "right": 5,
     "precision": 0.714,
     "recall": 0.5
+   },
+   "rest.brevis": {
+    "tagged": 1,
+    "detected": 0,
+    "right": 0,
+    "precision": null,
+    "recall": 0.0
+   },
+   "rest.semibrevis": {
+    "tagged": 2,
+    "detected": 0,
+    "right": 0,
+    "precision": null,
+    "recall": 0.0
+   },
+   "rest.semiminima": {
+    "tagged": 2,
+    "detected": 2,
+    "right": 2,
+    "precision": 1.0,
+    "recall": 1.0
    }
   },
   "confusions": [
@@ -248,6 +269,11 @@
     "note.semiminima",
     "note.minima.colored",
     1
+   ],
+   [
+    "rest.semibrevis",
+    "accid.flat",
+    1
    ]
   ]
  },
@@ -257,12 +283,12 @@
    "pages": 4,
    "tagged": 101,
    "detections": 90,
-   "detection_precision_iou50": 0.9,
-   "detection_recall_iou50": 0.802,
+   "detection_precision_iou50": 0.889,
+   "detection_recall_iou50": 0.792,
    "detection_precision_iou30": 0.922,
    "detection_recall_iou30": 0.822,
-   "class_accuracy_on_matched": 0.867,
-   "right_class_recall": 0.707,
+   "class_accuracy_on_matched": 0.857,
+   "right_class_recall": 0.68,
    "seconds_per_staff_mean": 0.009,
    "model": "symbols-1 (step 2700)",
    "model_sha256": "12a83e799cb77e47848a22d832304272c77ec9be3057175924452cdb4a761148",
@@ -294,7 +320,7 @@
    "onb/gabrieli_ss1597_c32.jpg": {
     "tagged": 61,
     "detections": 59,
-    "matched_iou50": 55,
+    "matched_iou50": 54,
     "matched_iou30": 55
    },
    "bsb/frottole1-13v.jpg": {
@@ -313,7 +339,7 @@
   "per_class": {
    "accid.flat": {
     "tagged": 1,
-    "detected": 2,
+    "detected": 3,
     "right": 0,
     "precision": 0.0,
     "recall": 0.0
@@ -356,9 +382,9 @@
    "dot": {
     "tagged": 6,
     "detected": 2,
-    "right": 2,
-    "precision": 1.0,
-    "recall": 0.333
+    "right": 1,
+    "precision": 0.5,
+    "recall": 0.167
    },
    "mensur.C.slash": {
     "tagged": 2,
@@ -422,6 +448,27 @@
     "right": 0,
     "precision": null,
     "recall": 0.0
+   },
+   "rest.brevis": {
+    "tagged": 1,
+    "detected": 0,
+    "right": 0,
+    "precision": null,
+    "recall": 0.0
+   },
+   "rest.semibrevis": {
+    "tagged": 2,
+    "detected": 0,
+    "right": 0,
+    "precision": null,
+    "recall": 0.0
+   },
+   "rest.semiminima": {
+    "tagged": 2,
+    "detected": 2,
+    "right": 2,
+    "precision": 1.0,
+    "recall": 1.0
    }
   },
   "confusions": [
@@ -453,6 +500,11 @@
    [
     "note.semiminima",
     "note.minima.colored",
+    1
+   ],
+   [
+    "rest.semibrevis",
+    "accid.flat",
     1
    ],
    [

@@ -239,8 +239,8 @@ def test_gabrieli_corrections_regression():
     syms = json.loads((ROOT / "tests/fixtures/symbols/symbols.json").read_text(encoding="utf-8"))[
         "pages"]["onb/gabrieli_ss1597_c32.jpg"]["symbols"]
     by_x = {(round(s["box"][0]), s["box"][1] < 300): s["cls"] for s in syms}
-    assert by_x[(966, True)] == by_x[(990, True)] == "note.fusa"
-    assert by_x[(377, False)] == by_x[(556, False)] == "rest.semiminima"
+    assert by_x[(967, True)] == by_x[(995, True)] == "note.fusa"
+    assert by_x[(378, False)] == by_x[(555, False)] == "rest.semiminima"
     sys.path.insert(0, str(ROOT / "tools"))
     import rhythm_page as rp
     rep = rp.evaluate(model=False)
