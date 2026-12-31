@@ -1,6 +1,6 @@
 // Best-fit on synthetic ink. Run through web/run-inkfit-test.mjs.
 import assert from "node:assert/strict";
-import { fitBlob, fitNotehead, noteheadScore, stableNotehead, stemFromInk, type InkImage } from "./inkfit";
+import { fitBlob, fitNotehead, noteFitWindow, noteheadScore, stableNotehead, stemFromInk, type InkImage } from "./inkfit";
 import { cropPageInk, type PageInk } from "./pageink";
 
 function blank(w: number, h: number): InkImage {
@@ -132,6 +132,16 @@ const tests: Record<string, () => void> = {
     assert.equal(fit.found, true);
     assert.ok(Math.abs(fit.x + sampled!.ox - 110) <= 1);
     assert.ok(Math.abs(fit.y + sampled!.oy - 80) <= 1);
+  },
+  breve_head_stays_on_its_middle() {
+    const img = blank(140, 140);
+    paintStaff(img, LINES);
+    // A filled breve is a tall rectangle. The diamond window used to lock
+    // onto the top or bottom rim and pull the snap onto the next space.
+    paintRect(img, 60, 48, 80, 72);
+    const fit = fitNotehead(img, 70, 60, SPACE, { lineYs: LINES, ...noteFitWindow("note.brevis") });
+    assert.equal(fit.found, true);
+    assert.ok(Math.abs(fit.y - 60) <= 2);
   },
   hover_keeps_the_last_head_until_the_cursor_moves() {
     const first = { x: 40, y: 42, found: true, score: 0.6 };

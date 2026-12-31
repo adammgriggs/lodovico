@@ -172,6 +172,10 @@ const offs = [
       return;
     }
     const box = nudgeBox({ x: r.x, y: r.y, w: r.w, h: r.h }, dx, dy, pg);
+    if (r.kind === "symbol" && ((r.cls || "").startsWith("clef.") || (r.cls || "") === "custos" || (r.cls || "").startsWith("note."))) {
+      correctSymbol(r, { box: [box.x, box.y, box.w, box.h] }, "nudge region");
+      return;
+    }
     changeRegion(r, { box: [box.x, box.y, box.w, box.h] }, "nudge region");
   })),
   onAction("symbol.measured", () => {

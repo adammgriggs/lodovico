@@ -186,12 +186,17 @@ const symbolState = (r: Region) => ({ kind: r.kind, cls: r.cls || "other", box: 
   restore: { status: r.status || "confirmed", edited: r.edited || "", was: r.was || "", intent: r.intent || "" } });
 
 export async function correctSymbol(r: Region, patch: SymbolPatch, label = "correct symbol") {
-  const links = (r.cls || "").startsWith("clef.") && !r.clef_change && patch.clef_change !== true
-    && (patch.cls !== undefined || patch.pos !== undefined);
-  if (!links) return correctSymbolOne(r, patch, label);
+  const nextCls = patch.cls ?? r.cls ?? "";
+  // Link when this edit leaves an opening clef, including a change of type
+  // onto a clef, a move, a free Alt move, a resize, or a step of the line.
+  const links = nextCls.startsWith("clef.") && !r.clef_change && patch.clef_change !== true
+    && (patch.cls !== undefined || patch.pos !== undefined || patch.box !== undefined || patch.step !== undefined);
+  const locks = nextCls === "custos" || nextCls.startsWith("note.") || (r.cls || "") === "custos" || (r.cls || "").startsWith("note.");
+  if (!links && !locks) return correctSymbolOne(r, patch, label);
   return grouped(label, async () => {
     await correctSymbolOne(r, patch, label);
-    await linkClefs(r.id);
+    if (links) await linkClefs(r.id);
+    if (locks) await lockCustos(r.id);
   });
 }
 
@@ -321,8 +326,9 @@ export async function addSymbol(pageId: string, box: [number, number, number, nu
   const h = handle();
   let id: string | undefined;
   let made: Region | null = null;
-  return perform({
-    label: `add ${cls.replace(/^(note|rest|accid)\./, "")}`,
+  const label = `add ${cls.replace(/^(note|rest|accid)\./, "")}`;
+  const addOne = () => perform({
+    label,
     redo: async () => {
       const initialPos = made ? pos : await newRestPos(pageId, box, cls, pos);
       const body = made ? { ...restoreBody(made) } : { page: pageId, box, kind: "symbol", cls, origin, clip: true, pos: storesPlace(cls) ? initialPos : null, intent, id, clef_change: !!clefChange && cls.startsWith("clef."), ...(typeof stemUp === "boolean" ? { stem_up: stemUp } : {}) };
@@ -338,7 +344,17 @@ export async function addSymbol(pageId: string, box: [number, number, number, nu
       replaceRegion(null, id);
       if (getState().regionId === id) setState({ regionId: null, noteAfter: getState().noteAfter === id ? null : getState().noteAfter });
     },
-  }).then(() => made || undefined).catch((e) => {
+  });
+  const linked = cls.startsWith("clef.") && !clefChange;
+  const locked = cls === "custos" || cls.startsWith("note.");
+  const run = linked || locked
+    ? grouped(label, async () => {
+      await addOne();
+      if (made && linked) await linkClefs(made.id);
+      if (made && locked) await lockCustos(made.id);
+    })
+    : addOne();
+  return run.then(() => made || undefined).catch((e) => {
     showError(e);
   });
 }
@@ -397,6 +413,30 @@ export async function linkClefs(id: string) {
     label: "link clefs",
     redo: async () => {
       const res = await api<{ regions: Region[] }>("POST", `/api/p/${h}/regions/${id}/link-clefs`);
+      for (const r of res.regions || []) replaceRegion(r);
+    },
+    undo: async () => {
+      for (const r of before) {
+        const now = getState().project?.regions.find((x) => x.id === r.id);
+        if (!now || (now.cls === r.cls && now.pos === r.pos && now.y === r.y && now.x === r.x)) continue;
+        const back = await api<Region>("PATCH", `/api/p/${h}/regions/${r.id}`, {
+          cls: r.cls, pos: r.pos ?? null, box: [r.x, r.y, r.w, r.h], clef_change: !!r.clef_change, clip: true,
+          restore: { status: r.status || "confirmed", edited: r.edited || "", was: r.was || "", intent: r.intent || "" },
+        });
+        replaceRegion(back);
+      }
+    },
+  });
+}
+
+/** Keep a custos and the next staff's first note on the same pitch. One undo step. */
+export async function lockCustos(id: string) {
+  const h = handle();
+  const before = (getState().project?.regions || []).map((r) => ({ ...r }));
+  return perform({
+    label: "lock custos",
+    redo: async () => {
+      const res = await api<{ regions: Region[] }>("POST", `/api/p/${h}/regions/${id}/lock-custos`);
       for (const r of res.regions || []) replaceRegion(r);
     },
     undo: async () => {

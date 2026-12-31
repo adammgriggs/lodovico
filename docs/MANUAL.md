@@ -200,10 +200,31 @@ start. An old bookmark will not get you in.
      accepted yet, only the ones the reader suggested (including ones
      you have since accepted), or a single kind of symbol.
    * Changing the clef at the start of a staff changes the matching
-     clef at the start of the other staves of that voice. A clef you
-     tick as **Deliberate clef change** is left alone, and changing
-     that one does not alter the others. A clef part-way along a staff
-     is already a change of its own and is not copied.
+     clef at the start of the other staves of that voice. That happens
+     when you change the type in the Regions pane or the Palette, when
+     you pick the clef up and put it down, when you move it with Alt,
+     when you resize its box, and when you change it from the keyboard.
+     A move that does not store a line still copies the line the box
+     now sits on. A clef you tick as **Deliberate clef change** is left
+     alone, and changing that one does not alter the others. A clef
+     part-way along a staff is already a change of its own and is not
+     copied. After a page is read, an opening clef the reader found on
+     a later staff of the same voice takes the voice's established
+     opening clef. A clef you entered that differs, and is not marked
+     deliberate, is shown as a problem rather than overwritten.
+   * A custos at the end of a staff names the first pitch of the next
+     staff of the same voice. On the last staff of a page, that is the
+     first staff of the voice on the next page. Rests at the start of
+     the next staff are skipped. The custos is counted under the clef
+     at the start of that next staff, including a deliberate clef
+     change, so it still names the real pitch. If you change the next
+     note, the custos moves. If you move or re-pitch the custos, that
+     note is re-pitched. Both changes are one undo. A custos may be
+     missing when the next staff opens with rests. Otherwise a missing
+     custos is shown as a problem only when the other staves of the
+     voice have custodes. If a printed or reader custos disagrees with
+     the next note, and you have not just edited either one, the
+     mismatch is shown as a problem. Neither sign is changed for you.
    * A clef sits on a line. The G clef's curl sits on that line, so
      putting it on the second line gives G2. You should not need to
      hold Alt to land it there. C and F clefs sit on a line in the

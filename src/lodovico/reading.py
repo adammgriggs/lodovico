@@ -177,6 +177,10 @@ def page_reading(project, page_id: str) -> dict:
         if a in out and out[a].get("role") == "source":
             out[a]["heeded"] = o.get("heeded")
             out[a]["note"] = next((k for k, v in out.items() if v is o), None)
+    from .clefs import clef_mismatch_flags
+    from .custos import custos_flags
+    flags.extend(clef_mismatch_flags(project, page_id))
+    flags.extend(custos_flags(project, page_id))
     return {"page": page_id, "staves": len(lines), "symbols": out, "flags": flags}
 
 

@@ -29,10 +29,17 @@ export type NoteFitOpts = {
   lineYs?: number[];
   /** Half-thickness of a staff line, in staff spaces. Default 0.12. */
   lineThickness?: number;
+  /** Half-width of the head window, in staff spaces. A breve needs a taller window. */
+  headRx?: number;
+  /** Half-height of the head window, in staff spaces. */
+  headRy?: number;
 };
 
 const HEAD_RX = 0.6;
 const HEAD_RY = 0.45;
+/** A breve is a tall rectangle, so the diamond-sized window sits on its rim instead of its middle. */
+const BREVE_RX = 0.52;
+const BREVE_RY = 0.78;
 const RING_RX = 1.0;
 const RING_RY = 0.75;
 const STEM_STRIP = 0.12;
@@ -138,9 +145,11 @@ export function noteheadInk(img: InkImage, cx: number, cy: number, space: number
  * ring around it. A thin vertical strip is left out of the ring so a stem
  * does not lower the score of a true head.
  */
-export function noteheadScore(img: InkImage, cx: number, cy: number, space: number): number {
-  const irx = HEAD_RX * space, iry = HEAD_RY * space;
-  const orx = RING_RX * space, ory = RING_RY * space;
+export function noteheadScore(img: InkImage, cx: number, cy: number, space: number, opts?: NoteFitOpts): number {
+  const rx = opts?.headRx && opts.headRx > 0 ? opts.headRx : HEAD_RX;
+  const ry = opts?.headRy && opts.headRy > 0 ? opts.headRy : HEAD_RY;
+  const irx = rx * space, iry = ry * space;
+  const orx = Math.max(RING_RX, rx + 0.4) * space, ory = Math.max(RING_RY, ry + 0.3) * space;
   const strip = STEM_STRIP * space;
   const inner = ellipseMean(img, cx, cy, irx, iry);
   const ring = ellipseMean(img, cx, cy, orx, ory, (x, y) => {
@@ -169,7 +178,7 @@ export function fitNotehead(img: InkImage, clickX: number, clickY: number, space
   let best = -Infinity;
   let bx = clickX, by = clickY;
   const consider = (x: number, y: number) => {
-    const score = noteheadScore(prepared, x, y, space);
+    const score = noteheadScore(prepared, x, y, space, opts);
     if (score > best) {
       best = score;
       bx = x;
@@ -189,6 +198,13 @@ export function fitNotehead(img: InkImage, clickX: number, clickY: number, space
   }
   if (!(best > SCORE_MIN)) return { x: clickX, y: clickY, found: false, score: best };
   return { x: bx, y: by, found: true, score: best };
+}
+
+/** Window size for a note head. A breve is taller than a diamond, so it uses its own window. */
+export function noteFitWindow(cls: string): { headRx: number; headRy: number } | undefined {
+  const base = (cls || "").endsWith(".colored") ? cls.slice(0, -8) : cls;
+  if (base === "note.brevis") return { headRx: BREVE_RX, headRy: BREVE_RY };
+  return undefined;
 }
 
 export type StableHead = {

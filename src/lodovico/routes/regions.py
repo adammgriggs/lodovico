@@ -96,6 +96,18 @@ def register_regions(app: FastAPI, ctx: ServiceContext) -> None:
             _changed(h, proj)
         return {"regions": [r.model_dump() for r in changed]}
 
+    @app.post("/api/p/{h}/regions/{rid}/lock-custos")
+    def lock_custos(h: str, rid: str) -> dict:
+        """Move the custos or the next note so they still name the same pitch."""
+        from ..custos import lock_from_edit
+        proj = _project(h)
+        if not REGION_RE.match(rid):
+            raise E.BadRegion("That region id is not valid.")
+        changed = lock_from_edit(proj, rid)
+        if changed:
+            _changed(h, proj)
+        return {"regions": [r.model_dump() for r in changed]}
+
     @app.get("/api/p/{h}/pages/{pid}/reading")
     def page_reading(h: str, pid: str) -> dict:
         from ..reading import page_reading as read

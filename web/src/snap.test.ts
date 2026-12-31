@@ -6,7 +6,7 @@ import { clampMenu } from "./viewer/contextmenu";
 import { fittedPageInInset, insetClickOnPage, staffVerticalTarget } from "./viewer/inset";
 import { noteHead } from "./noteplace";
 import { readingOrder, showSymbol } from "./review";
-import { ledgerPositions, moveRestBox, nearestRestPos, placeAt, staffAt, staffBandY, stepRestPos, storesPlace, validRestPositions } from "./snap";
+import { ledgerPositions, moveNoteBox, moveRestBox, nearestRestPos, placeAt, staffAt, staffBandY, stepRestPos, storesPlace, validRestPositions } from "./snap";
 
 const SPACE = 20;
 const X0 = 50;
@@ -133,6 +133,27 @@ const tests: Record<string, () => void> = {
     assert.equal(spaceAbove.pos, 2);
     const spaceBelow = placeAt("clef.G", 112, yOf(1), layout(), [], {});
     assert.equal(spaceBelow.pos, 2);
+  },
+  breve_snaps_as_reliably_as_a_semibreve() {
+    // A click on the middle line snaps both values to that line.
+    const breve = placeAt("note.brevis", 200, yOf(4) + 2, layout(), [], {});
+    const semi = placeAt("note.semibrevis", 200, yOf(4) + 2, layout(), [], {});
+    assert.equal(breve.snapped, true);
+    assert.equal(breve.pos, 4);
+    assert.equal(semi.pos, 4);
+    assert.ok(Math.abs(breve.y - yOf(4)) < 1e-6);
+    // A reader box whose middle sits a little below the head used to snap
+    // the middle, so the breve landed in the space under the line.
+    const box = { x: 190, y: yOf(4) - 10, w: 16, h: 30 };
+    const moved = moveNoteBox(box, 4, 12, 0, layout());
+    assert.ok(moved);
+    assert.equal(moved!.pos, 4);
+    assert.ok(Math.abs(moved!.y - yOf(4)) < 1e-6);
+    // The same small downward nudge of a semibreve stays on the line too.
+    const semiBox = { x: 240, y: yOf(4) - 8, w: 16, h: 16 };
+    const semiMoved = moveNoteBox(semiBox, 4, 12, 0, layout());
+    assert.ok(semiMoved);
+    assert.equal(semiMoved!.pos, 4);
   },
   custos_and_accidental() {
     const c = placeAt("custos", 140, yOf(3) + 1, layout(), [], {});

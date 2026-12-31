@@ -121,6 +121,8 @@ def detect_symbols(project, page_id: str, *, replace: bool = True, threshold: fl
                 for s in res["symbols"]]
         zones = _protect_zones(staves, set(skip))
         suggested = ops.replace_suggestions(project, page_id, sugg, origin=origin, protect=zones)
+        from ..clefs import inherit_reader_opening_clefs
+        inherit_reader_opening_clefs(project, page_id)
     out = {"page": pg.id, "label": pg.label, "found": len(res["symbols"]), "suggested": len(suggested),
            "staves": len(staves), "model": res.get("model"), "recogniser": which,
            "seconds": round(time.monotonic() - t0, 2)}

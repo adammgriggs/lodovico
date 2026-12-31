@@ -15,10 +15,10 @@ import { nextSymbol, readingOrder, showSymbol } from "../review";
 import { acceptRegion, addSymbol, changeRegion, correctSymbol, createRegion, deleteRegion, detectLayout, detectSymbols, KIND_COLOURS, KINDS, loadLayout, loadReading, loadVocabulary, pageRegions, refresh, rejectRegion, stepPage, stepPitch, stepSymbolValue, toggleDot, toggleHeeded, turnPage, vocabulary } from "../project";
 import { cycleEnharmonic, cycleMensuration, durationLabel, enterLetter, enterMensuration, enterRest, leaveNoteInput, octaveSelected, setDuration, setNoteLayout, stepSelected, toggleAccidental, toggleColourKey, toggleDotKey, toggleNoteInput, cursorSpot } from "../noteinput";
 import { boxAround, boxExtents, hasPosition, isStemmedNote, PALETTE } from "../palette";
-import { fitBlob, fitNotehead, lineYAt, stableNotehead, stemFromInk, type InkImage, type StableHead } from "../inkfit";
+import { fitBlob, fitNotehead, lineYAt, noteFitWindow, stableNotehead, stemFromInk, type InkImage, type StableHead } from "../inkfit";
 import { cropPageInk, darknessFromRgba, type PageInk } from "../pageink";
 import { pickPalette } from "../paletteui";
-import { moveRestBox, placeAt, staffAt, staffBandY, storesPlace, validRestPositions, yForPos } from "../snap";
+import { moveNoteBox, moveRestBox, placeAt, staffAt, staffBandY, storesPlace, validRestPositions, yForPos } from "../snap";
 import { drawnRestPos } from "../project";
 import { Workspaces } from "../workspace";
 import { getState, setState, showError, toast, useStore } from "../store";
@@ -538,7 +538,7 @@ export function FacsimilePanel() {
       if (sampled) {
         const lx = x - sampled.ox, ly = y - sampled.oy;
         if (cls.startsWith("note.")) {
-          const rawFit = fitNotehead(sampled.img, lx, ly, space, { lineYs: staffLineYs(layoutNow, st0?.index, x, sampled.oy) });
+          const rawFit = fitNotehead(sampled.img, lx, ly, space, { lineYs: staffLineYs(layoutNow, st0?.index, x, sampled.oy), ...noteFitWindow(cls) });
           const pageFit = rawFit.found
             ? { ...rawFit, x: rawFit.x + sampled.ox, y: rawFit.y + sampled.oy }
             : rawFit;
@@ -760,6 +760,9 @@ export function FacsimilePanel() {
       } else {
         correctSymbol(c.region, { box: [b.x, b.y, b.w, b.h] }, c.handle === "body" ? "move region" : "resize region");
       }
+    } else if (c.region.kind === "symbol" && (c.region.cls || "").startsWith("clef.")) {
+      // A clef resize or a move that did not snap still has to copy the opening clef.
+      correctSymbol(c.region, { box: [b.x, b.y, b.w, b.h], pos: c.placePos ?? c.region.pos ?? null }, c.handle === "body" ? "move region" : "resize region");
     } else {
       changeRegion(c.region, { box: [b.x, b.y, b.w, b.h] }, c.handle === "body" ? "move region" : "resize region");
     }
@@ -853,12 +856,21 @@ export function FacsimilePanel() {
         const cy = c.origin.y + c.origin.h / 2 + dy;
         const free = e.altKey || altRef.current;
         const restMove = cls.startsWith("rest.") ? moveRestBox(cls, c.origin, drawnRestPos(c.region, layoutRef.current), dx, dy, layoutRef.current) : null;
+        const noteMove = !restMove && !free && cls.startsWith("note.")
+          ? moveNoteBox(c.origin, c.region.pos ?? null, dx, dy, layoutRef.current)
+          : null;
         if (restMove) {
           // A carried rest stays on an allowed line, including when Alt is held.
           x = restMove.box.x;
           y = restMove.box.y;
           setPos = true;
           placePos = restMove.pos;
+        } else if (noteMove) {
+          // Snap the note head, then keep the box at the same distance from that head.
+          x = noteMove.box.x;
+          y = noteMove.box.y;
+          setPos = true;
+          placePos = noteMove.pos;
         } else if (free) {
           x = cx - c.origin.w / 2;
           y = cy - c.origin.h / 2;
@@ -922,12 +934,20 @@ export function FacsimilePanel() {
           const cy = r.y + r.h / 2 + dy;
           const free = e.altKey || altRef.current;
           const restMove = cls.startsWith("rest.") ? moveRestBox(cls, { x: r.x, y: r.y, w: r.w, h: r.h }, drawnRestPos(r, layoutRef.current), dx, dy, layoutRef.current) : null;
+          const noteMove = !restMove && !free && cls.startsWith("note.")
+            ? moveNoteBox({ x: r.x, y: r.y, w: r.w, h: r.h }, r.pos ?? null, dx, dy, layoutRef.current)
+            : null;
           if (restMove) {
             // Moving a rest uses the same allowed lines as picking it up and putting it down.
             x = restMove.box.x;
             y = restMove.box.y;
             setPos = true;
             placePos = restMove.pos;
+          } else if (noteMove) {
+            x = noteMove.box.x;
+            y = noteMove.box.y;
+            setPos = true;
+            placePos = noteMove.pos;
           } else if (free) {
             x = cx - r.w / 2;
             y = cy - r.h / 2;
@@ -1006,6 +1026,8 @@ export function FacsimilePanel() {
         if (!sameBox || !samePos) correctSymbol(d.region, { box: [b.x, b.y, b.w, b.h], pos: d.placePos ?? null }, "move region");
       } else if (d.region.kind === "symbol" && validRestPositions(d.region.cls || "").length) {
         correctSymbol(d.region, { box: [b.x, b.y, b.w, b.h] }, d.mode === "move" ? "move region" : "resize region");
+      } else if (d.region.kind === "symbol" && (d.region.cls || "").startsWith("clef.")) {
+        correctSymbol(d.region, { box: [b.x, b.y, b.w, b.h], pos: d.placePos ?? d.region.pos ?? null }, d.mode === "move" ? "move region" : "resize region");
       } else {
         changeRegion(d.region, { box: [b.x, b.y, b.w, b.h] }, d.mode === "move" ? "move region" : "resize region");
       }
