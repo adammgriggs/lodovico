@@ -1,5 +1,6 @@
 // The symbol palette of the correction tools: what can be added, and the value ladders
 // used by "longer" / "shorter".
+import { PARMESAN } from "./glyphs/parmesan";
 //
 // Notes and rests are listed separately here, but the Palette tab draws them as
 // one grid: each note sits above the rest of the same value. The longa is the
@@ -130,7 +131,7 @@ export function boxExtents(cls: string, opts?: { stemUp?: boolean; pos?: number 
     }
     return { left, right, above, below };
   }
-  if (base === "clef.G" || base.startsWith("clef.G")) return { left: 0.7, right: 0.7, above: 2.6, below: 1.6 };
+  if (base === "clef.G" || base.startsWith("clef.G")) return gClefExtents();
   if (base === "clef.C" || base.startsWith("clef.C")) return { left: 0.7, right: 0.7, above: 1.6, below: 1.6 };
   if (base === "clef.F" || base.startsWith("clef.F")) return { left: 0.7, right: 0.8, above: 1.4, below: 1.8 };
   if (base === "accid.flat") return { left: 0.45, right: 0.45, above: 1.6, below: 0.5 };
@@ -152,6 +153,25 @@ export function boxExtents(cls: string, opts?: { stemUp?: boolean; pos?: number 
   if (base.startsWith("ligature")) return { left: 1.5, right: 1.5, above: 1.0, below: 1.0 };
   if (base === "barLine" || base.startsWith("barLine.")) return { left: 0.2, right: 0.2, above: 2.2, below: 2.2 };
   return { left: 0.65, right: 0.65, above: 0.55, below: 0.55 };
+}
+
+/**
+ * How far the Petrucci G clef reaches above and below its own G line.
+ * The font draws that line at the glyph origin, so the curl sits on the
+ * line the clef names. The overall height stays the old 4.2 staff spaces,
+ * and the leftover is shared in the same proportion as the real outline.
+ */
+function gClefExtents(): BoxExtents {
+  const g = PARMESAN["clefs.petrucci.g"];
+  const left = 0.7, right = 0.7, overall = 4.2;
+  if (!g || !(g.h > 0)) return { left, right, above: 2.6, below: 1.6 };
+  const aboveGlyph = -g.y;
+  const belowGlyph = g.y + g.h;
+  const span = aboveGlyph + belowGlyph;
+  if (!(span > 0) || !(aboveGlyph > 0) || !(belowGlyph > 0)) {
+    return { left, right, above: 2.6, below: 1.6 };
+  }
+  return { left, right, above: overall * aboveGlyph / span, below: overall * belowGlyph / span };
 }
 
 /** A box of about the symbol's size around a click (sizes in staff spaces). */

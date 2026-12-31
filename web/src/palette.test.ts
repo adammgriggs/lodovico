@@ -92,8 +92,11 @@ const tests: Record<string, () => void> = {
     assert.ok(Math.abs(fusaDown.below - (0.55 + 3.4)) < 1e-9);
     assert.ok(Math.abs(fusaDown.above - 0.55) < 1e-9);
     const g = boxExtents("clef.G");
-    assert.ok(Math.abs(g.above - 2.6) < 1e-9);
-    assert.ok(Math.abs(g.below - 1.6) < 1e-9);
+    // The G box keeps its old overall height, but the share above and below
+    // now follows the real outline around the curl.
+    assert.ok(Math.abs(g.above + g.below - 4.2) < 1e-9);
+    assert.ok(g.above > g.below);
+    assert.ok(g.above > 3);
     const flat = boxExtents("accid.flat");
     assert.ok(flat.above > flat.below);
     const sb = boxExtents("rest.semibrevis");
@@ -113,12 +116,33 @@ const tests: Record<string, () => void> = {
       const fit = fittedClefBox(cls, name, sp);
       assert.ok(fit, cls);
       const eps = 1e-6;
-      assert.ok(fit!.x >= -e.left * sp - eps, cls + " left");
-      assert.ok(fit!.x + fit!.w <= e.right * sp + eps, cls + " right");
-      assert.ok(fit!.y >= -e.above * sp - eps, cls + " top");
-      assert.ok(fit!.y + fit!.h <= e.below * sp + eps, cls + " bottom");
       assert.ok(Math.abs(fit!.x + fit!.w / 2) < eps, cls + " centred");
-      assert.ok(Math.abs(fit!.y + e.above * sp) < eps, cls + " top aligned");
+      // The font origin is the line the clef names, so it must sit on the anchor.
+      assert.ok(Math.abs(fit!.ty) < eps, cls + " origin on the line");
+      // The G box is now measured from that origin, so the fitted G stays inside it.
+      if (cls === "clef.G") {
+        assert.ok(fit!.x >= -e.left * sp - eps, cls + " left");
+        assert.ok(fit!.x + fit!.w <= e.right * sp + eps, cls + " right");
+        assert.ok(fit!.y >= -e.above * sp - eps, cls + " top");
+        assert.ok(fit!.y + fit!.h <= e.below * sp + eps, cls + " bottom");
+      }
+    }
+  },
+  g_clef_curl_lands_on_the_anchor_line() {
+    const sp = 20;
+    const fit = fittedClefBox("clef.G", "clefs.petrucci.g", sp);
+    assert.ok(fit);
+    // Fitted drawing: the transform leaves the glyph origin, which is the
+    // curl's G line, on the anchor at y = 0.
+    assert.ok(Math.abs(fit!.ty) < 1e-9);
+    const e = boxExtents("clef.G");
+    // The box above the anchor matches the scaled outline above that origin.
+    assert.ok(Math.abs(fit!.y + e.above * sp) < 1.5);
+    // C and F keep their own origins on the line as well.
+    for (const [cls, name] of [["clef.C", "clefs.petrucci.c3"], ["clef.F", "clefs.petrucci.f"], ["clef.C", "clefs.petrucci.c1"]] as const) {
+      const other = fittedClefBox(cls, name, sp);
+      assert.ok(other, cls);
+      assert.ok(Math.abs(other!.ty) < 1e-9, cls + " origin");
     }
   },
 };

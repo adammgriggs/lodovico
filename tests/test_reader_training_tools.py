@@ -38,6 +38,26 @@ def test_transcription_ignores_layout_and_keeps_printed_accidentals():
     ]
 
 
+def test_any_music_name_ligatures_and_accidental_offset():
+    text = (
+        '@clef "mensural-c3"\n'
+        "piece = { c'1 \\[ d'1 e'1 \\] "
+        "@once @override Voice.Accidental.Y-offset = #1 fis'!1 "
+        "@set suggestAccidentals = ##t g'1 }\n"
+        "@score { @piece }\n"
+    ).replace("@", chr(92))
+    tokens = convert.tokens_for(convert.parse(text))[0]
+    assert tokens == [
+        "clef.C@4",
+        "note.semibrevis@4",
+        "note.semibrevis@5",
+        "note.semibrevis@6",
+        "accid.sharp@9",
+        "note.semibrevis@7",
+        "note.semibrevis@8",
+    ]
+
+
 def test_suggested_accidentals_are_not_labels_unless_explicitly_printed():
     music = """@set suggestAccidentals = ##t fis'1 g'1 cis''!1"""
     assert labels(music) == [

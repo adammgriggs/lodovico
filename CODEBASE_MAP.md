@@ -26,6 +26,8 @@ A one-page index of where things live. Lodovico is a work in progress
 | `archive.py` | Pack and unpack a `.lodovico` project file |
 | `importer.py`, `iiif.py`, `library.py` | Bring page images in |
 | `detect.py`, `layout.py` | Find staves and suggest layout regions |
+| `clefs.py` | Keep opening clefs of one voice in step, inherit reader clefs, flag a person-entered mismatch |
+| `custos.py` | Lock a custos to the next staff's first pitch, and flag a mismatch or a missing custos |
 | `symbols/` | Find and name notation symbols |
 | `symbols/runner.py` | Run an ONNX model: ONNX Runtime if installed, otherwise the NumPy runner |
 | `symbols/numpy_onnx.py` | Built-in CPU runner used when ONNX Runtime is missing |
@@ -77,7 +79,7 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `workspace.ts` | Pane layout; `Workspaces.showPalette` brings the Palette forward for Add symbol; Pages, Project and Palette share the left-hand tabs; Staff sits under the facsimile |
 | `noteinput.ts` | Keyboard note entry, including a semifusa rest |
 | `lodovicofile.tsx` | Save and open a `.lodovico` file |
-| `snap.ts` | Staff snap up and down; `validRestPositions`, `nearestRestPos`, `stepRestPos` and `moveRestBox` limit rests to allowed lines inside the staff; sideways placement comes from inkfit.ts, Alt places exactly at the pointer |
+| `snap.ts` | Staff snap up and down; `validRestPositions`, `nearestRestPos`, `stepRestPos` and `moveRestBox` limit rests to allowed lines inside the staff; `moveNoteBox` snaps a note by its head; sideways placement comes from inkfit.ts, Alt places exactly at the pointer |
 | `inkfit.ts` | Best-fit of a click onto nearby page ink |
 
 ## Tests and tools

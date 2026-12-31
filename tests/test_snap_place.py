@@ -13,6 +13,7 @@ CASES = [
     "clef_line",
     "g_on_its_line",
     "g_clef_near_g_line",
+    "breve_snaps_as_reliably_as_a_semibreve",
     "custos_and_accidental",
     "keeps_click_x",
     "alt_keeps_x_and_snaps_y",

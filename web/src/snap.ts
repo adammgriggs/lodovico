@@ -238,6 +238,37 @@ export function moveRestBox(
   return { box: { ...box, x: box.x + dx, y: box.y + yForPos(target, pos) - anchor }, pos };
 }
 
+/**
+ * Move a note by its head rather than by the middle of its box.
+ * A breve box is often taller than it is wide, and a reader box may sit a
+ * little above or below the printed head. Snapping the box middle then puts
+ * the head on the wrong line or space. The stored staff position names the
+ * head when the person has already set it.
+ */
+export function moveNoteBox(
+  box: { x: number; y: number; w: number; h: number },
+  currentPos: number | null | undefined,
+  dx: number,
+  dy: number,
+  layout: { staves?: unknown } | null,
+): { box: { x: number; y: number; w: number; h: number }; pos: number; x: number; y: number } | null {
+  const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+  const old = staffAt(layout, cx, cy);
+  const head = old && typeof currentPos === "number" && Number.isFinite(currentPos)
+    ? yForPos(old, currentPos)
+    : cy;
+  const target = staffAt(layout, cx + dx, head + dy) || staffAt(layout, cx + dx, cy + dy);
+  if (!target) return null;
+  const pos = clampPos(Math.round(target.raw));
+  const snapY = yForPos(target, pos);
+  return {
+    box: { x: box.x + dx, y: box.y + (snapY - head), w: box.w, h: box.h },
+    pos,
+    x: cx + dx,
+    y: snapY,
+  };
+}
+
 export function placeAt(
   cls: string,
   x: number,

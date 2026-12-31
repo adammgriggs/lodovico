@@ -111,7 +111,7 @@ def identify(text: str, path: Path, forced: str | None) -> tuple[str | None, str
     if path.stem in ids:
         return path.stem, "file name"
     import unicodedata
-    head = unicodedata.normalize("NFKD", text.split("music", 1)[0]).encode("ascii", "ignore").decode().lower()
+    head = unicodedata.normalize("NFKD", text.split("{", 1)[0]).encode("ascii", "ignore").decode().lower()
     scan = re.search(r"(?:scan|image|canvas)\s*0*(\d+)", head)
     staff = re.search(r"\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+)(?:st|nd|rd|th)?\s+staff", head)
     staff_n = None
@@ -161,16 +161,49 @@ def balanced(text: str, i: int) -> int:
     return len(text)
 
 
+def _assignment(text: str, name: str):
+    """Find `name = { ... }` or `name = \\relative ... { ... }` and return the match."""
+    return re.search(rf"(?m)^\s*{re.escape(name)}\s*=\s*(\\relative\s+([a-g](?:es|is)?[,']*)\s*)?\{{", text)
+
+
 def music_body(text: str) -> tuple[str, tuple[str, int] | None]:
-    """Extract the notes inside the music block and the starting point used for relative octaves."""
-    m = re.search(r"music\s*=\s*(\\relative\s+([a-g](?:es|is)?[,']*)\s*)?\{", text)
-    if not m:
-        raise SystemExit("could not find 'music = { ... }'")
+    """Extract the notes of the music the score uses, or else the first music expression.
+
+    The transcription may name the music anything, not only `music`. The
+    variable that `\\score` uses is preferred. If there is no score, the first
+    top-level music assignment is used.
+    """
+    chosen = None
+    score = re.search(r"\\score\s*\{", text)
+    if score:
+        block = text[score.end() - 1:balanced(text, score.end() - 1)]
+        used = re.search(r"\\([A-Za-z]+)\b", block)
+        # \score { \new Staff \piece } : take the last name that is assigned music.
+        names = re.findall(r"\\([A-Za-z]+)\b", block)
+        for name in reversed(names):
+            hit = _assignment(text, name)
+            if hit:
+                chosen = hit
+                break
+        if chosen is None and used:
+            chosen = _assignment(text, used.group(1))
+    if chosen is None:
+        chosen = re.search(r"(?m)^\s*([A-Za-z]+)\s*=\s*(\\relative\s+([a-g](?:es|is)?[,']*)\s*)?\{", text)
+        if chosen:
+            # The first assignment's relative group is group 3 in this pattern.
+            rel = None
+            if chosen.group(3):
+                r = chosen.group(3)
+                rel = (r[0], 3 + r.count("'") - r.count(","))
+            start = chosen.end() - 1
+            return text[start + 1:balanced(text, start) - 1], rel
+    if not chosen:
+        raise SystemExit("could not find a music expression to label")
     rel = None
-    if m.group(2):
-        r = m.group(2)
+    if chosen.group(2):
+        r = chosen.group(2)
         rel = (r[0], 3 + r.count("'") - r.count(","))
-    start = m.end() - 1
+    start = chosen.end() - 1
     return text[start + 1:balanced(text, start) - 1], rel
 
 
@@ -221,6 +254,7 @@ def parse(text: str) -> dict:
     prev = None
     last_pitch = None
     pending_sa = False
+    pending_y_offset = None
     # A suggested accidental is the editor's addition above the note.
     # Look for a setting before the music, then follow changes within it.
     persistent_suggest = False
@@ -276,6 +310,13 @@ def parse(text: str) -> dict:
             if k < len(body) and body[k] == "{":
                 repeat_close_depth = depth + 1
             continue
+        if body.startswith("\\[", i) or body.startswith("\\]", i):
+            # Ligature brackets are not labels. Each note inside is labelled on its own.
+            i += 2
+            continue
+        if body.startswith("\\break", i):
+            i += 6
+            continue
         if body.startswith("\\custos", i):
             skip_next_note = True
             i += 7
@@ -325,6 +366,9 @@ def parse(text: str) -> dict:
                     else:
                         persistent_suggest = value
                         once_suggest = None
+                if word == "\\override" and m2 and re.search(r"(?:Voice\.)?Accidental\.Y-offset\b", m2.group(0)):
+                    raw = re.search(r"#(-?\d+(?:\.\d+)?)", m2.group(0))
+                    pending_y_offset = float(raw.group(1)) if raw else None
                 once_set = False
                 continue
             i = j
@@ -401,6 +445,9 @@ def parse(text: str) -> dict:
                   "sa": pending_sa}
             pending_sa = False
             ev["suggested"] = suggested_now()
+            if pending_y_offset is not None:
+                ev["y_offset"] = pending_y_offset
+                pending_y_offset = None
             last_pitch = ev
             if skip_next_note:
                 skip_next_note = False
@@ -476,7 +523,10 @@ def tokens_for(parsed: dict) -> tuple[list[str], list[str]]:
         if printed is not None:
             cls = {1: "accid.sharp", -1: "accid.flat", 0: "accid.natural"}.get(printed)
             if cls:
-                tokens.append(f"{cls}@{pos}")
+                # Half a staff space of Y-offset is one staff position. Positive is up.
+                shift = ev.get("y_offset")
+                acc_pos = pos + int(round(float(shift) * 2)) if isinstance(shift, (int, float)) else pos
+                tokens.append(f"{cls}@{acc_pos}")
         in_force[pitch] = ev["acc"]
         name = NAME_OF.get(ev["base"], "semibrevis")
         tokens.append(f"note.{name}@{pos}")

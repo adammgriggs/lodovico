@@ -60,7 +60,7 @@ function RegionEditor({ r }: { r: Region }) {
           <label>{k}<NumberField value={r[k]} min={k === "w" || k === "h" ? 1 : 0} max={1e6}
             onCommit={(v) => {
               const b: any = { x: r.x, y: r.y, w: r.w, h: r.h }; b[k] = Math.round(v);
-              if (r.kind === "symbol" && validRestPositions(r.cls || "").length)
+              if (r.kind === "symbol" && (validRestPositions(r.cls || "").length || (r.cls || "").startsWith("clef.") || (r.cls || "") === "custos" || (r.cls || "").startsWith("note.")))
                 correctSymbol(r, { box: [b.x, b.y, b.w, b.h] }, "change region size");
               else changeRegion(r, { box: [b.x, b.y, b.w, b.h] }, "change region size");
             }} /></label>

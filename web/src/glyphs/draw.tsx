@@ -309,7 +309,10 @@ export type FittedClef = { x: number; y: number; w: number; h: number; scale: nu
 /**
  * Scale and place a clef so its outline sits inside the class box.
  * Height matches the box; width uses the smaller scale if the glyph is wide.
- * The outline is centred on the anchor, and its top sits at -above.
+ * The outline is centred sideways on the anchor. Up and down, the glyph's
+ * own origin stays on the anchor: that origin is the line the clef names
+ * (the G clef's curl, the C clef's middle, the F clef's line). Pinning the
+ * top of the outline to the box instead used to slide the G curl off that line.
  */
 export function fittedClefBox(cls: string, name: string, sp: number, glyphs: GlyphMap = PARMESAN): FittedClef | null {
   const box = glyphBBox(name, glyphs);
@@ -322,8 +325,11 @@ export function fittedClefBox(cls: string, name: string, sp: number, glyphs: Gly
   const w = box.w * scale;
   const h = box.h * scale;
   const x = -w / 2;
-  const y = -e.above * sp;
-  return { x, y, w, h, scale, tx: x - box.x * scale, ty: y - box.y * scale };
+  // After this shift the font origin (0, 0) lands on the drawing anchor.
+  const tx = x - box.x * scale;
+  const ty = 0;
+  const y = box.y * scale;
+  return { x, y, w, h, scale, tx, ty };
 }
 
 function FittedClefGlyph({ cls, name, sp, glyphs }: { cls: string; name: string; sp: number; glyphs: GlyphMap }) {
