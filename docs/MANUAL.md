@@ -355,7 +355,11 @@ The notes sit in a variable above the `\score` block, for example
 `music = \relative c'' { ... }`. The staff inside the score only calls
 `\music`, so the music is easy to find. The first sounding note’s
 letter and octave set the relative anchor. Rests are plain `r` with
-their printed staff position when that is known. A hidden tempo is
+their printed staff position when that is known. A note on the middle
+staff line gets `\once \stemDown` only when its printed stem points
+down, because the default template draws middle-line stems upward.
+No other note gets a stem command: LilyPond chooses those directions
+automatically. A hidden tempo is
 written for MIDI, and there is no `\midi` block. Original staff and
 page endings go in a separate `breaks` variable, not inside the music.
 `--no-breaks` leaves that variable out.

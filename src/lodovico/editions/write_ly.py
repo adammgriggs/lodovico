@@ -420,7 +420,7 @@ class _MusicWriter:
         self.need_acc_glyph = False
         self.lines: list[str] = []
         self.pending: list[str] = []          # prefixes waiting for the next note or rest
-        self.stem_runs: dict[int, str] = {}   # id(event) -> 'start', 'inside' or 'end' of a run of stems down
+        self.stem_clef: tuple = ("G", 2)     # the clef now in force; treble clef if the reading has none
         self.cur_line: list[str] = []
         self.last_dur: str | None = None
         self.ref: tuple[str, int] | None = None
@@ -440,36 +440,21 @@ class _MusicWriter:
         self.event_index_of_timed: list[int] = []
         self.in_lig_at: list[bool] = []
 
-    def _plan_stem_runs(self):
-        r"""Find runs of three or more notes in a row whose stems are printed down.
+    def _on_middle_line(self, letter: str, octave: int) -> bool:
+        """True when this note is written on the middle (third) staff line under the current clef.
 
-        Each such note would otherwise get its own \once \stemDown. For a run of
-        three or more it is leaner to write \stemDown once before the first note
-        and \stemNeutral once after the last. Only notes count: a rest, or a note
-        whose stem is not down, ends a run. Other signs between notes (a dot, a
-        custos, a clef change) do not.
+        The current clef fixes the note on a particular line: C is middle C (c4),
+        F is f3 and G is g4. Each staff line is two steps apart, and each letter
+        moves the note one step. The middle line is step 4, counting from the
+        bottom line as 0. Accidentals don't move a note, so only the letter counts.
         """
-        self.stem_runs = {}
-        run: list[dict] = []
-
-        def close():
-            if len(run) >= 3:
-                self.stem_runs[id(run[0])] = "start"
-                for ev in run[1:-1]:
-                    self.stem_runs[id(ev)] = "inside"
-                self.stem_runs[id(run[-1])] = "end"
-            run.clear()
-
-        for ev in self.events:
-            k = ev.get("kind")
-            if k == "note":
-                if ev.get("stem_up") is False and str(ev.get("dur") or "") in STEM_DOWN_OK:
-                    run.append(ev)
-                else:
-                    close()
-            elif k == "rest":
-                close()
-        close()
+        shape, line = self.stem_clef
+        shape = str(shape or "").upper()[:1]
+        clef_letter, clef_octave = {"C": ("c", 4), "F": ("f", 3), "G": ("g", 4)}[shape]
+        clef_pos = 2 * (int(line) - 1)
+        note_step = int(octave) * 7 + LETTERS.index(letter)
+        clef_step = clef_octave * 7 + LETTERS.index(clef_letter)
+        return clef_pos + note_step - clef_step == 4
 
     def flush_line(self):
         if self.cur_line:
@@ -500,7 +485,9 @@ class _MusicWriter:
     def write(self) -> dict:
         opening_clef_name = None
         first_clef = next((e for e in self.events if e.get("kind") == "clef"), None)
+        # The opening clef applies from the very first note, even if it is recorded later.
         if first_clef:
+            self.stem_clef = (first_clef.get("shape"), first_clef.get("line"))
             opening_clef_name = _clef_name(first_clef.get("shape"), first_clef.get("line"))
         else:
             opening_clef_name = "mensural-g"
@@ -538,7 +525,6 @@ class _MusicWriter:
         if first_clef:
             last_clef = (first_clef.get("shape"), first_clef.get("line"))
 
-        self._plan_stem_runs()
         length = Fr(0)
         lig_start_len = None
         pending_break_staff = None
@@ -561,6 +547,7 @@ class _MusicWriter:
             k = ev.get("kind")
             if k == "clef":
                 now = (ev.get("shape"), ev.get("line"))
+                self.stem_clef = now
                 if last_clef is None:
                     last_clef = now
                     if self.opening_clef == "inside":
@@ -786,9 +773,11 @@ class _MusicWriter:
             prefixes.append(f'\\once \\override Voice.Accidental.stencil = #(printed-accidental "{glyph}")')
             force = True
         dur_name = str(ev.get("dur") or "")
-        stem_run = self.stem_runs.get(id(ev))
-        if ev.get("stem_up") is False and dur_name in STEM_DOWN_OK and stem_run in (None, "start"):
-            prefixes.append(r"\stemDown" if stem_run == "start" else r"\once \stemDown")
+        # The default template draws middle-line stems upward. Only a middle-line
+        # note whose printed stem points down needs a command; LilyPond chooses
+        # the direction automatically for every note elsewhere on the staff.
+        if ev.get("stem_up") is False and dur_name in STEM_DOWN_OK and self._on_middle_line(letter, octave):
+            prefixes.append(r"\once \stemDown")
         if hide:
             prefixes.append(r"\once \set suggestAccidentals = ##t")
             prefixes.append(r"\once \omit AccidentalSuggestion")
@@ -837,8 +826,6 @@ class _MusicWriter:
         if lig_off:
             after.append(r"\]")
             self.lig_open = False
-        if stem_run == "end":
-            after.append(r"\stemNeutral")
         if self.attach_next:
             after.extend(self.attach_next)
             self.attach_next = []

@@ -1106,7 +1106,7 @@ class Reader:
                 self.next_event["stem_down"] = True
                 if not self.once:
                     # \stemDown without \once holds for every following note until
-                    # \stemNeutral or \stemUp (the exporter writes runs of stems down this way).
+                    # \stemNeutral or \stemUp (Lodovico no longer writes this form, but other files may use it).
                     self.stem_down_run = True
             elif not self.once:
                 self.stem_down_run = False

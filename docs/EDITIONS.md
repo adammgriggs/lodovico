@@ -178,6 +178,11 @@ Export LilyPond (.ly)…**) writes the current reading as a LilyPond 2.26 file.
 Saved presets are listed with `lodovico ly-templates list`.
 The music is defined above `\score` as `music = \relative … { ... }`; the staff
 inside the score only calls `\music`. Original note values, printed accidentals,
-rest heights and stem directions are kept. `editions/lilypond.py` is the reader
-used to check the file by reading it back.
+and rest heights are kept. A stem command, written as `\once \stemDown`, appears only
+before a note on the middle staff line whose printed stem points down. The default
+template draws middle-line stems upward, so an upward stem there needs no command.
+Notes elsewhere get no stem command, whichever way their printed stems point, and
+LilyPond chooses their direction automatically.
+`editions/lilypond.py` is the reader used to check the file by reading it back.
+It also reads `\stemDown … \stemNeutral` runs, which files written elsewhere may contain.
 

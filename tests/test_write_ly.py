@@ -167,7 +167,10 @@ def test_round_trip_and_lilypond_compile(tmp_path):
     assert spelled[0] == ("c", 5, 1)
     assert spelled[1] == ("c", 5, 1)
     assert notes[0].accid == "s"
-    assert any(e.stem_down for e in notes)
+    # F4 in the treble clef is the first space, not the middle line, so LilyPond
+    # chooses its stem direction automatically and no stem command is written.
+    assert not any(e.stem_down for e in notes)
+    assert "stemDown" not in text
     assert any(e.colored for e in notes)
     assert any("\\ligOn" in e.tags for e in notes) and any("\\ligOff" in e.tags for e in notes)
     # The file says staff-position 2. A semibreve rest hangs two positions above
