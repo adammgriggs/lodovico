@@ -654,6 +654,8 @@ Its freely shared scans are indispensable to this work: so many of the
 prints Lodovico is built to read are within reach only because of IMSLP's
 volunteers and contributors.
 
+None of IMSLP's material is part of Lodovico. No IMSLP scan or file is included in this repository, none was used to train Lodovico's readers, and Lodovico never downloads from IMSLP; it only links to it.
+
 Warm thanks also to [LilyPond](https://lilypond.org) and
 [MuseScore Studio](https://musescore.org), indispensable tools for engraving
 and editing music. Lodovico can export a MuseScore 3 file (`.mscz`) of a voice reading, and can import

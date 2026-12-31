@@ -256,6 +256,7 @@ function AboutSection() {
           whose freely shared scans make this work possible. So many of the prints studied with Lodovico are there
           because of its volunteers and contributors.
         </p>
+        <p>None of IMSLP's material is part of Lodovico: no IMSLP scan is included or used to train it.</p>
         <p>
           Warm thanks also to <a href="https://lilypond.org" target="_blank" rel="noopener noreferrer">LilyPond</a> and{" "}
           <a href="https://musescore.org" target="_blank" rel="noopener noreferrer">MuseScore Studio</a>, indispensable
