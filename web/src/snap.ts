@@ -178,11 +178,14 @@ export function validRestPositions(cls: string): readonly number[] {
   const base = (cls || "").endsWith(".colored") ? cls.slice(0, -8) : cls;
   switch (base) {
     case "rest.semibrevis": return [2, 4, 6, 8];
-    case "rest.brevis":
+    // A breve rest hangs from a line, so the top line is not offered.
+    case "rest.brevis": return [0, 2, 4, 6];
+    // Minim and shorter rests sit on a line, and prints do set them on the
+    // top line as well, so every line from the bottom to the top is allowed.
     case "rest.minima":
     case "rest.semiminima":
     case "rest.fusa":
-    case "rest.semifusa": return [0, 2, 4, 6];
+    case "rest.semifusa": return [0, 2, 4, 6, 8];
     case "rest.longa":
     case "rest.longa.perfecta":
     case "rest.longa.imperfecta": return [2, 4, 6];
