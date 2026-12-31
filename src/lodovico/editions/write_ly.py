@@ -43,11 +43,11 @@ from ..meaning import from_voice
 from ..meaning.score import PieceMetadata, _signature_map
 from .ly_template import (
     LyTemplate,
-    clean_comment,
     default_template,
     render_template,
     template_defines_col,
     template_defines_sa,
+    template_from_payload,
     voice_variable_name,
 )
 
@@ -935,12 +935,12 @@ def write_ly_text(voice: dict, *, title: str = "", label: str = "",
     if not notes_rests:
         raise E.UsageError("This reading has no notes or rests to export.")
 
-    tmpl = template if isinstance(template, LyTemplate) else default_template()
-    if isinstance(template, str):
-        tmpl = LyTemplate(text=template)
+    tmpl = template_from_payload(template)
     report = LyReport(path="")
-    title = clean_comment(title or (meta.header_title() if meta else "") or copied.get("title") or "Untitled")
-    label = clean_comment(label or (meta.part_name if meta else "") or copied.get("part") or "Voice")
+    # Title and voice stay as written; the template renderer cleans them for
+    # the comment or quoted string they sit in.
+    title = title or (meta.header_title() if meta else "") or copied.get("title") or "Untitled"
+    label = label or (meta.part_name if meta else "") or copied.get("part") or "Voice"
 
     opening_sig = _opening_signature(copied, meaning.voices[0].signature if meaning.voices else {})
     opening_mens = None
@@ -986,12 +986,23 @@ def write_ly_text(voice: dict, *, title: str = "", label: str = "",
     global_call = ""
     key_place = ""
     time_place = ""
+    src = tmpl.text or ""
     if tmpl.key_time == "global":
-        bits = info["global_bits"]
+        # In global mode the opening key and mensuration usually sit in the
+        # global variable. If the template has {{key}} or {{time}}, that item
+        # is written there instead, and only what remains goes into global.
+        bits = []
+        if info["key"] and "{{key}}" in src:
+            key_place = info["key"]
+        elif info["key"]:
+            bits.append("  " + info["key"])
+        if info["time"] and "{{time}}" in src:
+            time_place = "\n".join(p.strip() for p in str(info["time"]).split("\n") if p.strip())
+        elif info["time"]:
+            bits.extend("  " + p if not str(p).startswith("  ") else p for p in str(info["time"]).split("\n"))
         if bits:
             global_text = "global = {\n" + "\n".join(bits) + "\n}"
             global_call = "\\global"
-        # key/time placeholders stay empty in global mode unless asked; the global variable holds them.
 
     tempo = ""
     if tmpl.tempo:
@@ -1021,6 +1032,8 @@ def write_ly_text(voice: dict, *, title: str = "", label: str = "",
         "time-visibility": time_vis,
     }
     text = render_template(tmpl, values)
+    for note in tmpl.notices:
+        _warn(report, note)
     return text, report
 
 

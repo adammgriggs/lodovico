@@ -736,7 +736,7 @@ def cmd_export_ly(args) -> int:
     from .editions.write_ly import write_ly
     from .editions.write_mscz import voice_from_pages
     from .meaning import metadata_from_project
-    from .editions.ly_template import default_template
+    from .editions.ly_store import active_template, resolve_template
     proj = _open(args.project)
     pages = pages_for_export(proj, page=args.page, piece=getattr(args, "piece", None),
                              working=bool(getattr(args, "working", False)))
@@ -745,7 +745,8 @@ def cmd_export_ly(args) -> int:
     piece = proj.data.piece
     title = args.title or proj.data.title or (piece.imprint if piece else "") or "Untitled"
     label = args.label or meta.part_name or "Voice"
-    tmpl = default_template()
+    chosen = getattr(args, "template", None)
+    tmpl = resolve_template(chosen) if chosen else active_template()
     if getattr(args, "no_breaks", False):
         tmpl.breaks = False
     rep = write_ly(voice, args.out, title=title, label=label, metadata=meta, template=tmpl)
@@ -755,6 +756,26 @@ def cmd_export_ly(args) -> int:
     _out(args, rep.to_dict(), msg)
     return E.ExitCode.PARTIAL if rep.warnings else 0
 
+
+
+def cmd_ly_templates(args) -> int:
+    """List saved LilyPond export templates."""
+    from .editions.ly_store import list_templates
+    data = list_templates()
+    if args.json:
+        _out(args, data, "")
+        return 0
+    if getattr(args, "action", "list") != "list":
+        raise E.UsageError("The only ly-templates action is list.")
+    for item in data["templates"]:
+        flags = []
+        if item["id"] == data["active"]:
+            flags.append("in use")
+        if item.get("read_only"):
+            flags.append("built-in")
+        extra = f"  ({', '.join(flags)})" if flags else ""
+        print(f"{item['id']}  {item['name']}{extra}")
+    return 0
 
 
 def cmd_serve(args) -> int:
@@ -1002,7 +1023,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--title", default="", help="title in the file comment (default: the project's title)")
     sp.add_argument("--label", default="", help="voice name in the file comment (default: the project's part name)")
     sp.add_argument("--no-breaks", action="store_true", help="leave out the separate line-break variable")
+    sp.add_argument("--template", help="saved template name or id (default: the active preset)")
     sp.set_defaults(func=cmd_export_ly)
+
+    sp = common(sub.add_parser("ly-templates", help="list saved LilyPond export templates"))
+    sp.add_argument("action", nargs="?", default="list", choices=["list"], help="list the saved templates")
+    sp.set_defaults(func=cmd_ly_templates)
 
     sp = sub.add_parser("serve", help="start the Lodovico screens in your web browser (this computer only)")
     sp.add_argument("--host", default="127.0.0.1")

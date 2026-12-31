@@ -82,10 +82,11 @@ From the command line: `lodovico export-mscz "My project" voice.mscz`.
 
 `src/lodovico/editions/write_ly.py` uses the same meaning layer and writes a
 LilyPond file. The notes live in a variable above `\score`; the template in
-`editions/ly_template.py` only calls that variable. `editions/lilypond.py`
-reads LilyPond files back in.
+`editions/ly_template.py` only calls that variable. Saved presets live in
+`editions/ly_store.py`. `editions/lilypond.py` reads LilyPond files back in.
 
 From the command line: `lodovico export-ly "My project" voice.ly`.
+`lodovico ly-templates list` shows the saved presets.
 
 ## 8. The screens
 

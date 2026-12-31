@@ -13,6 +13,7 @@ import { JobsPanel, PagesPanel, ProjectPanel, RegionsPanel, ShortcutsPanel } fro
 import { PalettePanel } from "./paletteui";
 import { StaffPanel } from "./staffpane";
 import { ProgressDrawer } from "./progress";
+import { LilypondTemplateWindow } from "./panels/lilypond-template";
 import { forgetLayout, loadVocabulary, openProject, refresh } from "./project";
 import { getSettings, loadSettings } from "./settings";
 import { getState, setState, toast, useStore } from "./store";
@@ -88,6 +89,13 @@ async function start() {
     document.body.appendChild(progressHost);
   }
   render(<ProgressDrawer />, progressHost);
+  let lyHost = document.getElementById("ly-template");
+  if (!lyHost) {
+    lyHost = document.createElement("div");
+    lyHost.id = "ly-template";
+    document.body.appendChild(lyHost);
+  }
+  render(<LilypondTemplateWindow />, lyHost);
   loadVocabulary().catch(() => undefined); // symbol classes and licences, for the pickers
   createWorkspace(document.getElementById("dock")!, {
     pages: PagesPanel,

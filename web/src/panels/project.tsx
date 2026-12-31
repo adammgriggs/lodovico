@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, type Source } from "../api";
 import { exportLy, exportMscz, exportTraining, openProject, refresh, savePiece } from "../project";
+import { onLilypondTemplatesChanged, openLilypondTemplate, type LyPreset } from "./lilypond-template";
 import { getSettings } from "../settings";
 import { getState, showError, toast, useStore } from "../store";
 import { Workspaces } from "../workspace";
@@ -17,6 +18,18 @@ function ExportSection() {
   const [scope, setScope] = useState<"page" | "working" | "piece" | "all">("working");
   const [piece, setPiece] = useState("");
   const [busy, setBusy] = useState(false);
+  const [presets, setPresets] = useState<LyPreset[]>([]);
+  const [activeTemplate, setActiveTemplate] = useState("default");
+  const scopeBody = scope === "page" ? { page: pageId } : scope === "working" ? { working: true } : scope === "piece" ? { piece } : null;
+  useEffect(() => {
+    const load = () => {
+      api<{ active: string; templates: LyPreset[] }>("GET", "/api/lilypond-templates")
+        .then((r) => { setPresets(r.templates || []); setActiveTemplate(r.active || "default"); })
+        .catch(() => undefined);
+    };
+    load();
+    return onLilypondTemplatesChanged(load);
+  }, []);
   return (
     <section data-testid="export-mscz">
       <h4>Export</h4>
@@ -48,10 +61,25 @@ function ExportSection() {
         onClick={async () => {
           setBusy(true);
           try {
-            await exportLy(scope === "page" ? { page: pageId } : scope === "working" ? { working: true } : scope === "piece" ? { piece } : null);
+            await exportLy(scopeBody);
           } finally { setBusy(false); }
         }}>
         {busy ? "Exporting…" : "Export LilyPond (.ly)…"}
+      </button>
+      <label>Template
+        <select data-testid="ly-template-select" value={activeTemplate}
+          onChange={async (e) => {
+            const id = (e.target as HTMLSelectElement).value;
+            try {
+              await api("POST", "/api/lilypond-templates/active", { id });
+              setActiveTemplate(id);
+            } catch (err) { showError(err); }
+          }}>
+          {presets.map((p) => <option value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
+      <button type="button" data-testid="ly-template-btn" onClick={() => openLilypondTemplate(scopeBody)}>
+        LilyPond export template…
       </button>
     </section>
   );

@@ -3,6 +3,7 @@
 import { PALETTE } from "./palette";
 import { getSettings, updateSettings } from "./settings";
 import { getState } from "./store";
+import { lilypondTemplateOpen } from "./panels/lilypond-template";
 
 export type Action = { id: string; label: string; keys: string[]; mode?: "note" };
 
@@ -184,6 +185,8 @@ export function installKeyboard() {
         capturing(e);
         return;
       }
+      // The template window keeps Tab and Escape for itself.
+      if (lilypondTemplateOpen()) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) {
         if (e.key !== "Escape") return;

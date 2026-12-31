@@ -521,13 +521,19 @@ export async function exportMscz(scope: { page?: string | null; piece?: string |
   }
 }
 
-/** Download the current reading as a LilyPond .ly file (one staff, default template). */
-export async function exportLy(scope: { page?: string | null; piece?: string | null; working?: boolean } | null) {
+/** Download the current reading as a LilyPond .ly file (one staff).
+ * Ordinary export uses the active saved template. The template window can
+ * pass the working copy so an unsaved edit is what gets written. */
+export async function exportLy(
+  scope: { page?: string | null; piece?: string | null; working?: boolean } | null,
+  template?: { text: string; options: Record<string, unknown> } | null,
+) {
   try {
     const body: Record<string, unknown> = {};
     if (scope?.page) body.page = scope.page;
     if (scope?.piece) body.piece = scope.piece;
     if (scope?.working) body.working = true;
+    if (template) body.template = template;
     const r = await api<any>("POST", `/api/p/${handle()}/export/ly`, body, { timeout: 120_000 });
     const a = document.createElement("a");
     a.href = `/api/exports/${r.download}`;

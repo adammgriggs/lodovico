@@ -55,7 +55,8 @@ A one-page index of where things live. Lodovico is a work in progress
 | `underlay/learn.py` | Spelling and alignment corrections on the mutable profile |
 | `editions/write_mscz.py` | Thin MuseScore 3.6.2 writer on top of `meaning/` |
 | `editions/write_ly.py` | LilyPond writer: music as a variable above `\score`, default mensural template |
-| `editions/ly_template.py` | Default LilyPond template, placeholders and substitution |
+| `editions/ly_template.py` | LilyPond template placeholders, validation and substitution |
+| `editions/ly_store.py` | Saved LilyPond export presets in the user settings folder |
 | `editions/lilypond.py` | Read LilyPond files into a shared reading |
 | `service.py` | Starts the local web API: safety checks, shared tools, and `create_app()` |
 | `service_models.py` | Request bodies for the local web API |
@@ -82,6 +83,7 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `viewer/contextmenu.tsx` | Right-click menu on the facsimile and on symbol boxes |
 | `panels.tsx` | Re-exports the smaller panes so older imports keep working |
 | `panels/pages.tsx`, `panels/regions.tsx`, `panels/project.tsx`, `panels/jobs.tsx`, `panels/shortcuts.tsx`, `panels/rights.tsx` | One file per smaller pane: pages, regions and symbol corrections, project, jobs, shortcuts, and licences |
+| `panels/lilypond-template.tsx` | LilyPond export template window: presets, placement choices, preview |
 | `progress.tsx` | Tucked-away learning-progress drawer (metrics and profiles) |
 | `keymap.ts`, `palette.ts` | Shortcuts and the list of palette symbols, including the semifusa rest |
 | `paletteui.tsx` | Palette tab: notes and rests lined up by value, other signs in groups; filled glyphs drawn with fill alone |

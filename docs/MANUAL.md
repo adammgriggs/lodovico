@@ -340,10 +340,15 @@ pitches, and the printed signs.
 * In the screens: **Project › Export › Export LilyPond (.ly)…**
 * The same scope choices as MuseScore: This page, Working set, One
   piece, or Every page.
+* **Template:** chooses which saved house style ordinary export uses.
+* **LilyPond export template…** opens a window where you can edit that
+  house style, keep several named presets, and preview the current staff.
 * Or:
 
 ```text
 lodovico export-ly "Arcadelt" canto.ly --page p-0001
+lodovico export-ly "Arcadelt" canto.ly --template "My house style"
+lodovico ly-templates list
 ```
 
 The notes sit in a variable above the `\score` block, for example
@@ -354,6 +359,19 @@ their printed staff position when that is known. A hidden tempo is
 written for MIDI, and there is no `\midi` block. Original staff and
 page endings go in a separate `breaks` variable, not inside the music.
 `--no-breaks` leaves that variable out.
+
+The built-in preset is **Mensural diplomatic (default)**. It is
+read-only. You can copy it, change the copy, and keep as many as 50
+named presets. Saved presets belong to you, not to one project, and
+live in `lilypond-templates.json` in the Lodovico settings folder.
+**Use for export**, or the Template list in the Project pane, chooses
+the preset ordinary export writes. Export from the template window
+uses the working copy even if you have not saved it yet.
+
+In the template you can place `{{music}}`, `{{clef}}`, `{{title}}` and
+the other holes. Lodovico fills them once. The generated music is
+always written just above `\score`. Preview does not run LilyPond and
+does not write a file.
 
 The file is a way to take the reading into LilyPond. Check it against
 the source.

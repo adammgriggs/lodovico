@@ -229,11 +229,53 @@ class ExportMscz(BaseModel):
     label: str = Field(default="Voice", max_length=80)
 
 
+class LyTemplateOptions(BaseModel):
+    pitches: str = Field(default="relative", max_length=20)
+    opening_clef: str = Field(default="parallel", max_length=20)
+    key_time: str = Field(default="inside", max_length=20)
+    breaks: bool = True
+    tempo: bool = True
+
+
+class LyTemplateBody(BaseModel):
+    name: str = Field(default="", max_length=80)
+    text: str = Field(min_length=1, max_length=64 * 1024)
+    options: LyTemplateOptions | dict | None = None
+    uniquify: bool = False
+
+
+class LyTemplatePatch(BaseModel):
+    name: str | None = Field(default=None, max_length=80)
+    text: str | None = Field(default=None, max_length=64 * 1024)
+    options: LyTemplateOptions | dict | None = None
+
+
+class LyTemplateActive(BaseModel):
+    id: str = Field(min_length=1, max_length=40)
+
+
+class LyTemplateImport(BaseModel):
+    version: int = 1
+    name: str = Field(default="", max_length=80)
+    text: str = Field(min_length=1, max_length=64 * 1024)
+    options: LyTemplateOptions | dict | None = None
+
+
 class ExportLy(ExportMscz):
     label: str = Field(default="", max_length=80)
-    breaks: bool = True
+    breaks: bool | None = None
     staff: int | None = Field(default=None, ge=1)
     symbol: str | None = Field(default=None, max_length=40)
+    template_id: str | None = Field(default=None, max_length=40)
+    template: dict | None = None
+
+
+class PreviewLy(BaseModel):
+    page: str | None = Field(default=None, max_length=40)
+    staff: int | None = Field(default=None, ge=1)
+    symbol: str | None = Field(default=None, max_length=40)
+    template: dict | None = None
+    template_id: str | None = Field(default=None, max_length=40)
 
 
 class BookCreate(BaseModel):

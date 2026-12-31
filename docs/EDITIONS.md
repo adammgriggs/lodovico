@@ -173,8 +173,9 @@ opening it headless (`mscore -o out.pdf`). It is not tested against MuseScore 4.
 
 ## Export to LilyPond (`lodovico.editions.write_ly`)
 
-`lodovico export-ly PROJECT out.ly [--page p-0001]` (and **Project › Export ›
+`lodovico export-ly PROJECT out.ly [--page p-0001] [--template NAME_OR_ID]` (and **Project › Export ›
 Export LilyPond (.ly)…**) writes the current reading as a LilyPond 2.26 file.
+Saved presets are listed with `lodovico ly-templates list`.
 The music is defined above `\score` as `music = \relative … { ... }`; the staff
 inside the score only calls `\music`. Original note values, printed accidentals,
 rest heights and stem directions are kept. `editions/lilypond.py` is the reader

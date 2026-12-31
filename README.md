@@ -195,6 +195,8 @@ lodovico inspect "Arcadelt.lodovico"          # what a .lodovico file holds (not
 lodovico unpack "Arcadelt.lodovico" "Arcadelt copy"   # open it as a NEW project folder (also: lodovico open)
 lodovico export-mscz "Arcadelt" cantus.mscz --page p-0001   # MuseScore 3 file of the current reading
 lodovico export-ly "Arcadelt" canto.ly --page p-0001        # LilyPond file of the current reading
+lodovico export-ly "Arcadelt" canto.ly --template "My house style"
+lodovico ly-templates list                                 # saved LilyPond export presets
 lodovico install-check                                # confirm this copy installed properly
 lodovico serve                                     # local service (needs the [service] extra)
 
@@ -660,4 +662,4 @@ Warm thanks also to [LilyPond](https://lilypond.org) and
 [MuseScore Studio](https://musescore.org), indispensable tools for engraving
 and editing music. Lodovico can export a MuseScore 3 file (`.mscz`) of a voice reading, and can import
 both MuseScore and LilyPond editions, and can export LilyPond (`.ly`) from the
-Project pane. (Lodovico does not include or use any of their code.)
+Project pane, with saved export templates. (Lodovico does not include or use any of their code.)
