@@ -833,7 +833,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--pages", help="page numbers (e.g. 1-3,7) or ids (p-0001,p-0002); default all")
     sp.add_argument("--threshold", type=float, default=0.3, help="lowest confidence to suggest (0.05-0.95, default 0.3)")
     sp.add_argument("--recogniser", choices=["detector", "staff-ctc"], default=None,
-                    help="detector: the symbol-box model (default). staff-ctc: read each staff as one line of symbols")
+                    help="staff-ctc: read each staff as one line of symbols (default for new projects). detector: the symbol-box model")
     sp.add_argument("--remember", action="store_true", help="save --recogniser as this project's choice")
     sp.add_argument("--no-suggestions", action="store_true", help="only find; do not add suggested regions")
     sp.set_defaults(func=cmd_symbols)

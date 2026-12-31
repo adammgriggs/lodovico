@@ -6,7 +6,7 @@ analysis and looks only along the staves found there. Suggestions from the symbo
 have their own origin, so finding symbols again never removes the staff finder's
 suggestions, and the staff finder never removes symbol suggestions.
 
-The symbol-box reader is the default. The whole-staff reader can be chosen instead.
+The whole-staff reader is the default. The symbol-box reader can be chosen instead.
 Both read weights from the project's active profile when that profile has its own
 copy; the shipped ``base-mensural`` profile uses the packaged files. Checked or corrected
 staves are left alone.
@@ -50,7 +50,8 @@ def detect_symbols(project, page_id: str, *, replace: bool = True, threshold: fl
     pg = require_working_page(project, page_id)
     if not 0.05 <= float(threshold) <= 0.95:
         raise E.UsageError("The threshold must be between 0.05 and 0.95.")
-    which = recogniser or getattr(project.data, "recogniser", None) or "detector"
+    from .profiles import canonical_recogniser
+    which = canonical_recogniser(recogniser or getattr(project.data, "recogniser", None) or "staff-ctc")
     if which not in ("detector", "staff-ctc"):
         raise E.UsageError("The reader must be 'detector' (symbol boxes) or 'staff-ctc' (the whole staff).")
     rec = read_layout(project, page_id)

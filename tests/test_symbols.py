@@ -161,7 +161,7 @@ def test_symbols_become_suggestions_in_the_helper_process(project):
     pid = _page_with_staves(project)
     layout_sugg = {r.id for r in project.data.regions if r.status == "suggested"}
     assert layout_sugg
-    r = detect_symbols(project, pid)
+    r = detect_symbols(project, pid, recogniser="detector")
     assert r["found"] > 20 and r["suggested"] > 20 and r["staves"] == 5
     syms = [x for x in project.data.regions if x.origin == ORIGIN]
     assert syms and all(x.kind == "symbol" and x.status == "suggested" and x.cls in CLASSES for x in syms)
@@ -173,7 +173,7 @@ def test_symbols_become_suggestions_in_the_helper_process(project):
     rej, acc = syms[0], syms[1]
     ops.remove_regions(project, [rej.id])
     ops.set_status(project, [acc.id], "confirmed")
-    detect_symbols(project, pid)
+    detect_symbols(project, pid, recogniser="detector")
     again = [x for x in project.data.regions if x.origin == ORIGIN]
     assert not any(ops._iou((x.x, x.y, x.w, x.h), (rej.x, rej.y, rej.w, rej.h)) > 0.9 and x.status == "suggested"
                    for x in again)
@@ -211,7 +211,7 @@ def test_symbols_cli(tmp_path):
     r = run("symbols", proj)
     assert r.returncode != 0 and "Find the staves first" in r.stderr
     assert run("detect", proj).returncode == 0
-    r = run("symbols", proj, "--json")
+    r = run("symbols", proj, "--recogniser", "detector", "--json")
     assert r.returncode == 0, r.stderr
     rows = json.loads(r.stdout)
     assert rows[0]["found"] > 10
@@ -260,7 +260,7 @@ def test_symbols_stress_big_noisy_pages_under_a_small_memory_cap(tmp_path):
     for pg in proj.data.pages:
         t = time.monotonic()
         try:
-            r = detect_symbols(proj, pg.id)
+            r = detect_symbols(proj, pg.id, recogniser="detector")
             out[pg.label] = (r["found"], r["staves"], round(time.monotonic() - t, 1))
         except E.LodovicoError as e:
             assert not isinstance(e, E.WorkerCrashed), e.message

@@ -32,7 +32,7 @@ from pathlib import Path
 from .. import errors as E
 from ..fsio import atomic_write_bytes
 from ..model import clean_text, now_iso
-from .ctc import MODEL_DIR
+from .ctc import MODEL_DIR, is_retired_model
 from .strips import ABOVE, BELOW, HEIGHT, SPACE
 
 # The single name of the shipped profile. It was renamed from `base` to leave
@@ -52,6 +52,25 @@ WEIGHT_FILES = (
     # Retired files are included so that resetting a profile also removes them.
     "staff-ctc-1.onnx", "staff-ctc-1.json", "staff-ctc-1.pt",
 )
+# The current whole-staff reader. The description is copied last: if an upgrade
+# stops halfway, the old description remains and the next start tries again.
+STAFF_FILES = ("staff-ctc-2.onnx", "staff-ctc-2.pt",
+               "staff-ctc-replay.npz", "staff-ctc-replay.json", "staff-ctc-2.json")
+# Names saved by earlier versions for whole-staff readers that have been removed.
+RETIRED_READERS = frozenset(("staff-ctc-1", "staff-ctc-2", "staff-ctc-2-2026-12-31"))
+
+
+def canonical_recogniser(recogniser):
+    """Translate the name of a removed whole-staff reader into the current choice.
+
+    The two available choices remain the current whole-staff reader and the
+    symbol-box reader. Unknown values are left alone for the caller to refuse.
+    """
+    if isinstance(recogniser, str) and (
+            recogniser in RETIRED_READERS or recogniser.startswith("staff-ctc-1-")
+            or (recogniser.startswith("staff-ctc-2-") and recogniser != "staff-ctc")):
+        return "staff-ctc"
+    return recogniser
 _LOCK = threading.RLock()
 
 
@@ -196,25 +215,25 @@ def _read_json(path: Path) -> dict | None:
 
 
 def _baseline_benchmark() -> dict:
-    """The shipped accuracy card: symbol-box reader first, whole-staff reader beside it."""
+    """The shipped accuracy card, with the whole-staff reader as the default."""
     symbols = _read_json(MODEL_DIR / "symbols-1.json") or {}
     staff = _read_json(MODEL_DIR / "staff-ctc-2.json") or {}
     ev = symbols.get("eval") if isinstance(symbols.get("eval"), dict) else {}
     overall = ev.get("overall") if isinstance(ev.get("overall"), dict) else {}
     return {
-        "reader": "detector",
+        "reader": "staff-ctc",
         "symbols": {
             "model": symbols.get("version") or "symbols-1",
             "tagged": overall.get("tagged"),
             "matched_iou50": None,
             "class_accuracy_on_matched": overall.get("class_accuracy_on_matched"),
-            "note": "Frozen eval pages: the symbol-box reader is the one to use on a real page.",
+            "note": "Frozen eval pages. The symbol-box reader remains available as the second reader.",
         },
         "staff_ctc": {
             "model": staff.get("version") or "staff-ctc-2",
             "clean_token_accuracy": staff.get("clean_token_accuracy"),
             "real_val_token_accuracy": staff.get("real_val_token_accuracy"),
-            "note": "Kept selectable. Week 2's real-page check still favoured the symbol-box reader.",
+            "note": "The default whole-staff reader included with Lodovico. It will keep being improved.",
         },
         "recorded": _now(),
     }
@@ -300,7 +319,135 @@ def ensure_base() -> dict:
         return _ensure_base_unlocked()
 
 
+def _refresh_staff_weights(folder: Path) -> None:
+    """Put the installed whole-staff reader into a profile, writing its description last."""
+    for name in STAFF_FILES:
+        if (MODEL_DIR / name).is_file():
+            atomic_write_bytes(folder / name, (MODEL_DIR / name).read_bytes(),
+                               "update the shipped staff reader")
+
+
+def _keep_retired_files(folder: Path, names: list[str]) -> None:
+    """Move removed reader files into an unused backup folder within the same profile.
+
+    Personal profiles are never deleted during an upgrade. Keeping these files
+    aside means a person's earlier work is still on disk, although Lodovico no
+    longer reads music with it.
+    """
+    present = [folder / name for name in names if (folder / name).is_file()]
+    if not present:
+        return
+    backup = folder / "retired-readers"
+    try:
+        backup.mkdir(exist_ok=True)
+        # Copy everything before removing anything, so an interrupted move can
+        # be repeated. Choose another name if an earlier backup used this one.
+        moved = []
+        for src in present:
+            dest = backup / src.name
+            n = 1
+            while dest.exists():
+                if dest.read_bytes() == src.read_bytes():
+                    break
+                dest = backup / f"{src.stem}-{n}{src.suffix}"
+                n += 1
+            if not dest.exists():
+                shutil.copy2(src, dest)
+            moved.append(src)
+        for src in moved:
+            src.unlink()
+    except OSError as e:
+        raise E.storage_error_from_oserror(e, "keep the earlier reader files") from None
+
+
+def _migrate_personal_profiles() -> None:
+    """Bring every personal profile up to the current whole-staff reader.
+
+    First find all personal profile folders, including any missing from the
+    profile list. Replace copies of earlier shipped readers with the current
+    one. A reader that the person adapted using the current kind of network
+    stays as it is. A personal reader made with the removed first network is
+    moved into a backup folder in that same profile.
+
+    The profile keeps its identifier, name, symbol-box reader and training
+    history, so projects continue to use it. Blank profiles remain blank
+    because they are meant to learn without printed-music training.
+    """
+    packaged = _read_json(MODEL_DIR / "staff-ctc-2.json")
+    if not packaged or not (MODEL_DIR / "staff-ctc-2.onnx").is_file():
+        return
+    for folder in sorted(profiles_root().iterdir()):
+        if not folder.is_dir() or folder.is_symlink() or not re.fullmatch(r"pr-\d{4,9}", folder.name):
+            continue
+        record = _read_json(folder / PROFILE_JSON)
+        if not record or record.get("id") != folder.name:
+            continue
+        old_files = ["staff-ctc-1" + suffix for suffix in (".onnx", ".json", ".pt")]
+        adapted = folder / "staff-ctc-adapted.onnx"
+        retired_adapted = any((folder / ("staff-ctc-adapted" + suffix)).is_file()
+                              for suffix in (".onnx", ".json", ".pt")) and is_retired_model(adapted)
+        shipped = folder / "staff-ctc-2.onnx"
+        has_old = any((folder / name).is_file() for name in old_files)
+        has_shipped = any((folder / ("staff-ctc-2" + suffix)).is_file()
+                          for suffix in (".onnx", ".json", ".pt"))
+        saved = _read_json(folder / "staff-ctc-2.json")
+        blank = record.get("source_kind") == "blank"
+        needs_current = (
+            (has_shipped and (saved != packaged or not shipped.is_file()))
+            or (not blank and not has_shipped and (has_old or retired_adapted))
+        )
+        bench = record.get("benchmark")
+        bench_staff = bench.get("staff_ctc") if isinstance(bench, dict) else None
+        needs_record = (
+            isinstance(bench, dict) and (
+                (needs_current and bool(bench_staff))
+                or canonical_recogniser(bench.get("reader")) != bench.get("reader")
+            )
+        )
+        if not (has_old or retired_adapted or needs_current or needs_record):
+            continue
+
+        # Keep the person's own earlier learning before replacing it.
+        if retired_adapted:
+            _keep_retired_files(folder, ["staff-ctc-adapted" + suffix for suffix in (".onnx", ".pt", ".json")])
+        if needs_current:
+            if adapted.is_file():
+                # The person adapted the current kind of reader. Keep the
+                # reminder examples that belong to that personal adaptation.
+                for name in ("staff-ctc-2.onnx", "staff-ctc-2.pt", "staff-ctc-2.json"):
+                    if (MODEL_DIR / name).is_file():
+                        atomic_write_bytes(folder / name, (MODEL_DIR / name).read_bytes(),
+                                           "update the shipped staff reader")
+            else:
+                _refresh_staff_weights(folder)
+        if has_old:
+            # These named files were shipped copies, unless the person adapted
+            # them; keep them too so the upgrade loses no personal information.
+            _keep_retired_files(folder, old_files)
+
+        if needs_current and isinstance(bench, dict) and bench_staff:
+            record = dict(record)
+            bench = dict(bench)
+            # Preserve the accuracy of a personal adaptation that is still used.
+            if not adapted.is_file():
+                bench["staff_ctc"] = _baseline_benchmark()["staff_ctc"]
+            record["benchmark"] = bench
+        if isinstance(record.get("benchmark"), dict):
+            choice = record["benchmark"].get("reader")
+            if canonical_recogniser(choice) != choice:
+                record = dict(record)
+                record["benchmark"] = {**record["benchmark"], "reader": "staff-ctc"}
+        _write_profile(folder, record)
+
+
 def _ensure_base_unlocked() -> dict:
+    """Prepare the shipped profile and then upgrade any older personal profiles."""
+    record = _ensure_shipped_base()
+    _migrate_personal_profiles()
+    return record
+
+
+def _ensure_shipped_base() -> dict:
     folder = _base_folder()
     card_path = folder / PROFILE_JSON
     existing = _read_json(card_path) if card_path.is_file() else None
@@ -333,18 +480,37 @@ def _ensure_base_unlocked() -> dict:
     if existing and existing.get("id") == BASE_ID and existing.get("read_only") is True:
         # Refresh the shipped files if a reinstall brought newer weights, but
         # never let a caller rewrite the description of base-mensural.
-        # An existing base-mensural profile may predate the current whole-staff reader.
-        # Store the current shipped reader there so new branches start from it.
-        # Adaptations belonging to other profiles remain untouched.
-        if not (folder / "staff-ctc-2.onnx").is_file() and (MODEL_DIR / "staff-ctc-2.onnx").is_file():
-            for name in ("staff-ctc-2.onnx", "staff-ctc-2.json", "staff-ctc-2.pt",
-                         "staff-ctc-replay.npz", "staff-ctc-replay.json"):
-                if (MODEL_DIR / name).is_file():
-                    shutil.copy2(MODEL_DIR / name, folder / name)
+        # New personal profiles, resets and adaptation must start from the
+        # reader installed with this version of Lodovico.
+        packaged_card = _read_json(MODEL_DIR / "staff-ctc-2.json")
+        saved_card = _read_json(folder / "staff-ctc-2.json")
+        if packaged_card and (MODEL_DIR / "staff-ctc-2.onnx").is_file():
+            changed = (saved_card != packaged_card or not (folder / "staff-ctc-2.onnx").is_file())
+            if changed:
+                _refresh_staff_weights(folder)
+            if changed or (packaged_card.get("date") and (
+                    ((existing.get("benchmark") or {}).get("staff_ctc") or {}).get("model")
+                    != packaged_card.get("version")
+                    or (existing.get("benchmark") or {}).get("reader") != "staff-ctc")):
+                # Also finish the upgrade if an earlier start copied the weights
+                # but stopped before updating the profile description.
+                existing = dict(existing)
+                existing["benchmark"] = _baseline_benchmark()
+                existing["updated_at"] = _now()
+                _write_profile(folder, existing)
+        # The protected base profile has no personal weights. Remove any copies
+        # of earlier readers left there by an upgrade.
+        if (MODEL_DIR / "staff-ctc-2.onnx").is_file():
             for suffix in (".onnx", ".json", ".pt"):
                 old = folder / ("staff-ctc-1" + suffix)
                 if old.is_file():
                     old.unlink()
+            base_adapted = folder / "staff-ctc-adapted.onnx"
+            if base_adapted.with_suffix(".json").is_file() and is_retired_model(base_adapted):
+                for suffix in (".onnx", ".pt", ".json"):
+                    old = folder / ("staff-ctc-adapted" + suffix)
+                    if old.is_file():
+                        old.unlink()
         if not (folder / "symbols-1.onnx").is_file() and (MODEL_DIR / "symbols-1.onnx").is_file():
             _copy_packaged_weights(folder)
         return existing
@@ -470,7 +636,7 @@ def create_profile(*, name: str, description: str = "", parent_id: str | None = 
             parent = None
             kind = "blank"
             strip = default_strip_prep()
-            bench = {"reader": "detector", "note": "Blank profile: no accuracy yet.", "recorded": now}
+            bench = {"reader": "staff-ctc", "note": "Blank profile: no accuracy yet.", "recorded": now}
             trained = _blank_staff_weights(folder)
             if not trained:
                 bench["note"] = ("Blank profile. Untrained weights will be written when the "
@@ -681,10 +847,10 @@ def staff_weights(profile_id: str) -> Path | None:
     profile_id = _check_id(profile_id)
     folder = _profile_dir(profile_id)
     adapted = folder / "staff-ctc-adapted.onnx"
-    if adapted.is_file():
+    if adapted.is_file() and not is_retired_model(adapted):
         return adapted
     shipped = folder / "staff-ctc-2.onnx"
-    if profile_id != BASE_ID and shipped.is_file():
+    if profile_id != BASE_ID and shipped.is_file() and not is_retired_model(shipped):
         return shipped
     return None
 
@@ -694,6 +860,6 @@ def staff_train_weights(profile_id: str) -> Path | None:
     folder = _profile_dir(profile_id)
     for name in ("staff-ctc-adapted.pt", "staff-ctc-2.pt"):
         path = folder / name
-        if path.is_file():
+        if path.is_file() and not is_retired_model(path):
             return path
     return None

@@ -87,11 +87,15 @@ def test_musescore_uses_the_mensural_glyph():
 
 
 def test_staff_reader_token_numbers_did_not_move():
-    assert agnostic.class_index("note.minima@6") == 79
-    assert agnostic.class_index("barLine") == 484
-    assert agnostic.class_index("repeat.sign") == 486
-    assert agnostic.class_index("mensur.C.reversed.slash") == 487
-    assert agnostic.N_CLASSES == 491
+    # Saved readers depend on each shape keeping the same number.
+    shapes, _ = agnostic.encode_tokens([
+        "note.minima@6", "barLine", "repeat.sign", "mensur.C.reversed.slash"])
+    assert [agnostic.SHAPES[i - 1] for i in shapes] == [
+        "note.minima", "barLine", "repeat.sign", "mensur.C.reversed.slash"]
+    assert agnostic.SHAPE_INDEX["note.maxima"] == 1
+    assert agnostic.SHAPE_INDEX["note.minima"] == 5
+    assert agnostic.SHAPE_INDEX["proport.2"] == 42
+    assert agnostic.N_SHAPE_CLASSES == 43
 
 
 def test_overlapping_signs_collapse_and_the_gutter_is_dropped():

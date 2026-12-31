@@ -715,8 +715,8 @@ class ProjectData(_Strict):
     corrections: list[Correction] = Field(default_factory=list)
     rejections: list[Rejection] = Field(default_factory=list)
     # Which reader Find symbols uses, and whether this project may adapt a private copy.
-    # The symbol-box reader stays the default: Week 2's real-page check still favoured it.
-    recogniser: Literal["detector", "staff-ctc"] = "detector"
+    # New projects read each whole staff. The symbol-box reader remains available.
+    recogniser: Literal["detector", "staff-ctc"] = "staff-ctc"
     learn_recogniser: bool = False
     staff_checks: list[StaffCheck] = Field(default_factory=list)
     # Named recognition profile. The default is the read-only base-mensural
@@ -725,6 +725,15 @@ class ProjectData(_Strict):
     profile_id: str = Field(default_factory=_default_profile, max_length=20)
     # Printed lyric syllables, each linked to a note when alignment has run.
     underlay: list[UnderlaySyllable] = Field(default_factory=list)
+
+    @field_validator("recogniser", mode="before")
+    @classmethod
+    def _recogniser(cls, v):
+        # A saved project that names a removed whole-staff reader opens with
+        # the current one. A project that chose symbol boxes keeps that choice.
+        # Opening changes nothing on disk; the next save records the new name.
+        from .symbols.profiles import canonical_recogniser
+        return canonical_recogniser(v)
 
     @field_validator("profile_id")
     @classmethod

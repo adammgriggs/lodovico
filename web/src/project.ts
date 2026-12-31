@@ -572,7 +572,7 @@ export async function detectLayout(pageIds?: string[]) {
 // Symbol suggestions from the first (rough) symbol model; the page needs its staves first.
 export async function detectSymbols(pageIds?: string[]) {
   const h = handle();
-  const whole = getState().project?.reader?.recogniser === "staff-ctc";
+  const whole = (getState().project?.reader?.recogniser || "staff-ctc") === "staff-ctc";
   try {
     await api("POST", `/api/p/${h}/symbols`, { pages: pageIds ?? null });
     toast(pageIds && pageIds.length === 1 ? "Finding symbols on this page…" : "Finding symbols…",

@@ -31,8 +31,9 @@ A one-page index of where things live. Lodovico is a work in progress
 | `symbols/` | Find and name notation symbols |
 | `symbols/runner.py` | Run an ONNX model: ONNX Runtime if installed, otherwise the NumPy runner |
 | `symbols/numpy_onnx.py` | Built-in CPU runner used when ONNX Runtime is missing |
-| `symbols/run.py` | Find symbols on a project page and store suggestions |
-| `symbols/profiles.py` | Named recognition profiles: read-only `base-mensural`, branch, blank, rename |
+| `symbols/run.py` | Find symbols on a project page and store suggestions: whole-staff reader by default, symbol-box reader as the second choice |
+| `symbols/ctc.py` | Run the single included whole-staff reader, `staff-ctc-2`, and identify saved copies of removed readers |
+| `symbols/profiles.py` | Named recognition profiles: read-only `base-mensural`, branch, blank, rename; move saved profiles to the current whole-staff reader |
 | `symbols/learn.py` | Continuous learning on the active mutable profile |
 | `symbols/metrics.py` | Recognition counts, confused pairs, and timestamped snapshots |
 | `pitch/` | Staff position, clef, key signature, accidentals |

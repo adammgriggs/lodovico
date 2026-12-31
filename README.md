@@ -498,16 +498,31 @@ suggestions are dashed regions of kind "symbol" with a class and a confidence: a
 or reject (X) each one. Rejected ones are not suggested again, and finding staves again
 does not remove symbol suggestions.
 
-The model (`symbols-1`, 1.2 MB, ONNX, CPU) was trained on synthetic staves only. On the
+The symbol-box model (`symbols-1`, 1.2 MB, ONNX, CPU) was trained on synthetic
+staves only. On the
 frozen eval pages (74 symbols) it finds 76% of the symbols and gives 91% of those the
 right class. Notes do well; dots, accidentals, bar lines, custodes and mensuration signs
 are weak. Details, per-class figures and how it was trained: `docs/SYMBOL_MODEL.md`. The
 plan: `docs/SYMBOL_RECOGNITION_PLAN.md`. The hand-tagged evaluation set (101 symbols on
 four pages, split frozen by page) is in `tests/fixtures/symbols/`.
 
-A second reader, off unless you choose it, reads each staff as one line
-(`staff-ctc`). It names the shape and the staff position only; pitch and
-duration still come from the existing rules. A project can keep a private
+The default reader for new projects reads each staff as one line
+(`staff-ctc`, version `staff-ctc-2-real05-chunk17`). This is the whole-staff
+reader in the shipped `base-mensural` profile. Earlier whole-staff readers have
+been removed; the symbol-box reader (`symbols-1`) remains available as the
+second choice in the Reader menu. The whole-staff reader names the shape and the
+staff position only; pitch and duration still come from the existing rules.
+
+The new reader is more accurate on real prints than the previous candidate,
+but less accurate on the default-style synthetic test: 75.5% for shape and
+position together, down from 97.6% (77.3% for shape alone, down from 97.8%).
+On four real printed staff strips kept aside for checking, it scores 88.7% for
+shape and position together and 89.6% for shape alone (previous candidate:
+81.1% and 86.8%). On three strips from other real prints, it scores 73.3% and
+76.7% (previous candidate: 41.7% and 50.0%). The real-print sets are small, so
+check the suggestions against the page.
+
+A project can keep a private
 adapted copy, which is off by default and never changes the installed model.
 See `docs/STAFF_CTC.md`. To generate training strips in the default style with
 LilyPond 2.26, train the whole-staff reader, or turn LilyPond transcriptions of

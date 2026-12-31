@@ -1,7 +1,7 @@
 {
  "name": "staff-ctc-2",
- "version": "staff-ctc-2",
- "sha256": "28657167b9e3dfe66d656dd1323022c7c2cfe99c3cc71758cdc54c1b399bb609",
+ "version": "staff-ctc-2-real05-chunk17",
+ "sha256": "36644999535fc67f44cfc87bceca3ed650934819672016f986f7102b477ea16a",
  "file": "staff-ctc-2.onnx",
  "opset": 17,
  "input": {
@@ -19,26 +19,26 @@
  },
  "output": "shape_logits, time by shape class, class 0 is the CTC blank; pos_logits, time by staff position, 17 positions from -4 to 12",
  "parameters": 1310492,
- "steps": 8770,
- "max_steps": 25000,
- "patience": 6,
- "stop_reason": "max-seconds",
- "seed": 0,
+ "steps": 500,
+ "max_steps": 500,
+ "patience": 8,
+ "stop_reason": "max-steps",
+ "seed": 5017,
  "width": 512,
- "clean_token_accuracy": 0.6067,
- "clean_token_error_rate": 0.1527,
- "real_val_token_accuracy": 0.0336,
- "real_val_token_error_rate": 0.9542,
- "trained_on": "fresh synthetic strips from tools/symbols/synth.py (134400 strips drawn for training); 126 real printed staff strips from the 1597 Gabrieli print (Hoc tegitur), the 1617 Gabrieli print (Promptuarii musici), the 1610 Sinfonie (scans and labels themselves are not in git)",
- "not_trained_on": "MODE, JRP, SEILS, IMSLP, editorial accidentals, modern edition pictures; handwritten manuscripts; held-out validation strips",
+ "clean_token_accuracy": 0.0777,
+ "clean_token_error_rate": 0.9057,
+ "real_val_token_accuracy": 0.8868,
+ "real_val_token_error_rate": 0.1121,
+ "trained_on": "Started from the synthetic-only fresh01 chunk19 reader. Continued for 17 chunks of 500 steps on a mixture of 12 real printed strips labelled by the owner (about one quarter of each batch) and 7,200 default-style synthetic strips engraved with LilyPond (the rest of each batch). The real scans and labels are held privately and are not distributed with Lodovico.",
+ "not_trained_on": "MODE, JRP, SEILS, IMSLP, editorial accidentals, modern edition pictures; handwritten manuscripts; the 4 held-out real validation strips; the 3 held-out test2 strips; the 40 default-style synthetic test strips",
  "note": "Agnostic tokens (glyph shape and staff position). Pitch and duration are not in the network.",
  "phase": "B",
  "final_phase": "B",
- "best_step": 8500,
- "synthetic_val_token_accuracy": 0.5703,
- "synthetic_val_token_error_rate": 0.1847,
- "aged_token_accuracy": 0.525,
- "aged_token_error_rate": 0.2244,
+ "best_step": 250,
+ "synthetic_val_token_accuracy": 0.0697,
+ "synthetic_val_token_error_rate": 0.9044,
+ "aged_token_accuracy": 0.0597,
+ "aged_token_error_rate": 0.9029,
  "position_classes": 17,
  "shapes": [
   "note.maxima",
@@ -84,7 +84,7 @@
   "proport.3_2",
   "proport.2"
  ],
- "wall_seconds": 9420.4,
+ "wall_seconds": 258.4,
  "architecture": {
   "conv_channels": [
    32,
@@ -96,5 +96,97 @@
   "gru_layers": 2,
   "hidden": 192,
   "bidirectional": true
- }
+ },
+ "continued_from_step": 500,
+ "initial_learning_rate": 0.001,
+ "accuracy_method": "One minus the number of added, missing and wrong symbols, divided by the number of correct symbols; never below zero for each strip.",
+ "shape_accuracy": {
+  "clean": 0.2111,
+  "aged": 0.1603,
+  "synthetic": 0.1885,
+  "real": 0.8962
+ },
+ "paper_texture_fraction": 0.6,
+ "real_fraction": 0.25,
+ "lily_strips": 7200,
+ "lily_fraction": 1.0,
+ "lily_seen": 6000,
+ "display_name": "Lodovico whole-staff reader",
+ "date": "2026-12-31",
+ "bytes": 5243856,
+ "chosen_by": "Highest sum of full accuracy on the 4 real validation strips and the 3 test2 strips, among real05 chunks 1 to 18. Ties broken by the sum of shape accuracy on those two sets. The default-style test was not used for this choice.",
+ "training_recipe": {
+  "initial_model": "synthetic-only fresh01 chunk19, which had never seen real strips",
+  "learning_rate": 0.001,
+  "learning_rate_schedule": "starts at 0.001 each chunk and follows a cosine curve down to zero within the chunk",
+  "real_fraction": 0.25,
+  "synthetic_fraction": 0.75,
+  "real_training_strips": 12,
+  "real_training_labels": "Privately held labels checked by the owner",
+  "synthetic_set": "default-combined (5,400 strips) and default-v4 (1,800 strips)",
+  "synthetic_strips": 7200,
+  "synthetic_contents": "default-combined (default-v1, default-v2, default-v3; 5,400 strips) plus default-v4 (1,800 strips)",
+  "on_the_fly_generator": "not used for training strips; --lily-fraction 1 fills every place not taken by real strips",
+  "paper_crops": "Not applied: this stage used only real strips and saved LilyPond strips.",
+  "steps_per_chunk": 500,
+  "chunks_through_chosen": 17,
+  "steps_through_chosen": 8500,
+  "chosen_chunk_best_step": 250,
+  "batch": 16,
+  "seed": 5017
+ },
+ "scores": {
+  "real_val": {
+   "n": 4,
+   "full": 0.8868,
+   "shapes": 0.8962
+  },
+  "test2": {
+   "n": 3,
+   "full": 0.7333,
+   "shapes": 0.7667
+  },
+  "default_test": {
+   "n": 40,
+   "full": 0.7555,
+   "shapes": 0.7729
+  }
+ },
+ "held_out": "The 4 real validation strips and the 3 test2 strips were never used for training.",
+ "onnx_pytorch_check": {
+  "strips": 13,
+  "max_shape_logit_diff": 4.57763671875e-05,
+  "max_position_logit_diff": 2.86102294921875e-05,
+  "same_decoded_tokens": 13,
+  "note": "Compared on the 4 real validation strips, the 3 test2 strips and 6 default-test strips."
+ },
+ "summary": "The included whole-staff reader. It is the default for new projects and for the shipped base-mensural profile. The symbol-box reader remains available as a second choice.",
+ "comparison": {
+  "previous_candidate": {
+   "version": "staff-ctc-2-2026-12-31",
+   "scores": {
+    "real_val": {
+     "full": 0.811,
+     "shapes": 0.868
+    },
+    "test2": {
+     "full": 0.417,
+     "shapes": 0.5
+    },
+    "default_test": {
+     "full": 0.976,
+     "shapes": 0.978
+    }
+   }
+  },
+  "summary": "The new reader is more accurate on real prints than the previous candidate, but less accurate on the default-style synthetic test: 75.5% for shape and position together, down from 97.6% (77.3% for shape alone, down from 97.8%). On four real printed staff strips kept aside for checking, it scores 88.7% for shape and position together and 89.6% for shape alone (previous candidate: 81.1% and 86.8%). On three strips from other real prints, it scores 73.3% and 76.7% (previous candidate: 41.7% and 50.0%). The real-print sets are small, so check the suggestions against the page."
+ },
+ "test_sets": {
+  "real_val": "4 real printed staff strips, not used for training, used to choose this reader.",
+  "test2": "3 real printed staff strips from other prints, not used for training, used to choose this reader.",
+  "default_test": "40 synthetic strips in the default style, not used to choose this reader."
+ },
+ "synthetic_validation_note": "The clean, aged and synthetic validation figures come from synthetic drawings made by tools/symbols/synth.py. The included reader scores poorly on those drawings. It learned from LilyPond engravings and real printed strips. These figures are separate from the default-style synthetic test.",
+ "app_note": "The reported test scores measure the network and its decoder. The app also uses the width of a sign to distinguish breves from sharps, which can change some results.",
+ "future_work": "This reader will keep being improved."
 }

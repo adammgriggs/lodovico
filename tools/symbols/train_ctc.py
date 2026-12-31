@@ -809,10 +809,6 @@ def main() -> None:
         for name in (f"{MODEL_NAME}.onnx", f"{MODEL_NAME}.pt", f"{MODEL_NAME}.json",
                      "staff-ctc-replay.npz", "staff-ctc-replay.json"):
             (dest / name).write_bytes((out / name).read_bytes())
-        for suffix in (".onnx", ".pt", ".json"):
-            old = dest / ("staff-ctc-1" + suffix)
-            if old.is_file():
-                old.unlink()
         print(f"installed into {dest}", flush=True)
 
 

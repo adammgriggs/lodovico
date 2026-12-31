@@ -399,6 +399,31 @@ it, which may not be the mensuration sign printed on the page. Always
 check the result against the source. If the input is not a readable
 MuseScore file, it says so in one sentence and stops.
 
+## The included whole-staff reader
+
+New projects read each staff from left to right as a line, using the whole-staff
+reader `staff-ctc-2-real05-chunk17`. This reader is also the default in the
+shipped `base-mensural` profile. Earlier whole-staff readers have been removed.
+To use the second reader, choose **Symbol boxes** in the **Reader** menu of the
+Regions pane; choose **Whole staff** there to switch back.
+
+| Test set | New reader: shape and position | New reader: shape only | Previous candidate: shape and position | Previous candidate: shape only |
+| --- | ---: | ---: | ---: | ---: |
+| Four real printed staff strips used for checking | 88.7% | 89.6% | 81.1% | 86.8% |
+| Three real strips from prints not used for training | 73.3% | 76.7% | 41.7% | 50.0% |
+| Forty synthetic strips in the default style | 75.5% | 77.3% | 97.6% | 97.8% |
+
+The new reader scores higher on both sets of real prints than the previous
+candidate, but its score on the default-style synthetic test fell. It first
+learned from synthetic strips engraved with LilyPond, then continued with those
+strips mixed with 12 real printed strips, which are held privately.
+Check its suggestions against the page, especially because the real-print test
+sets are small.
+
+Existing projects and personal profiles are carried over automatically.
+See [STAFF_CTC.md](STAFF_CTC.md#upgrading-from-an-earlier-reader) for what happens
+to saved readers.
+
 ## Training the whole-staff reader
 
 You can create your own practice strips for the whole-staff reader. The

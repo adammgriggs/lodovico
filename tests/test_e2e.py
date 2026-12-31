@@ -472,6 +472,8 @@ def test_symbol_class_and_licence(page, server):
 
 def test_find_symbols_suggestions_accept_reject(page, server):
     path, hdl = make_fixture_project(server, "symbols", "bsb/frottole1-2r.jpg")
+    # This test checks the symbol-box reader, which remains available.
+    api(server, "PUT", f"/api/p/{hdl}/recogniser", json={"recogniser": "detector"}).raise_for_status()
     open_in_ui(page, path)
     page.click("[data-testid=detect]")
     page.wait_for_selector("[data-testid=stafflines] polyline", timeout=60000)
@@ -906,7 +908,7 @@ def test_staff_reader_choice_and_source_error(page, server):
     can be marked as a misreading or as a source error."""
     path, hdl = make_project(server, "reader-choice", 800, 400)
     state = api(server, "GET", f"/api/p/{hdl}").json()
-    assert state["reader"]["recogniser"] == "detector" and state["reader"]["learn"] is False
+    assert state["reader"]["recogniser"] == "staff-ctc" and state["reader"]["learn"] is False
     pg = state["pages"][0]["id"]
     made = api(server, "POST", f"/api/p/{hdl}/regions", json={
         "page": pg, "box": [40, 40, 20, 16], "kind": "symbol", "cls": "note.minima",

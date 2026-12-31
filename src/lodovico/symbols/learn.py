@@ -102,19 +102,22 @@ def _check_adapted(path: Path) -> tuple[bool, str]:
                "the original. You can reset it.")
     try:
         card = json.loads(card_path.read_text(encoding="utf-8"))
+        from .ctc import is_retired_model
+        if is_retired_model(path):
+            return False, ("This project has a saved copy of an earlier whole-staff reader, which Lodovico "
+                           "no longer uses. It now uses the current whole-staff reader.")
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         if not isinstance(card, dict) or card.get("sha256") != digest:
             return False, damaged
         base = card.get("base")
-        # Existing profiles may still hold a copy made from the previous reader.
         # Adapted copies name staff-ctc-2. Blank profiles name "blank".
-        if base not in ("staff-ctc-2", "staff-ctc-1", "blank", None) and card.get("name") not in (
+        if base not in ("staff-ctc-2", "blank", None) and card.get("name") not in (
                 "staff-ctc-adapted", "staff-ctc-blank", "staff-ctc-2"):
             return False, damaged
-        if base in ("staff-ctc-2", "staff-ctc-1") or card.get("name") == "staff-ctc-adapted" or base == "blank":
+        if base == "staff-ctc-2" or card.get("name") == "staff-ctc-adapted" or base == "blank":
             return True, ""
         # A copied shipped file is not an "adapted" copy.
-        if card.get("name") in ("staff-ctc-2", "staff-ctc-1") or card.get("version") in ("staff-ctc-2", "staff-ctc-1"):
+        if card.get("name") == "staff-ctc-2" or card.get("version") == "staff-ctc-2":
             return False, ""
         return True, ""
     except (OSError, ValueError, TypeError):
@@ -229,6 +232,10 @@ def _clear_legacy(project, source_id: str | None) -> list[str]:
 
 
 def set_reader(project, *, recogniser: str | None = None, learn: bool | None = None) -> dict:
+    # Saved scripts may still name an earlier whole-staff reader. Use the
+    # current whole-staff reader for those requests.
+    from .profiles import canonical_recogniser
+    recogniser = canonical_recogniser(recogniser)
     if recogniser is not None and recogniser not in ("detector", "staff-ctc"):
         raise E.UsageError("The reader must be 'detector' (symbol boxes) or 'staff-ctc' (the whole staff).")
     if learn is not None and not isinstance(learn, bool):
@@ -587,8 +594,9 @@ def _initial_weights(project, source_id: str) -> bytes:
             return profile_pt.read_bytes()
         except OSError:
             pass
+    from .ctc import is_retired_model
     adapted = project.path / "models" / source_id / ADAPTED_PT
-    if adapted.is_file():
+    if adapted.is_file() and not is_retired_model(adapted):
         try:
             return adapted.read_bytes()
         except OSError:

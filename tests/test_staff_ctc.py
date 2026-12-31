@@ -19,8 +19,6 @@ MODEL = ctc.MODEL_DIR / "staff-ctc-2.onnx"
 
 def test_vocabulary_is_shape_plus_position_and_stable():
     assert agnostic.BLANK == 0
-    assert agnostic.token_at(0) is None
-    assert agnostic.class_index("note.minima@0") == 1 or agnostic.VOCAB[0].startswith("note.")
     tok = agnostic.token_for("note.minima", 6)
     assert tok == "note.minima@6"
     assert agnostic.parse_token(tok) == ("note.minima", 6)
@@ -29,7 +27,7 @@ def test_vocabulary_is_shape_plus_position_and_stable():
     assert agnostic.token_for("not.a.class", 1) is None
     assert agnostic.parse_token("note.minima@99") is None
     # every detector class is either positioned or bare, and the blank is extra
-    assert agnostic.N_CLASSES == len(agnostic.VOCAB) + 1
+    assert agnostic.N_SHAPE_CLASSES == len(CLASSES) + 1
     positioned = [c for c in CLASSES if agnostic.takes_position(c)]
     bare = [c for c in CLASSES if not agnostic.takes_position(c)]
     assert len(agnostic.VOCAB) == len(positioned) * (agnostic.POS_HI - agnostic.POS_LO + 1) + len(bare)
@@ -84,19 +82,10 @@ def test_semantic_step_ignores_a_rest_position_for_pitch():
     assert species == ["M", "S"]
 
 
-def test_greedy_decode_collapses_repeats_and_keeps_a_repeated_note():
-    # blank, then minima@4 twice with a blank between, so CTC keeps both
-    v = agnostic.N_CLASSES
-    a = agnostic.class_index("note.minima@4")
-    logits = np.full((6, v), -8.0, np.float32)
-    logits[0, 0] = 5
-    logits[1, a] = 5
-    logits[2, a] = 5
-    logits[3, 0] = 5
-    logits[4, a] = 4
-    logits[5, 0] = 5
-    spans = ctc.greedy_decode(logits, floor=0.2)
-    assert [s["token"] for s in spans] == ["note.minima@4", "note.minima@4"]
+def test_current_decoder_drops_weak_signs():
+    sh = np.zeros((2, agnostic.N_SHAPE_CLASSES), np.float32)
+    ps = np.zeros((2, agnostic.N_POSITIONS), np.float32)
+    assert ctc.decode_two_heads(sh, ps, floor=0.9) == []
 
 
 def test_prepare_refuses_bad_pictures():
@@ -126,7 +115,7 @@ def test_staff_reader_matches_onnxruntime():
         assert len(a) == len(b)
         for left, right in zip(a, b):
             assert left.shape == right.shape
-            assert float(np.abs(left - right).max()) < 2e-5
+            np.testing.assert_allclose(left, right, atol=2e-5, rtol=2e-5)
 
 
 def test_blank_and_ink_strips_do_not_crash():

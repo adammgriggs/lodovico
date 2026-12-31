@@ -366,10 +366,10 @@ export function RegionsPanel() {
         <button onClick={() => detectSymbols([pageId])} data-testid="detect-symbols-panel"
           title="Suggest notation symbols along the staves found">Find symbols</button>
         <label class="toggle">Reader
-          <select data-testid="recogniser" value={project.reader?.recogniser || "detector"}
+          <select data-testid="recogniser" value={project.reader?.recogniser || "staff-ctc"}
             onChange={(e) => setReader({ recogniser: (e.target as HTMLSelectElement).value as "detector" | "staff-ctc" })}>
-            <option value="detector">Symbol boxes</option>
             <option value="staff-ctc">Whole staff</option>
+            <option value="detector">Symbol boxes</option>
           </select>
         </label>
         <label class="toggle" title="The recognition weights this project uses. Switching does not copy or train anything.">

@@ -28,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .agnostic import N_POSITIONS, N_SHAPE_CLASSES, POS_LO, SHAPES, takes_position, token_at, token_for
+from .agnostic import N_POSITIONS, N_SHAPE_CLASSES, POS_LO, SHAPES, takes_position, token_for
 from .detector import ModelError, _runtime
 from .semantic import symbols_from_spans
 from .strips import HEIGHT
@@ -60,6 +60,57 @@ def read_card(path: Path) -> dict:
     return obj
 
 
+def retired_reader(card: dict | None) -> bool:
+    """True when a description names the first whole-staff reader, which was removed."""
+    if not isinstance(card, dict):
+        return False
+    for key in ("base", "name", "version"):
+        value = card.get(key)
+        if isinstance(value, str) and (value == "staff-ctc-1" or value.startswith("staff-ctc-1-")):
+            return True
+    return False
+
+
+def is_retired_model(path: Path) -> bool:
+    """Recognise a saved copy of the removed first whole-staff reader.
+
+    Most copies say which reader they came from in their description. Older
+    untrained copies did not, so the saved weights are also checked for the
+    names of the two output layers used by the current reader. This check only
+    identifies the file; it never runs the removed reader.
+    """
+    try:
+        card = json.loads(card_path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        card = None
+    if retired_reader(card):
+        return True
+    if not isinstance(card, dict):
+        return False
+    onnx_path = path.with_suffix(".onnx")
+    key = None
+    try:
+        if onnx_path.is_file():
+            st = onnx_path.stat()
+            key = (str(onnx_path), st.st_mtime_ns, st.st_ctime_ns, st.st_size)
+            if key not in _RETIRED_CACHE:
+                data = onnx_path.read_bytes()
+                # Only an actual older network is retired; damaged files keep
+                # their usual warning about damaged readers.
+                old = b"shape_head.weight" not in data and b"shape_head_w" not in data \
+                    and b"staff-ctc" in data and b"shape_logits" not in data
+                if len(_RETIRED_CACHE) > 128:
+                    _RETIRED_CACHE.clear()
+                _RETIRED_CACHE[key] = old
+            return _RETIRED_CACHE[key]
+    except OSError:
+        return False
+    return False
+
+
+_RETIRED_CACHE: dict = {}
+
+
 def load(path: Path | None = None, threads: int = 2):
     """Return (session, card). The checksum must match. A bad file is a ModelError."""
     path = path or (MODEL_DIR / BASE_NAME)
@@ -75,13 +126,26 @@ def load(path: Path | None = None, threads: int = 2):
     if hashlib.sha256(data).hexdigest() != card.get("sha256"):
         raise ModelError("The staff reader file is damaged (its checksum does not match).",
                          "Reinstall Lodovico, or reset the adapted reader. See docs/STAFF_CTC.md.")
+    retired = ModelError("This saved reader belongs to an earlier version of Lodovico and is no longer supported.",
+                         "Lodovico uses the current whole-staff reader instead. See docs/STAFF_CTC.md.")
+    if retired_reader(card):
+        raise retired
     try:
-        return _runtime(data, threads), card
+        sess = _runtime(data, threads)
     except ModelError:
         raise
     except Exception as e:  # noqa: BLE001 - a broken runtime becomes a plain message
         raise ModelError("The staff reader could not be loaded.",
                          "Reinstall Lodovico, or see docs/STAFF_CTC.md.", detail=repr(e)[:300]) from None
+    # Refuse a removed reader before any staff is read, so the caller can turn
+    # to the reader that comes with Lodovico.
+    if hasattr(sess, "get_outputs"):
+        outputs = sess.get_outputs()
+    else:
+        outputs = getattr(sess, "outputs", None)
+    if outputs is not None and len(outputs) != 2:
+        raise retired
+    return sess, card
 
 
 def prepare_strip(image) -> np.ndarray:
@@ -118,54 +182,6 @@ def prepare_strip(image) -> np.ndarray:
         a = np.pad(a, ((0, 0), (0, pad)), constant_values=255)
     x = (1.0 - a.astype(np.float32) / 255.0)
     return x[None, None]
-
-
-def greedy_decode(logits: np.ndarray, *, floor: float = 0.0) -> list[dict]:
-    """CTC greedy decode. ``logits`` is ``(time, classes)`` with class 0 the blank.
-
-    Repeated classes collapse. A token is kept when its mean probability over
-    the frames that produced it is at least ``floor``.
-    """
-    if not isinstance(logits, np.ndarray) or logits.ndim != 2 or logits.shape[1] < 2:
-        raise ModelError("The staff reader returned something unexpected.")
-    if logits.shape[0] > 8192:
-        raise ModelError("The staff is too long for the reader.")
-    if not np.isfinite(logits).all():
-        raise ModelError("The staff reader returned a number it cannot use.")
-    z = logits - logits.max(axis=1, keepdims=True)
-    p = np.exp(np.clip(z, -60, 60))
-    p /= np.maximum(p.sum(axis=1, keepdims=True), 1e-12)
-    chosen = p.argmax(axis=1)
-    spans: list[dict] = []
-    cur: dict | None = None
-    prev = 0
-    for t, c in enumerate(int(v) for v in chosen.tolist()):
-        if c == 0:
-            if cur is not None:
-                spans.append(cur)
-                cur = None
-            prev = 0
-            continue
-        if c == prev and cur is not None:
-            cur["t1"] = t
-            cur["ps"].append(float(p[t, c]))
-            continue
-        if cur is not None:
-            spans.append(cur)
-        tok = token_at(c)
-        cur = {"token": tok, "t0": t, "t1": t, "ps": [float(p[t, c])]} if tok else None
-        prev = c
-    if cur is not None:
-        spans.append(cur)
-    out = []
-    for sp in spans:
-        if not sp or not sp.get("token"):
-            continue
-        score = float(np.mean(sp["ps"]))
-        if score < floor:
-            continue
-        out.append({"token": sp["token"], "t0": int(sp["t0"]), "t1": int(sp["t1"]), "score": score})
-    return out
 
 
 def _array2(logits) -> np.ndarray:
@@ -235,14 +251,9 @@ def read_strip(sess, strip: np.ndarray, *, floor: float = 0.15) -> list[dict]:
         outputs = sess.run(None, {"strip": x})
     except Exception as e:  # noqa: BLE001 - the runner's own errors become a plain message
         raise ModelError("The staff reader could not read this staff.", detail=str(e)[:300]) from None
-    if len(outputs) == 2:
-        spans = decode_two_heads(outputs[0], outputs[1], floor=floor)
-    elif len(outputs) == 1:
-        # A profile saved by an earlier version still contains the old combined
-        # answers. Keep reading it until that profile is reset or adapted again.
-        spans = greedy_decode(_array2(outputs[0]), floor=floor)
-    else:
+    if len(outputs) != 2:
         raise ModelError("The staff reader returned something unexpected.")
+    spans = decode_two_heads(outputs[0], outputs[1], floor=floor)
     spans = _separate_breve_and_sharp(spans, strip)
     return symbols_from_spans(spans, strip.shape[1], stride=WIDTH_STRIDE)
 

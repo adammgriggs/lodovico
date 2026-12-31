@@ -14,12 +14,12 @@ The CTC blank is class 0 and is not a token.
 A coloured breve is its own shape, ``note.brevis.colored``, not a plain breve
 with a flag. The whole-staff reader is trained to name that token.
 
-The second whole-staff reader names the shape and the staff position separately.
+The whole-staff reader names the shape and the staff position separately.
 Its shape list contains every class in CLASSES, after the blank at index 0.
-At the bottom of this module the existing token strings are split into those
-two answers. Decoding joins the answers back into the same strings, so the
-later musical interpretation is unchanged. The older combined numbering is
-kept for callers that still use it.
+At the bottom of this module the token strings are split into those two answers.
+Decoding joins the answers back into the same strings, so the later musical
+interpretation is unchanged. VOCAB lists all valid token strings and is used to
+check symbols; the network itself numbers only the separate shapes and positions.
 
 Nothing here is copied from another optical-music program.
 """
@@ -63,8 +63,6 @@ def _build() -> tuple[str, ...]:
 
 VOCAB: tuple[str, ...] = _build()
 VOCAB_INDEX: dict[str, int] = {t: i for i, t in enumerate(VOCAB)}
-# Model output width: blank, then one column per agnostic token.
-N_CLASSES = 1 + len(VOCAB)
 BLANK = 0
 
 
@@ -105,22 +103,7 @@ def parse_token(token: str) -> tuple[str, int | None] | None:
     return None
 
 
-def class_index(token: str) -> int | None:
-    """Model class (blank is 0). None when the token is not in the vocabulary."""
-    i = VOCAB_INDEX.get(token)
-    return None if i is None else i + 1
-
-
-def token_at(index: int) -> str | None:
-    """Model class -> token. 0 and anything out of range are not tokens."""
-    if not isinstance(index, int) or isinstance(index, bool):
-        return None
-    if index <= 0 or index > len(VOCAB):
-        return None
-    return VOCAB[index - 1]
-
-
-# Separate shape vocabulary used by staff-ctc-2. The blank (0) marks gaps
+# Shape vocabulary used by staff-ctc-2. The blank (0) marks gaps
 # between signs and separates two identical neighbouring signs.
 SHAPES: tuple[str, ...] = tuple(CLASSES)
 SHAPE_INDEX: dict[str, int] = {c: i + 1 for i, c in enumerate(SHAPES)}

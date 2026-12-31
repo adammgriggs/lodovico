@@ -1,8 +1,9 @@
 # Reading a whole staff
 
 Lodovico has two ways to read the symbols on a staff. You choose which one to use.
-The choice is kept with the project. The original choice, and the one that stays
-unless you change it, is the symbol-box reader (`symbols-1`).
+The choice is kept with the project. New projects use the whole-staff reader
+(`staff-ctc-2`), which is also the default in the shipped `base-mensural` profile.
+The symbol-box reader (`symbols-1`) remains available as the second choice.
 
 ## The two readers
 
@@ -23,18 +24,19 @@ trained with CTC on a line of music) and in the agnostic / semantic distinction
 discussed for systems such as MuRET. The program here was written from scratch.
 No code, model or page from MuRET, Audiveris or Aruspix was copied or consulted.
 
-## How to turn it on
+## How to choose a reader
 
 In the screens, the Regions pane has a **Reader** menu:
 
-* **Symbol boxes** — the original reader.
-* **Whole staff** — the line reader.
+* **Whole staff** — the default reader, which reads each staff as a line.
+* **Symbol boxes** — the second reader, which finds each sign separately.
 
 Or from the command line:
 
 ```bash
 lodovico staff-ctc use PROJECT staff-ctc
-lodovico symbols PROJECT --recogniser staff-ctc
+lodovico staff-ctc use PROJECT detector
+lodovico symbols PROJECT --recogniser detector
 ```
 
 `--recogniser` applies to that one run. Add `--remember` to save the choice in
@@ -43,6 +45,25 @@ whether adaptation is on, and whether this project has its own adapted copy.
 
 The line reader ignores staves you have already checked or corrected. It will
 not replace those.
+
+## Upgrading from an earlier reader
+
+There is now only one included whole-staff reader. Earlier whole-staff readers
+have been removed. When Lodovico starts after an upgrade, projects that name an
+earlier whole-staff reader use the new one. The saved project records this change
+the next time you save it. Existing projects that chose **Symbol boxes** keep
+that choice, because the symbol-box reader is still available.
+
+The shipped `base-mensural` profile receives the new reader automatically.
+Personal profiles keep their names, their links to projects, their training
+history and their symbol-box weights. Copies of earlier shipped whole-staff
+readers inside personal profiles are replaced by the new reader. If you adapted
+a personal reader from the previous two-part network, that personal adaptation
+is still used; choose **Reset reader** to replace it with the new reader.
+Personal readers made with the first whole-staff network can no longer run.
+Their files are kept, unused, in the `retired-readers` folder inside the same
+profile, and the profile switches to the new reader. An untrained blank profile
+remains untrained.
 
 ## How staff-ctc-2 reads a staff
 
@@ -66,27 +87,33 @@ have no staff position and are left out of that second part.
 
 ## What it was trained on
 
-The reader learns a curriculum. First, in phase A, it sees only synthetic staves
-drawn by `tools/symbols/synth.py` (Bravura and our own period shapes for the signs,
-Cormorant Garamond for the words under the staff). Six worker processes draw new
-staves for every batch of 16. Half are clean and half imitate aged paper. They
-vary in spacing, ink weight, staff-line thickness, slight tilt and curl, noise,
-and breaks in the ink. Flats, sharps and naturals use sixteenth-century printed
-shapes; the natural is a square form with tall upright strokes. The drawings
-also keep the four difficult cases from the Sinfonie 1610 trial: a fusa flag
-beside a minim head, runs of rests, a coloured breve, and a breve next to a sharp.
+The included whole-staff reader is **Lodovico whole-staff reader**, version
+**staff-ctc-2-real05-chunk17**, dated 31 December 2026.
 
-Phase B begins when accuracy on the fixed synthetic validation set reaches 60%,
-or after 8,000 steps. That set contains 200 clean and 200 aged synthetic staves
-drawn independently of training. In phase B, real printed strips make up one
-fifth of each batch. The real strips come from the owner's 1610 Sinfonie page
-and the 1597 and 1617 Gabrieli prints. Those scans and transcriptions stay
-outside git. Training reads only the printed signs: in the LilyPond file,
+It first learned only from synthetic staff strips engraved with LilyPond. It
+then continued for 17 runs of up to 500 steps, using a mixture of real and
+synthetic strips. The chosen weights were saved halfway through the seventeenth
+run. About one quarter of each batch in this second stage came from 12 real
+printed strips labelled by hand. The other three quarters came from 7,200
+synthetic strips in the default style. Four real strips were kept aside for
+checking, and three more from other prints were added as a further check.
+None of these seven real strips was used for training. The real scans and their
+labels are held privately and are not distributed with Lodovico.
+
+Training tools can also draw new synthetic staves with `tools/symbols/synth.py`
+(Bravura and our own period shapes for the signs, Cormorant Garamond for the
+words under the staff). These vary in spacing, ink weight, staff-line thickness,
+slight tilt and curl, noise, and breaks in the ink. By default, the training
+tool first uses only synthetic staves (phase A), then adds real printed staves
+(phase B).
+
+Training reads only the printed signs: in the LilyPond file,
 `\sa` is a printed accidental; `\ed`, `\rpt` and the modern edition pictures
 are never labels. In the MuseScore transcription, only explicitly written
 accidentals become labels. A held-out split of real staves measures accuracy.
 
-No page from MODE, JRP, SEILS or IMSLP was used. The file is `staff-ctc-2`.
+No page from MODE, JRP, SEILS or IMSLP was used. The files are named `staff-ctc-2`;
+the description in `staff-ctc-2.json` records the version and date.
 When ONNX Runtime is not installed (as on the newest Python, until a wheel
 exists), the same file runs through Lodovico's own NumPy reader.
 
@@ -166,17 +193,38 @@ outside the repository.
 
 ## Results of staff-ctc-2
 
-Training stopped at the time limit after 8,770 steps. The packaged model is the
-best checkpoint, from step 8,500 in phase B. On fresh synthetic staves it reads
-57.0% of symbols correctly (60.7% clean, 52.5% aged). On the 45 held-out real
-printed strips it reads 3.36% correctly. The previous staff-ctc-1 read 15.9% of
-synthetic symbols and 1.5% of real-print symbols. This reader is therefore still
-experimental, and the symbol-box reader remains the default.
+The included reader improves on real prints compared with the previous
+candidate, which was proposed but not merged into the main version of Lodovico.
+Its score on the default-style synthetic test fell.
+
+| Test set | New reader: shape and position | New reader: shape only | Previous candidate: shape and position | Previous candidate: shape only |
+| --- | ---: | ---: | ---: | ---: |
+| Four real printed staff strips used for checking | 88.7% | 89.6% | 81.1% | 86.8% |
+| Three real strips from prints not used for training | 73.3% | 76.7% | 41.7% | 50.0% |
+| Forty synthetic strips in the default style | 75.5% | 77.3% | 97.6% | 97.8% |
+
+The full score requires both the shape and the position on the staff to be
+correct. The scores count added, missing and wrong symbols against the number
+of symbols in the correct reading. This version was chosen from 18 training runs
+by adding together its full scores on the four checking strips and the three
+additional real strips. The default-style synthetic test did not influence that
+choice. Because both real-print sets helped choose the reader, and because both
+are small, results on other pages may be lower. Always check its suggestions
+against the page.
+
+These figures measure the network and its decoder. In the app, an extra check
+uses the width of a sign to distinguish breves from sharps, and can change some
+of the results.
+
+The model description also records results on another, older set of synthetic
+drawings made by `tools/symbols/synth.py`. The included reader is much weaker
+on those drawings: 7.8% for clean drawings and 6.0% for aged ones. It learned
+from LilyPond engravings and real prints rather than from that older drawing
+style.
 
 The network has 1,310,492 learned values. Its portable ONNX file is 5,243,856
-bytes (about 5.0 MiB), and its PyTorch file is 5,250,761 bytes. The NumPy runner
-took a median of 34.5 ms to run the network on one real printed strip, 528 pixels
-wide and reduced to 64 pixels high.
+bytes (about 5.0 MiB), and its PyTorch file is 5,250,761 bytes. Both come with
+Lodovico as ordinary files inside the package; no separate download is needed.
 
 ## Adapting a project (off unless you turn it on)
 
@@ -197,7 +245,7 @@ While that is on, and the whole-staff reader is the one selected:
   alphabet.
 * It then reads again only the staves you have **not** checked and **not**
   corrected.
-* The result is a file in the project's `models/` folder. The installed
+* The result is a file in the active recognition profile's folder. The installed
   `staff-ctc-2` file is never modified.
 
 **Reset reader** (or `lodovico staff-ctc reset PROJECT`) deletes that copy and
