@@ -37,6 +37,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from starlette.middleware.gzip import GZipMiddleware
 
 from . import __version__, ops, tiles
 from . import errors as E
@@ -199,6 +200,9 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
     app.state.jobs = jobs
     handles: dict[str, Path] = {}
     handles_lock = threading.Lock()
+    # Read-only project data, kept until the files on disk change.
+    project_cache: dict[str, tuple] = {}
+    cache_lock = threading.Lock()
     ws_clients: set[asyncio.Queue] = set()
     app.state.loop = None
 
@@ -292,7 +296,7 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
             handles[h] = path.resolve()
         return h
 
-    def _project(h: str) -> Project:
+    def _project_path(h: str) -> Path:
         if not HANDLE_RE.match(h or ""):
             raise E.ProjectNotFound("That project is not open.", "Open it again from the Project menu.")
         with handles_lock:
@@ -300,7 +304,31 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
         if path is None:
             raise E.ProjectNotFound("That project is not open (Lodovico may have been restarted).",
                                     "Open it again from the Project menu.")
-        return Project.open(path)
+        return path
+
+    def _disk_stamp(path: Path):
+        """A cheap mark of the project files. A CLI edit or a recovery changes it."""
+        try:
+            man = (path / "manifest.json").stat()
+            mei = (path / "project.mei").stat()
+            folder = path.stat()
+        except OSError:
+            return None
+        return (man.st_mtime_ns, man.st_size, mei.st_mtime_ns, mei.st_size, folder.st_mtime_ns)
+
+    def _project(h: str) -> Project:
+        path = _project_path(h)
+        stamp = _disk_stamp(path)
+        key = str(path)
+        with cache_lock:
+            hit = project_cache.get(key)
+            if hit is not None and stamp is not None and hit[0] == stamp:
+                data, report, limits = hit[1], hit[2], hit[3]
+                return Project(path, data, report, limits)
+        proj = Project.open(path)
+        with cache_lock:
+            project_cache[key] = (_disk_stamp(path), proj.data, proj.report, proj.limits)
+        return proj
 
     def _changed(h: str, proj: Project | None = None) -> None:
         try:
@@ -480,6 +508,7 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
     ctx = ServiceContext(
         app=app, jobs=jobs, token=token, fetcher_factory=fetcher_factory,
         project=_project, changed=_changed, handle_for=_handle_for, remember=_remember,
+        project_path=_project_path,
         state=_state, queue_thumbs=_queue_thumbs, pages_to_read=_pages_to_read,
         queue_pyramid=_queue_pyramid, tile_dir=_tile_dir, queue_adapt=_queue_adapt,
         host_ok=_host_ok, cookie_ok=_cookie_ok, ws_clients=ws_clients,
@@ -491,6 +520,8 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
     register_editions(app, ctx)
     register_legacy(app, ctx)
 
+    # Compress large JSON answers (the project state lists every region).
+    app.add_middleware(GZipMiddleware, minimum_size=500)
     app.add_middleware(BodyLimit, limit=MAX_JSON_BODY, upload_limit=max(2 * 1024**3, Limits.from_env().max_archive_upload_bytes) + 1024)
     return app
 

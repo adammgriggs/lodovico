@@ -83,15 +83,25 @@ class LayoutResult:
 # ---------------------------------------------------------------- helpers
 
 def _gray(img) -> np.ndarray:
+    """Turn a page into a 2-D float32 grey picture.
+
+    Ordinary scans are converted straight to float32. Only values too large
+    for float32 take the slower float64 path, so colour and odd number types
+    still work and a 16-megapixel page does not need a 128 MB copy.
+    """
     a = np.asarray(img)
     if a.dtype == bool:
         a = a.astype(np.uint8) * 255
     if a.dtype.kind not in "biuf":
         return np.zeros((0, 0), np.float32)
-    a = a.astype(np.float64)
+    # float64 only when a value would not fit in float32 (the old overflow path).
+    wide = a.dtype == np.float64 and a.size and (
+        np.nanmax(a) > 3e38 or np.nanmin(a) < -3e38)
+    a = a.astype(np.float64 if wide else np.float32)
     if a.ndim == 3:
         if a.shape[2] >= 3:
-            a = a[..., :3] @ np.array([0.299, 0.587, 0.114])
+            weights = np.array([0.299, 0.587, 0.114], dtype=a.dtype)
+            a = a[..., :3] @ weights
         elif a.shape[2] >= 1:
             a = a[..., 0]
         else:
@@ -104,6 +114,8 @@ def _gray(img) -> np.ndarray:
         a = np.where(fin, a, fill)
     lo, hi = (float(a.min()), float(a.max())) if a.size else (0.0, 0.0)
     if hi > 3e38 or lo < -3e38:          # values beyond float32: rescale to 0..255 first
+        if a.dtype != np.float64:
+            a = a.astype(np.float64)
         half = a * 0.5 - lo * 0.5        # halved, so that hi - lo cannot overflow
         a = half * (255.0 / max(hi * 0.5 - lo * 0.5, 1e-300))
     return a.astype(np.float32)
@@ -535,6 +547,9 @@ def _find_staves(horiz: np.ndarray, ink: np.ndarray, S: float, T: float, box) ->
             tracks.append({"pts": [(cx, ys, filled, reg)]})
     staves = []
     span = px1 - px0
+    # Convert the page masks once. Tracing each staff used to copy them again.
+    horiz_f = horiz.astype(np.float32)
+    ink_f = ink.astype(np.float32)
     for tr in tracks:
         pts = tr["pts"]
         if len(pts) < 3:
@@ -578,7 +593,7 @@ def _find_staves(horiz: np.ndarray, ink: np.ndarray, S: float, T: float, box) ->
         if on < 0.35 or on < 1.6 * off:
             continue      # rows "on the lines" are not much darker than between them: text, not a staff
         try:
-            traced = _trace_staff(horiz, ink, lines, S, T, xs.min(), xs.max(), (px0, px1))
+            traced = _trace_staff(horiz_f, ink_f, lines, S, T, xs.min(), xs.max(), (px0, px1))
         except Exception as e:  # noqa: BLE001 - the smooth fit below is always available
             _log.warning("staff tracing failed, using the smooth fit: %r", e)
             traced = None
@@ -995,8 +1010,9 @@ def _trace_staff(horiz, ink, coefs, S, T, xa, xb, xlim):
     r = int(max(1, round(T)))
     band = 2 * hw + 1
     need = 0.45 * band
-    hz = horiz.astype(np.float32)
-    ik = ink.astype(np.float32)
+    # The caller already converted these masks once for the whole page.
+    hz = horiz if horiz.dtype == np.float32 else horiz.astype(np.float32)
+    ik = ink if ink.dtype == np.float32 else ink.astype(np.float32)
     lo_lim, hi_lim = int(max(xlim[0], hw)), int(min(xlim[1], w) - hw - 1)
     xa, xb = int(max(lo_lim, xa)), int(min(hi_lim, xb))
     if xb - xa < 4 * step:

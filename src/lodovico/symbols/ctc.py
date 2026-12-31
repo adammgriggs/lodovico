@@ -109,14 +109,25 @@ def is_retired_model(path: Path) -> bool:
 
 
 _RETIRED_CACHE: dict = {}
+# One loaded reader, kept so the helper does not start the model again for every page.
+# A different file (for example an adapted copy) replaces this one.
+_LOADED: tuple | None = None
 
 
 def load(path: Path | None = None, threads: int = 2):
     """Return (session, card). The checksum must match. A bad file is a ModelError."""
+    global _LOADED
     path = path or (MODEL_DIR / BASE_NAME)
     if not path.is_file():
         raise ModelError("The staff reader is not installed.",
                          "Reinstall Lodovico, or see docs/STAFF_CTC.md.")
+    try:
+        st = path.stat()
+        key = (str(path.resolve()), st.st_mtime_ns, st.st_size)
+    except OSError:
+        key = None
+    if key is not None and _LOADED is not None and _LOADED[:3] == key:
+        return _LOADED[3], _LOADED[4]
     card = read_card(path)
     try:
         data = path.read_bytes()
@@ -145,6 +156,8 @@ def load(path: Path | None = None, threads: int = 2):
         outputs = getattr(sess, "outputs", None)
     if outputs is not None and len(outputs) != 2:
         raise retired
+    if key is not None:
+        _LOADED = (*key, sess, card)
     return sess, card
 
 

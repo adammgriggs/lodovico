@@ -853,12 +853,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = common(sub.add_parser("profiles", help="named recognition profiles: list, create, rename, reset, delete, use"))
     sp.add_argument("action", choices=["list", "show", "create", "rename", "reset", "delete", "use"])
-    from .symbols.profiles import BASE_ID
-    sp.add_argument("profile", nargs="?", help=f"profile id, e.g. {BASE_ID} or pr-0001")
+    # The default profile name is a fixed word. Importing the profiles module
+    # here used to slow every command, including --help.
+    base_id = "base-mensural"
+    sp.add_argument("profile", nargs="?", help=f"profile id, e.g. {base_id} or pr-0001")
     sp.add_argument("project", nargs="?", help="for 'use': the project folder")
     sp.add_argument("--name", help="display name (create or rename)")
     sp.add_argument("--description", help="short note about the profile")
-    sp.add_argument("--from", dest="parent", default=BASE_ID, help=f"for create: profile to branch from (default {BASE_ID})")
+    sp.add_argument("--from", dest="parent", default=base_id, help=f"for create: profile to branch from (default {base_id})")
     sp.add_argument("--blank", action="store_true", help="for create: start from untrained weights")
     sp.add_argument("--holding", help="for use: point one source (so-0001) at the profile")
     sp.set_defaults(func=cmd_profiles)

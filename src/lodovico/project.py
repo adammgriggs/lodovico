@@ -59,6 +59,24 @@ def _reject_constant(name: str):
     raise ValueError(f"invalid number {name}")
 
 
+_GEN_JSON = re.compile(rb'"generation"\s*:\s*(\d+)')
+
+
+def manifest_generation(raw: bytes) -> int | None:
+    """Read the generation number from a manifest without checking every field.
+
+    Saving only needs this number. A full parse is used when the number cannot
+    be found, so a damaged file still follows the old path.
+    """
+    m = _GEN_JSON.search(raw)
+    if not m:
+        return None
+    try:
+        return int(m.group(1))
+    except ValueError:
+        return None
+
+
 def _parse_manifest(raw: bytes, label: str = "manifest.json") -> ProjectData:
     try:
         obj = json.loads(raw.decode("utf-8"), parse_constant=_reject_constant)
@@ -403,8 +421,9 @@ class Project:
                                  "This is a bug; the details are in the log.", detail=str(e)) from None
         gens = [data.generation, previous.generation if previous is not None else 0]
         try:
-            gens.append(_parse_manifest(read_limited(self.path / MANIFEST,
-                                                     self.limits.max_project_json_bytes)).generation)
+            raw = read_limited(self.path / MANIFEST, self.limits.max_project_json_bytes)
+            gen = manifest_generation(raw)
+            gens.append(gen if gen is not None else _parse_manifest(raw).generation)
         except Exception:  # noqa: BLE001
             pass
         backups = self._backup_dirs(self.path)
@@ -458,7 +477,9 @@ class Project:
             return
         try:
             raw = read_limited(mpath, self.limits.max_project_json_bytes)
-            gen = _parse_manifest(raw).generation
+            gen = manifest_generation(raw)
+            if gen is None:
+                gen = _parse_manifest(raw).generation
         except (E.LodovicoError, OSError):
             return  # never back up a damaged manifest over good backups
         bdir = self.path / "backups" / f"gen-{gen:08d}"

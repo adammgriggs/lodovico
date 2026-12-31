@@ -21,6 +21,11 @@ A one-page index of where things live. Lodovico is a work in progress
 | `__init__.py` | Version and project-format number |
 | `cli.py` | Command line (`lodovico serve`, `detect`, `export-mscz`, …) |
 | `project.py` | Create, open, save and repair a project folder |
+| `ops.py` | Shared project changes used by the command line and the local service |
+| `worker.py` | Run risky work in a helper process that stays alive between pages |
+| `imaging.py` | Decode images and PDF pages, with size and time limits |
+| `tiles.py` | Build the zoomable page pictures the screens ask for |
+| `collation.py` | Books, sources, page order and the working set of pages |
 | `model.py` | Checked project data: pages, regions, piece metadata, underlay syllables, figured-bass slots. Optional yes/no symbol marks (`heeded`, `key_signature`, `stem_up`) share one list of allowed classes, MEI tokens, and error texts |
 | `mei.py` | Read and write the project's MEI file |
 | `archive.py` | Pack and unpack a `.lodovico` project file |
@@ -29,6 +34,7 @@ A one-page index of where things live. Lodovico is a work in progress
 | `clefs.py` | Keep opening clefs of one voice in step, inherit reader clefs, flag a person-entered mismatch |
 | `custos.py` | Lock a custos to the next staff's first pitch, and flag a mismatch or a missing custos |
 | `symbols/` | Find and name notation symbols |
+| `symbols/detector.py` | Symbol-box reader: find boxes on each staff strip |
 | `symbols/runner.py` | Run an ONNX model: ONNX Runtime if installed, otherwise the NumPy runner |
 | `symbols/numpy_onnx.py` | Built-in CPU runner used when ONNX Runtime is missing |
 | `symbols/run.py` | Find symbols on a project page and store suggestions: whole-staff reader by default, symbol-box reader as the second choice |
@@ -47,7 +53,7 @@ A one-page index of where things live. Lodovico is a work in progress
 | `underlay/align.py` | Attach each syllable to the nearest minim-or-longer note |
 | `underlay/learn.py` | Spelling and alignment corrections on the mutable profile |
 | `editions/write_mscz.py` | Thin MuseScore 3.6.2 writer on top of `meaning/` |
-| `editions/lilypond.py` | LilyPond export (Week 5 will sit on the same meaning layer) |
+| `editions/lilypond.py` | LilyPond reader: bring a LilyPond edition into a project |
 | `service.py` | Starts the local web API: safety checks, shared tools, and `create_app()` |
 | `service_models.py` | Request bodies for the local web API |
 | `routes/` | Route groups: pages, regions, symbols, editions, the older `/projects` routes, and session/import/jobs |
@@ -78,6 +84,9 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `paletteui.tsx` | Palette tab: notes and rests lined up by value, other signs in groups; filled glyphs drawn with fill alone |
 | `glyphs/` | Parmesan outlines from LilyPond's Emmentaler font, with source and licence; `draw.tsx` draws them; `set.ts` is the staff pane's glyph-set lookup |
 | `workspace.ts` | Pane layout; `Workspaces.showPalette` brings the Palette forward for Add symbol; Pages, Project and Palette share the left-hand tabs; Staff sits under the facsimile |
+| `project.ts` | Project actions shared by the panels, including undo |
+| `store.ts` | Shared store the panes subscribe to: project, page, selection |
+| `api.ts` | Calls to the local Lodovico service; failures become plain messages |
 | `noteinput.ts` | Keyboard note entry, including a semifusa rest |
 | `lodovicofile.tsx` | Save and open a `.lodovico` file |
 | `snap.ts` | Staff snap up and down; `validRestPositions`, `nearestRestPos`, `stepRestPos` and `moveRestBox` limit rests to allowed lines inside the staff; `moveNoteBox` snaps a note by its head; sideways placement comes from inkfit.ts, Alt places exactly at the pointer |
@@ -96,7 +105,8 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `tools/symbols/degrade_strips.py`, `combine_strips.py` | Age generated strips; combine batches into a sorted training folder |
 | `tools/symbols/check_metre.py`, `check_melodies.py`, `check_dataset.py` | Check metre, melody, overlapping signs and missing files in generated strips |
 | `tools/symbols/convert_transcription.py` | Turn a LilyPond transcription of one real staff into labels |
+| `tools/symbols/convert_lodovico.py` | Turn a Lodovico `.lodovico` transcription of one real staff into labels |
 | `tools/symbols/train_ctc.py` | Train `staff-ctc-2` (separate shape and position answers) with step and time caps and early stopping |
 | `tools/symbols/score_ctc.py` | Score saved readers on labelled strips |
-| `tools/symbols/real_strips.py` | Image and transcription helpers for stored prints; automatic labelling disabled |
+| `tools/symbols/real_strips.py` | Image helpers for stored prints; automatic labelling disabled |
 | `tools/symbols/benchmark_recognisers.py` | Compare the line reader and the symbol-box reader |

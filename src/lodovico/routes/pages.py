@@ -22,6 +22,7 @@ log = logging.getLogger("lodovico.service")
 def register_pages(app: FastAPI, ctx: ServiceContext) -> None:
     """Attach this group of routes to the local service."""
     _project = ctx.project
+    _project_path = ctx.project_path
     _changed = ctx.changed
     jobs = ctx.jobs
     _handle_for = ctx.handle_for
@@ -52,11 +53,13 @@ def register_pages(app: FastAPI, ctx: ServiceContext) -> None:
 
     @app.get("/api/p/{h}/tiles/{key}/{level}/{tile}")
     def tile_file(h: str, key: str, level: str, tile: str):
-        proj = _project(h)
+        # A tile is a file in the project folder. Opening the whole project
+        # for every tile used to re-read the manifest and the MEI.
+        root = _project_path(h)
         m = re.fullmatch(r"(\d{1,6})_(\d{1,6})\.jpg", tile)
         if not TILEKEY_RE.match(key) or not level.isdigit() or int(level) > 40 or not m:
             return Response(status_code=404)
-        f = proj.path / "tiles" / key / str(int(level)) / f"{int(m.group(1))}_{int(m.group(2))}.jpg"
+        f = root / "tiles" / key / str(int(level)) / f"{int(m.group(1))}_{int(m.group(2))}.jpg"
         if not f.is_file():
             return Response(status_code=404)
         return FileResponse(f, media_type="image/jpeg",
@@ -64,10 +67,10 @@ def register_pages(app: FastAPI, ctx: ServiceContext) -> None:
 
     @app.get("/api/p/{h}/tiles/{key}/thumb.jpg")
     def thumb(h: str, key: str):
-        proj = _project(h)
+        root = _project_path(h)
         if not TILEKEY_RE.match(key):
             return Response(status_code=404)
-        f = proj.path / "tiles" / key / "thumb.jpg"
+        f = root / "tiles" / key / "thumb.jpg"
         if not f.is_file():
             return Response(status_code=404)
         return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})

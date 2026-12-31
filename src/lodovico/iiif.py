@@ -18,6 +18,7 @@ import re
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -437,44 +438,73 @@ class DownloadedPage:
     from_cache: bool = False
 
 
+def _download_one(info: ManifestInfo, index: int, fetcher: Fetcher, limits: Limits, *,
+                  max_width: int | None, refresh: bool) -> DownloadedPage:
+    """Fetch one page image, trying each URL the manifest offers."""
+    c = info.canvases[index]
+    page = DownloadedPage(canvas=c, path=None, image_url=None)
+    last: E.LodovicoError | None = None
+    for u in image_request_url(c, limits, max_width):
+        try:
+            u = check_url(u)
+        except NetworkError as e:
+            last = e
+            continue
+        hit = None if refresh else _cache_get(u)
+        if hit:
+            page.path, page.image_url, page.from_cache = hit[0], u, True
+            break
+        try:
+            f = fetcher.get(u, max_bytes=limits.max_file_bytes, what=f"the image for '{c.label}'",
+                            accept="image/jpeg, image/png;q=0.9, image/tiff;q=0.5", allowed_types=IMAGE_TYPES)
+        except AuthRequired as e:
+            last = e
+            break
+        except (NetworkError, E.TooLarge, E.LimitExceeded) as e:
+            last = e
+            continue
+        page.path = _cache_put(u, f, "image")
+        page.image_url = u
+        break
+    if page.path is None:
+        page.error = last.message if last else f"No image is given for '{c.label}'."
+        page.hint = last.hint if last else None
+    return page
+
+
 def download_pages(info: ManifestInfo, indices: list[int], fetcher: Fetcher, limits: Limits, *,
                    max_width: int | None = None, refresh: bool = False,
                    progress: Callable[[int, int, Canvas, str], None] | None = None) -> list[DownloadedPage]:
-    out = []
-    for n, i in enumerate(indices):
-        c = info.canvases[i]
-        page = DownloadedPage(canvas=c, path=None, image_url=None)
-        last: E.LodovicoError | None = None
-        for u in image_request_url(c, limits, max_width):
-            try:
-                u = check_url(u)
-            except NetworkError as e:
-                last = e
-                continue
-            hit = None if refresh else _cache_get(u)
-            if hit:
-                page.path, page.image_url, page.from_cache = hit[0], u, True
-                break
-            try:
-                f = fetcher.get(u, max_bytes=limits.max_file_bytes, what=f"the image for '{c.label}'",
-                                accept="image/jpeg, image/png;q=0.9, image/tiff;q=0.5", allowed_types=IMAGE_TYPES)
-            except AuthRequired as e:
-                last = e
-                break
-            except (NetworkError, E.TooLarge, E.LimitExceeded) as e:
-                last = e
-                continue
-            page.path = _cache_put(u, f, "image")
-            page.image_url = u
-            break
-        if page.path is None:
-            page.error = last.message if last else f"No image is given for '{c.label}'."
-            page.hint = last.hint if last else None
-        if progress:
-            progress(n + 1, len(indices), c, "ok" if page.path else "failed")
-        out.append(page)
+    """Download the chosen pages, three at a time, and return them in page order.
+
+    Three at once is enough to be quicker than one-by-one, and slow enough
+    not to hammer a library. A cancel still stops the Fetcher. Page caps are
+    applied earlier, in ``select`` and in the library's own limit.
+    """
+    from .worker import Cancelled
+
+    n = len(indices)
+    out: list[DownloadedPage | None] = [None] * n
+    workers = 1 if n <= 1 else min(3, n)
+    done = 0
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futs = {pool.submit(_download_one, info, i, fetcher, limits,
+                            max_width=max_width, refresh=refresh): pos
+                for pos, i in enumerate(indices)}
+        try:
+            for fut in as_completed(futs):
+                pos = futs[fut]
+                page = fut.result()
+                out[pos] = page
+                done += 1
+                if progress:
+                    progress(done, n, page.canvas, "ok" if page.path else "failed")
+        except Cancelled:
+            for fut in futs:
+                fut.cancel()
+            raise
     prune_cache()
-    return out
+    return [p for p in out if p is not None]
 
 
 def select(info: ManifestInfo, pages: str | None, limits: Limits) -> list[int]:

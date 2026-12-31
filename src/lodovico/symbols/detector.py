@@ -53,10 +53,23 @@ def _runtime(data: bytes, threads: int):
                          detail=str(e)[:300]) from None
 
 
+# One loaded detector, kept so the helper does not start the model again for every page.
+# A different weights file replaces this one.
+_LOADED: tuple | None = None
+
+
 def load(path: Path | None = None, threads: int = 2):
+    global _LOADED
     path = path or (MODEL_DIR / "symbols-1.onnx")
     if not path.is_file():
         raise ModelError("The symbol model is not installed.", "Reinstall Lodovico, or see docs/SYMBOL_MODEL.md.")
+    try:
+        st = path.stat()
+        key = (str(path.resolve()), st.st_mtime_ns, st.st_size)
+    except OSError:
+        key = None
+    if key is not None and _LOADED is not None and _LOADED[:3] == key:
+        return _LOADED[3], _LOADED[4]
     card = model_card(path)
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != card.get("sha256"):
@@ -68,6 +81,8 @@ def load(path: Path | None = None, threads: int = 2):
     except Exception as e:  # noqa: BLE001
         raise ModelError("The symbol model could not be loaded.", "Reinstall Lodovico, or see docs/SYMBOL_MODEL.md.",
                          detail=repr(e)[:300]) from None
+    if key is not None:
+        _LOADED = (*key, sess, card)
     return sess, card
 
 
@@ -525,7 +540,9 @@ def collapse_same_sign(dets: list[dict]) -> list[dict]:
         if i in drop:
             continue
         for j in order[n + 1:]:
-            if j in drop or not _same_physical_sign(dets[i], dets[j]):
+            # Boxes that do not touch cannot be the same sign. Skipping them
+            # keeps the same winners and avoids most of the pair checks.
+            if j in drop or _boxes_apart(dets[i], dets[j]) or not _same_physical_sign(dets[i], dets[j]):
                 continue
             keep, lose = _prefer_sign(dets[i], dets[j])
             loser = j if lose is dets[j] else i
@@ -537,6 +554,19 @@ def collapse_same_sign(dets: list[dict]) -> list[dict]:
     if not drop:
         return dets
     return [d for i, d in enumerate(dets) if i not in drop]
+
+
+def _boxes_apart(a: dict, b: dict) -> bool:
+    """True when the two boxes cannot overlap, so they cannot be one sign."""
+    ba, bb = a.get("box"), b.get("box")
+    if not ba or not bb or len(ba) < 4 or len(bb) < 4:
+        return False
+    try:
+        ax, ay, aw, ah = (float(v) for v in ba[:4])
+        bx, by, bw, bh = (float(v) for v in bb[:4])
+    except (TypeError, ValueError):
+        return False
+    return ax + aw < bx or bx + bw < ax or ay + ah < by or by + bh < ay
 
 
 def _same_physical_sign(a: dict, b: dict) -> bool:
@@ -638,6 +668,16 @@ def drop_show_through(dets: list[dict], gray=None, staves=None) -> list[dict]:
         return dets
     from .strips import _line, staff_geometry
 
+    # Staff spacing and line points do not change while this page is filtered.
+    geom: dict[int, tuple] = {}
+    lines: dict[int, list] = {}
+
+    def _staff_ready(si: int):
+        if si not in geom:
+            geom[si] = staff_geometry(staves[si])
+            lines[si] = [_line(staves[si], i) for i in range(5)]
+        return geom[si], lines[si]
+
     def _lines_at(d):
         si = d.get("staff")
         box = d.get("box")
@@ -645,8 +685,9 @@ def drop_show_through(dets: list[dict], gray=None, staves=None) -> list[dict]:
             return None, 0.0
         try:
             cx = float(box[0]) + float(box[2]) / 2.0
-            ys = [float(np.interp(cx, *_line(staves[si], i))) for i in range(5)]
-            space = float(staff_geometry(staves[si])[2])
+            _g, staff_lines = _staff_ready(si)
+            ys = [float(np.interp(cx, *staff_lines[i])) for i in range(5)]
+            space = float(_g[2])
         except Exception:  # noqa: BLE001
             return None, 0.0
         return ys, space
@@ -694,7 +735,7 @@ def drop_show_through(dets: list[dict], gray=None, staves=None) -> list[dict]:
             if not 0 <= si < len(staves):
                 continue
             try:
-                space = float(staff_geometry(staves[si])[2])
+                space = float(_staff_ready(si)[0][2])
             except Exception:  # noqa: BLE001
                 continue
             if not space > 1:

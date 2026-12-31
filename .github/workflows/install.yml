@@ -72,19 +72,41 @@ jobs:
         os: ["ubuntu-latest"]
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.15"
+      - name: Skip the tests when only documentation changed
+        id: docs
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch origin "${{ github.base_ref }}"
+          files=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '\.md$|^docs/'; then
+            echo "Only documentation changed; the test suite is not rerun."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.docs.outputs.skip != 'true'
         with:
           node-version: "22"
       - name: Install the screen tools
+        if: steps.docs.outputs.skip != 'true'
         working-directory: web
         run: npm ci
       - name: Install with the test tools and run the default tests
+        if: steps.docs.outputs.skip != 'true'
         shell: bash
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
           python -m pip install ".[dev]"
-          python -m pytest -q -m "not stress and not live and not e2e"
+          python -m pytest -q -n auto --durations=25 -m "not stress and not live and not e2e"

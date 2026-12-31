@@ -437,6 +437,12 @@ the printed signs and leaves out editorial suggestions. Automatic guessing of
 labels across several printed staves is disabled because it produced incorrect
 labels.
 
+You can also transcribe the staff in Lodovico itself, save the project as
+`NNNN_<basename>.lodovico` (for example `0042_susato1544-scan07-s03.lodovico`),
+and convert those files with `tools/symbols/convert_lodovico.py`. That tool
+uses only symbols you entered or accepted, writes the same kind of label, and
+lists skipped suggestions and warnings.
+
 The complete procedure is in [REBUILD_TRAINING.md](REBUILD_TRAINING.md).
 Training does not replace the installed reader unless you pass `--install`.
 

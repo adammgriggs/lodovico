@@ -17,6 +17,7 @@ class ServiceContext:
     project: Callable
     changed: Callable
     handle_for: Callable
+    project_path: Callable
     remember: Callable
     state: Callable
     queue_thumbs: Callable
