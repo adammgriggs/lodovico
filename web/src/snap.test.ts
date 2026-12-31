@@ -6,7 +6,7 @@ import { clampMenu } from "./viewer/contextmenu";
 import { fittedPageInInset, insetClickOnPage, staffVerticalTarget } from "./viewer/inset";
 import { noteHead } from "./noteplace";
 import { readingOrder, showSymbol } from "./review";
-import { ledgerPositions, moveNoteBox, moveRestBox, nearestRestPos, placeAt, staffAt, staffBandY, stepRestPos, storesPlace, validRestPositions } from "./snap";
+import { ledgerPositions, moveNoteBox, moveRestBox, nearestRestPos, placeAt, staffAt, staffBandY, staffForRest, stepRestPos, storesPlace, validRestPositions } from "./snap";
 
 const SPACE = 20;
 const X0 = 50;
@@ -305,6 +305,41 @@ const tests: Record<string, () => void> = {
     assert.ok(right && right.fx === 1);
     const mid = insetClickOnPage(100, 75, page!);
     assert.ok(mid && Math.abs(mid.fx - 0.5) < 1e-9);
+  },
+  rest_carry_snaps_firmly_to_its_own_lines() {
+    // A minim rest sits on a line. A small carry stays on that line.
+    const box = { x: 210, y: yOf(4) - 16, w: 10, h: 20 };
+    const stayed = moveRestBox("rest.minima", box, 4, 8, yOf(4.4) - yOf(4), layout());
+    assert.ok(stayed);
+    assert.equal(stayed!.pos, 4);
+    assert.ok(Math.abs((stayed!.box.y + 16) - yOf(4)) < 1e-6);
+    // Past the midpoint it jumps to the next allowed line, as a note jumps to the next step.
+    const jumped = moveRestBox("rest.minima", box, 4, 8, yOf(5.1) - yOf(4), layout());
+    assert.ok(jumped);
+    assert.equal(jumped!.pos, 6);
+    // A breve rest cannot sit on the top line, so a high carry stops at line 6.
+    const breve = moveRestBox("rest.brevis", box, 4, 0, yOf(8) - yOf(4), layout());
+    assert.ok(breve);
+    assert.equal(breve!.pos, 6);
+    // Semiminima, fusa and semifusa may sit on every line, including the top.
+    for (const cls of ["rest.semiminima", "rest.fusa", "rest.semifusa"]) {
+      const high = moveRestBox(cls, box, 4, 0, yOf(8) - yOf(4), layout());
+      assert.ok(high, cls);
+      assert.equal(high!.pos, 8, cls);
+    }
+  },
+  rest_capture_is_at_least_as_wide_as_a_note() {
+    // Notes snap while the point is within 6 staff spaces of the staff middle.
+    const far = yOf(4) + 6 * SPACE;
+    assert.ok(staffAt(layout(), 200, far));
+    assert.equal(staffAt(layout(), 200, far + 1), null);
+    // A rest still finds that same staff, and a little farther as well.
+    assert.ok(staffForRest(layout(), 200, far, far));
+    assert.ok(staffForRest(layout(), 200, far + SPACE, far + SPACE));
+    const box = { x: 195, y: far - 10, w: 10, h: 20 };
+    const moved = moveRestBox("rest.minima", box, 0, 0, 0, layout());
+    assert.ok(moved);
+    assert.ok(validRestPositions("rest.minima").includes(moved!.pos));
   },
   bad_input() {
     assert.doesNotThrow(() => placeAt("note.minima", Number.NaN, Number.NaN, null, null));

@@ -9,6 +9,9 @@
 // The functions here only look at arrays of darkness in image pixels. The
 // facsimile pane fills those arrays from the native page image.
 
+import { sortedLinePoints } from "./snap";
+
+
 export type InkImage = {
   width: number;
   height: number;
@@ -279,17 +282,8 @@ export function fitBlob(
 
 /** Interpolate a staff-line polyline at image x. */
 export function lineYAt(line: unknown, x: number): number | null {
-  if (!Array.isArray(line) || !line.length) return null;
-  const pts: [number, number][] = [];
-  for (const p of line) {
-    if (!Array.isArray(p) || p.length < 2) continue;
-    const px = Number(p[0]);
-    const py = Number(p[1]);
-    if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
-    pts.push([px, py]);
-  }
-  if (!pts.length) return null;
-  pts.sort((a, b) => a[0] - b[0]);
+  const pts = sortedLinePoints(line);
+  if (!pts) return null;
   if (x <= pts[0][0]) return pts[0][1];
   for (let i = 1; i < pts.length; i++) {
     if (x <= pts[i][0]) {

@@ -70,12 +70,11 @@ guided reading order for a musician is in [docs/CODE_TOUR.md](docs/CODE_TOUR.md)
   (such as DIAMM) are explained plainly; sign-in support comes later.
 * **Demo library**: a few public sources to try Lodovico on (`lodovico library list`,
   or *Demo library* under *Add pages*). Each records its licence and how many pages
-  one import may take. For example, the Austrian National Library's colour copy of
-  Gabrieli's *Sacrae Symphoniae* (1597, Cantus, SA.79.C.8/1) takes at most 10 pages
-  at a time, because the library asks that its Google-partnership scans are not
-  bulk-downloaded. Its licence is recorded as "reuse with credit (ÖNB); commercial use
-  unconfirmed", so datasets leave it out unless you allow non-commercial images. The
-  cap and the licence also apply when you paste that manifest link yourself.
+  one import may take. For example, the Bayerische Staatsbibliothek's copy of
+  Arcadelt's *Il primo libro di madrigali* (1539, Cantus) is Public Domain Mark
+  and takes at most 10 pages at a time. The same cap and licence apply when you
+  paste that manifest link yourself. Other demo prints include Petrucci 1504,
+  Susato 1544, Scotto 1571, Lechner 1576, Raverii 1608 and Praetorius 1616.
 * **Openings**: two pages (verso and recto) can be paired as an opening.
 * **Screens in your web browser** (`lodovico serve`): open or create a
   project, import files or IIIF links, browse pages, zoom and pan smoothly
@@ -157,61 +156,61 @@ For a plain walkthrough of a working session, see
 
 ```bash
 # 1. Create a project (a new folder)
-lodovico new "Sacrae Symphoniae" --title "Sacrae Symphoniae, test pages"
+lodovico new "Arcadelt" --title "Arcadelt, test pages"
 
 # 2. Import pages: images and/or PDFs. --pages applies to PDFs and multi-page TIFFs.
-lodovico import "Sacrae Symphoniae" scans/f001v.tif scans/f002r.tif
-lodovico import "Sacrae Symphoniae" facsimile.pdf --pages "3-7, 12" --dpi 400
+lodovico import "Arcadelt" scans/f001v.tif scans/f002r.tif
+lodovico import "Arcadelt" facsimile.pdf --pages "3-7, 12" --dpi 400
 
 # 3. See the pages (each has an id such as p-0001)
-lodovico pages "Sacrae Symphoniae"
+lodovico pages "Arcadelt"
 
 # 4. Draw regions: --box is x,y,width,height in pixels of the page image
-lodovico regions add "Sacrae Symphoniae" --page p-0001 --box 120,340,2200,900 --label Triplex --kind voice
-lodovico regions add "Sacrae Symphoniae" --page p-0002 --box 80,200,1500,700 --rotate 90 --label Tenor --kind voice
-lodovico regions list "Sacrae Symphoniae"
-lodovico regions set "Sacrae Symphoniae" r-0002 --rotate 270
-lodovico regions remove "Sacrae Symphoniae" r-0002
+lodovico regions add "Arcadelt" --page p-0001 --box 120,340,2200,900 --label Triplex --kind voice
+lodovico regions add "Arcadelt" --page p-0002 --box 80,200,1500,700 --rotate 90 --label Tenor --kind voice
+lodovico regions list "Arcadelt"
+lodovico regions set "Arcadelt" r-0002 --rotate 270
+lodovico regions remove "Arcadelt" r-0002
 
 # 5. Pair facing pages as an opening
-lodovico openings add "Sacrae Symphoniae" --verso p-0001 --recto p-0002
+lodovico openings add "Arcadelt" --verso p-0001 --recto p-0002
 
 # 6. Summary, and a thorough check (with --repair to fix what can be fixed)
-lodovico info "Sacrae Symphoniae"
-lodovico validate "Sacrae Symphoniae"
-lodovico validate "Sacrae Symphoniae" --repair
+lodovico info "Arcadelt"
+lodovico validate "Arcadelt"
+lodovico validate "Arcadelt" --repair
 
 # 7. Import from a library's IIIF manifest (copy the manifest link from its viewer)
 lodovico iiif-info "https://iiif.io/api/cookbook/recipe/0009-book-1/manifest.json"
-lodovico import-iiif "Sacrae Symphoniae" "https://.../manifest.json" --pages "1-4"
-lodovico import-iiif "Sacrae Symphoniae" "https://.../manifest.json" --max-width 4000   # smaller, faster download
+lodovico import-iiif "Arcadelt" "https://.../manifest.json" --pages "1-4"
+lodovico import-iiif "Arcadelt" "https://.../manifest.json" --max-width 4000   # smaller, faster download
 lodovico library list
-lodovico library import "Sacrae Symphoniae" gabrieli-1597-cantus-onb --pages 32,36   # at most 10 pages
+lodovico library import "Arcadelt" arcadelt-1539-cantus-bsb --pages 9-10   # at most 10 pages
 
 # Other useful commands
 lodovico check some-file.pdf                       # look at a file without importing it
-lodovico pages remove "Sacrae Symphoniae" p-0003      # the original file is kept
-lodovico pack "Sacrae Symphoniae"                     # one file to copy or back up: "Sacrae Symphoniae.lodovico"
-lodovico inspect "Sacrae Symphoniae.lodovico"          # what a .lodovico file holds (nothing is unpacked)
-lodovico unpack "Sacrae Symphoniae.lodovico" "Gabrieli copy"   # open it as a NEW project folder (also: lodovico open)
-lodovico export-mscz "Sacrae Symphoniae" cantus.mscz --page p-0001   # MuseScore 3 file of the current reading
+lodovico pages remove "Arcadelt" p-0003      # the original file is kept
+lodovico pack "Arcadelt"                     # one file to copy or back up: "Arcadelt.lodovico"
+lodovico inspect "Arcadelt.lodovico"          # what a .lodovico file holds (nothing is unpacked)
+lodovico unpack "Arcadelt.lodovico" "Arcadelt copy"   # open it as a NEW project folder (also: lodovico open)
+lodovico export-mscz "Arcadelt" cantus.mscz --page p-0001   # MuseScore 3 file of the current reading
 lodovico install-check                                # confirm this copy installed properly
 lodovico serve                                     # local service (needs the [service] extra)
 
 # Staves, suggestions, licences, training data
-lodovico detect "Sacrae Symphoniae" --pages 1-4 --overlay pictures/   # find staves; save pictures of what was found
-lodovico symbols "Sacrae Symphoniae" --pages 1-4                     # suggest symbols along the staves (rough model)
-lodovico suggestions list "Sacrae Symphoniae" --page p-0001
-lodovico suggestions accept "Sacrae Symphoniae" --page p-0001 --min-confidence 0.9
-lodovico suggestions reject "Sacrae Symphoniae" --kind custos      # remembered: not suggested again
-lodovico suggestions rejected "Sacrae Symphoniae"                   # what was rejected
-lodovico suggestions forget-rejected "Sacrae Symphoniae" --page p-0001
-lodovico pages turn "Sacrae Symphoniae" p-0002 --by 180              # only when you ask
-lodovico regions add "Sacrae Symphoniae" --page p-0001 --box 410,220,18,22 --kind symbol --cls note.semibrevis
+lodovico detect "Arcadelt" --pages 1-4 --overlay pictures/   # find staves; save pictures of what was found
+lodovico symbols "Arcadelt" --pages 1-4                     # suggest symbols along the staves (rough model)
+lodovico suggestions list "Arcadelt" --page p-0001
+lodovico suggestions accept "Arcadelt" --page p-0001 --min-confidence 0.9
+lodovico suggestions reject "Arcadelt" --kind custos      # remembered: not suggested again
+lodovico suggestions rejected "Arcadelt"                   # what was rejected
+lodovico suggestions forget-rejected "Arcadelt" --page p-0001
+lodovico pages turn "Arcadelt" p-0002 --by 180              # only when you ask
+lodovico regions add "Arcadelt" --page p-0001 --box 410,220,18,22 --kind symbol --cls note.semibrevis
 lodovico rights set "Frottole" --licence PDM-1.0 --attribution "München, Bayerische Staatsbibliothek"
 lodovico rights "Frottole"                         # licence of every source
 lodovico vocabulary                                # region kinds, symbol classes, licences
-lodovico dataset training-data "Frottole" "Sacrae Symphoniae"
+lodovico dataset training-data "Frottole" "Arcadelt"
 ```
 
 Add `--json` to most commands to get machine-readable output. Add `--help`
@@ -245,7 +244,7 @@ Error messages are kept short. The technical details go to a log file:
 ## The project folder
 
 ```
-Sacrae Symphoniae/
+Arcadelt/
   manifest.json   what's in the project; written last in every save
   project.mei     MEI 5.1: <facsimile> with <surface> per page and <zone> per region
   sources/        your original files, byte for byte
@@ -270,10 +269,10 @@ one `.lodovico` file** and you can keep it, send it to a colleague, or open it
 on another computer:
 
 ```
-lodovico pack "Sacrae Symphoniae"                    # makes "Sacrae Symphoniae.lodovico" here
-lodovico pack "Sacrae Symphoniae" /backups/gabrieli.lodovico
-lodovico inspect gabrieli.lodovico                     # title, pages, whether it has unsaved work
-lodovico unpack gabrieli.lodovico "Gabrieli copy"          # a new project folder; without a name, one is chosen
+lodovico pack "Arcadelt"                    # makes "Arcadelt.lodovico" here
+lodovico pack "Arcadelt" /backups/arcadelt.lodovico
+lodovico inspect arcadelt.lodovico                     # title, pages, whether it has unsaved work
+lodovico unpack arcadelt.lodovico "Arcadelt copy"          # a new project folder; without a name, one is chosen
 ```
 
 What is inside: your original files byte for byte, the working images, the
@@ -291,7 +290,7 @@ How it is kept safe:
   is changed. Update Lodovico to open it.
 * **Opening never overwrites anything.** The project is unpacked beside its
   final place and moved there only when everything checks out; if the folder
-  name is taken, Lodovico refuses and suggests a free name ("Gabrieli copy 2").
+  name is taken, Lodovico refuses and suggests a free name ("Arcadelt copy 2").
 * **Checksums are checked.** Every original and working image is compared with
   the checksum recorded in the project. If something does not match (the file
   was damaged, or changed after saving) nothing is opened and the files are

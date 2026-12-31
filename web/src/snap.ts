@@ -66,8 +66,15 @@ function num(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function lineY(ln: unknown, x: number): number | null {
+// Each staff line is a list of points. Sorting that list on every lookup
+// was wasted work, so the sorted points are kept with the line itself.
+const linePts = new WeakMap<object, [number, number][]>();
+
+/** Sorted points of one staff line, prepared once and reused. */
+export function sortedLinePoints(ln: unknown): [number, number][] | null {
   if (!Array.isArray(ln) || !ln.length) return null;
+  const cached = linePts.get(ln);
+  if (cached) return cached;
   const pts: [number, number][] = [];
   for (const p of ln) {
     if (!Array.isArray(p) || p.length < 2) continue;
@@ -78,6 +85,13 @@ function lineY(ln: unknown, x: number): number | null {
   }
   if (!pts.length) return null;
   pts.sort((a, b) => a[0] - b[0]);
+  linePts.set(ln, pts);
+  return pts;
+}
+
+function lineY(ln: unknown, x: number): number | null {
+  const pts = sortedLinePoints(ln);
+  if (!pts) return null;
   if (x <= pts[0][0]) return pts[0][1];
   for (let i = 1; i < pts.length; i++) {
     if (x <= pts[i][0]) {
@@ -89,28 +103,36 @@ function lineY(ln: unknown, x: number): number | null {
   return pts[pts.length - 1][1];
 }
 
+const staffEndsCache = new WeakMap<object, { x0: number; x1: number }>();
+
 function staffEnds(st: any, lines: unknown[]): { x0: number; x1: number } {
+  if (st && typeof st === "object") {
+    const hit = staffEndsCache.get(st);
+    if (hit) return hit;
+  }
   let x0 = num(st?.x0);
   let x1 = num(st?.x1);
   if (x0 == null || x1 == null) {
     const xs: number[] = [];
     for (const ln of lines) {
-      if (!Array.isArray(ln)) continue;
-      for (const p of ln) {
-        if (Array.isArray(p)) {
-          const px = num(p[0]);
-          if (px != null) xs.push(px);
-        }
-      }
+      const pts = sortedLinePoints(ln);
+      if (!pts) continue;
+      for (const p of pts) xs.push(p[0]);
     }
     if (x0 == null) x0 = xs.length ? Math.min(...xs) : 0;
     if (x1 == null) x1 = xs.length ? Math.max(...xs) : x0;
   }
-  return { x0, x1 };
+  const ends = { x0, x1 };
+  if (st && typeof st === "object") staffEndsCache.set(st, ends);
+  return ends;
 }
 
-/** The staff nearest to (x, y): its space and the staff position of y (0 = bottom line). */
-export function staffAt(layout: { staves?: unknown } | null, x: number, y: number): StaffHit | null {
+/**
+ * The staff nearest to (x, y): its space and the staff position of y (0 = bottom line).
+ * reach is how many staff spaces from the middle still count. Notes use 6.
+ * A carried rest may use a slightly wider reach so it catches the staff as readily.
+ */
+export function staffAt(layout: { staves?: unknown } | null, x: number, y: number, reach = 6): StaffHit | null {
   if (!layout || !Array.isArray(layout.staves) || !Number.isFinite(x) || !Number.isFinite(y)) return null;
   let best: (StaffHit & { d: number }) | null = null;
   for (let i = 0; i < layout.staves.length; i++) {
@@ -126,7 +148,7 @@ export function staffAt(layout: { staves?: unknown } | null, x: number, y: numbe
     if (x < ends.x0 - 3 * space || x > ends.x1 + 3 * space) continue;
     const mid = (top + bottom) / 2;
     const d = Math.abs(y - mid);
-    if (d > 6 * space) continue;
+    if (d > reach * space) continue;
     const raw = (bottom - y) / (space / 2);
     const pos = clampPos(Math.round(raw));
     const snapY = bottom - (pos * space) / 2;
@@ -206,6 +228,17 @@ export function nearestRestPos(cls: string, pos: number): number | null {
   return best;
 }
 
+/** Notes snap within 6 staff spaces of the staff middle. A carried rest uses 8. */
+const REST_REACH = 8;
+
+/**
+ * The staff a carried rest should snap to. The rest's own line is tried
+ * first, then the box middle, with a reach at least as wide as a note's.
+ */
+export function staffForRest(layout: { staves?: unknown } | null, x: number, lineY: number, boxY: number): StaffHit | null {
+  return staffAt(layout, x, lineY, REST_REACH) || staffAt(layout, x, boxY, REST_REACH);
+}
+
 /**
  * The next allowed position when the person moves a rest up (positive delta) or down.
  * An older rest that sits between allowed lines first moves to the nearest allowed one.
@@ -233,10 +266,12 @@ export function moveRestBox(
 ): { box: RestBox; pos: number } | null {
   if (!validRestPositions(cls).length) return null;
   const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
-  const old = staffAt(layout, cx, cy);
+  const old = staffForRest(layout, cx, cy, cy);
   const anchor = old ? yForPos(old, currentPos) : cy;
-  const target = staffAt(layout, cx + dx, anchor + dy) || staffAt(layout, cx + dx, cy + dy);
+  const target = staffForRest(layout, cx + dx, anchor + dy, cy + dy);
   if (!target) return null;
+  // Always land on the nearest allowed line for this rest, the same firm
+  // jump a note makes onto the nearest staff step.
   const pos = nextPos ?? nearestRestPos(cls, target.raw)!;
   return { box: { ...box, x: box.x + dx, y: box.y + yForPos(target, pos) - anchor }, pos };
 }

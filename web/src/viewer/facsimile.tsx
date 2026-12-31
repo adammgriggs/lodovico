@@ -16,48 +16,18 @@ import { acceptRegion, addSymbol, changeRegion, correctSymbol, createRegion, del
 import { cycleEnharmonic, cycleMensuration, durationLabel, enterLetter, enterMensuration, enterRest, leaveNoteInput, octaveSelected, setDuration, setNoteLayout, stepSelected, toggleAccidental, toggleColourKey, toggleDotKey, toggleNoteInput, cursorSpot } from "../noteinput";
 import { boxAround, boxExtents, hasPosition, isStemmedNote, PALETTE } from "../palette";
 import { fitBlob, fitNotehead, lineYAt, noteFitWindow, stableNotehead, stemFromInk, type InkImage, type StableHead } from "../inkfit";
-import { cropPageInk, darknessFromRgba, type PageInk } from "../pageink";
+import { cropStoreInk, openInkStore, prefetchInk, type InkStore } from "../pageink";
 import { pickPalette } from "../paletteui";
 import { moveNoteBox, moveRestBox, placeAt, staffAt, staffBandY, storesPlace, validRestPositions, yForPos } from "../snap";
 import { drawnRestPos } from "../project";
 import { Workspaces } from "../workspace";
 import { getState, setState, showError, toast, useStore } from "../store";
 import { redo, undo } from "../undo";
-import { applyResize, clampBox, cycleStack, HANDLES, machineRead, MIN_SIZE, norm, nudgeBox, NUDGE, NUDGE_FAR, stackAtPoint, largestFirst, type Box, type Carry, type Drag, type UnderlayLink } from "./interaction";
+import { applyResize, clampBox, cycleStack, HANDLES, machineRead, MIN_SIZE, norm, nudgeBox, NUDGE, NUDGE_FAR, stackAtPoint, type Box, type Carry, type Drag, type UnderlayLink } from "./interaction";
 import { boxesLayer, overlayLayers, ShadowMark } from "./overlays";
 import { updateSettings } from "../settings";
 import { centreOnPoint, clampZoom, clientPoint, FOLLOW_SECONDS, jumpFromInset, osdOptions, panByWheel, pointInElement, recenterHorizontal, staffVerticalTarget, wheelPixels, zoomAtPixel, type Xf } from "./viewport";
 
-type TileInfo = { key: string; width: number; height: number; tileSize: number; overlap: number; maxLevel: number };
-
-/** Stitch the highest-resolution tiles into one native-size darkness buffer. */
-async function loadNativePageInk(handle: string, info: TileInfo): Promise<PageInk | null> {
-  const w = info.width, h = info.height;
-  if (!(w > 1) || !(h > 1)) return null;
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return null;
-  const tile = info.tileSize;
-  const overlap = info.overlap;
-  const cols = Math.ceil(w / tile);
-  const rows = Math.ceil(h / tile);
-  for (let ty = 0; ty < rows; ty++) {
-    for (let tx = 0; tx < cols; tx++) {
-      const res = await fetch(`/api/p/${handle}/tiles/${info.key}/${info.maxLevel}/${tx}_${ty}.jpg`, { credentials: "same-origin" });
-      if (!res.ok) return null;
-      const blob = await res.blob();
-      const bmp = await createImageBitmap(blob);
-      const x0 = Math.max(0, tx * tile - overlap);
-      const y0 = Math.max(0, ty * tile - overlap);
-      ctx.drawImage(bmp, x0, y0);
-      bmp.close();
-    }
-  }
-  const pix = ctx.getImageData(0, 0, w, h).data;
-  return { width: w, height: h, data: darknessFromRgba(pix, w * h) };
-}
 import { ContextMenu, emptyMenuEntries, symbolMenuEntries, type ContextMenuState } from "./contextmenu";
 import { registerFacsimileKeys } from "./facsimileKeys";
 import { ProgressButton } from "../progress";
@@ -137,7 +107,7 @@ export function FacsimilePanel() {
   const [alt, setAlt] = useState(false);
   const hoverFitRef = useRef<{ x: number; y: number; alt: boolean; place: ReturnType<typeof placeAt>; stemUp?: boolean } | null>(null);
   const lastHeadRef = useRef<StableHead | null>(null);
-  const pageInkRef = useRef<(PageInk & { pageId: string }) | null>(null);
+  const pageInkRef = useRef<InkStore | null>(null);
   const pageInkLoad = useRef(0);
   const hoverFitRaf = useRef(0);
   const refreshHoverShadow = () => {
@@ -180,7 +150,9 @@ export function FacsimilePanel() {
         if (!item) return setXf(null);
         const a = item.imageToViewerElementCoordinates(new OpenSeadragon.Point(0, 0));
         const b = item.imageToViewerElementCoordinates(new OpenSeadragon.Point(1000, 0));
-        setXf({ ox: a.x, oy: a.y, s: (b.x - a.x) / 1000 });
+        const next = { ox: a.x, oy: a.y, s: (b.x - a.x) / 1000 };
+        // A pan or zoom that did not change the view should not redraw the overlays.
+        setXf((prev) => (prev && prev.ox === next.ox && prev.oy === next.oy && prev.s === next.s ? prev : next));
       });
     };
     ["animation", "update-viewport", "zoom", "pan", "resize", "open", "rotate", "flip"].forEach((ev) => v.addHandler(ev as any, update));
@@ -358,14 +330,10 @@ export function FacsimilePanel() {
           maxLevel: info.maxLevel,
           getTileUrl: (l: number, x: number, y: number) => `/api/p/${h}/tiles/${info.key}/${l}/${x}_${y}.jpg`,
         } as any);
-        const loadId = ++pageInkLoad.current;
-        pageInkRef.current = null;
+        ++pageInkLoad.current;
         lastHeadRef.current = null;
-        void loadNativePageInk(h, info).then((ink) => {
-          if (cancelled || loadId !== pageInkLoad.current || !ink) return;
-          pageInkRef.current = { ...ink, pageId: page.id };
-          if (hoverRaw.current) scheduleHoverFit();
-        }).catch(() => undefined);
+        // Keep the tile details only. Full-size tiles are fetched later, around each snap.
+        pageInkRef.current = openInkStore(page.id, h, info);
       } catch (e) {
         if (!cancelled) setStatus({ text: (e as any).message || "The page could not be shown.", error: true });
       }
@@ -510,7 +478,15 @@ export function FacsimilePanel() {
     const ink = pageInkRef.current;
     const pg = pageRef.current;
     if (!ink || !pg || ink.pageId !== pg.id) return null;
-    return cropPageInk(ink, imgX, imgY, radius);
+    const sampled = cropStoreInk(ink, imgX, imgY, radius);
+    if (sampled) return sampled;
+    // The nearby tiles are not in yet. Fetch them, then snap again if they arrived.
+    const loadId = pageInkLoad.current;
+    void prefetchInk(ink, imgX, imgY, radius).then(() => {
+      if (loadId !== pageInkLoad.current || pageInkRef.current !== ink) return;
+      if (hoverRaw.current && cropStoreInk(ink, imgX, imgY, radius)) scheduleHoverFit();
+    });
+    return null;
   };
 
   const staffLineYs = (layoutNow: Layout | null, staffIndex: number | undefined, x: number, oy: number): number[] => {
@@ -855,12 +831,13 @@ export function FacsimilePanel() {
         const cx = c.origin.x + c.origin.w / 2 + dx;
         const cy = c.origin.y + c.origin.h / 2 + dy;
         const free = e.altKey || altRef.current;
-        const restMove = cls.startsWith("rest.") ? moveRestBox(cls, c.origin, drawnRestPos(c.region, layoutRef.current), dx, dy, layoutRef.current) : null;
+        // Alt keeps a carried rest free, the same way it keeps a carried note free.
+        const restMove = !free && cls.startsWith("rest.") ? moveRestBox(cls, c.origin, drawnRestPos(c.region, layoutRef.current), dx, dy, layoutRef.current) : null;
         const noteMove = !restMove && !free && cls.startsWith("note.")
           ? moveNoteBox(c.origin, c.region.pos ?? null, dx, dy, layoutRef.current)
           : null;
         if (restMove) {
-          // A carried rest stays on an allowed line, including when Alt is held.
+          // A carried rest jumps to the nearest allowed line for its type.
           x = restMove.box.x;
           y = restMove.box.y;
           setPos = true;
@@ -933,7 +910,7 @@ export function FacsimilePanel() {
           const cx = r.x + r.w / 2 + dx;
           const cy = r.y + r.h / 2 + dy;
           const free = e.altKey || altRef.current;
-          const restMove = cls.startsWith("rest.") ? moveRestBox(cls, { x: r.x, y: r.y, w: r.w, h: r.h }, drawnRestPos(r, layoutRef.current), dx, dy, layoutRef.current) : null;
+          const restMove = !free && cls.startsWith("rest.") ? moveRestBox(cls, { x: r.x, y: r.y, w: r.w, h: r.h }, drawnRestPos(r, layoutRef.current), dx, dy, layoutRef.current) : null;
           const noteMove = !restMove && !free && cls.startsWith("note.")
             ? moveNoteBox({ x: r.x, y: r.y, w: r.w, h: r.h }, r.pos ?? null, dx, dy, layoutRef.current)
             : null;
@@ -1075,9 +1052,13 @@ export function FacsimilePanel() {
       // hover shadow drift the opposite way when the mouse moved slowly.
       const p = toImage(e);
       if (Number.isFinite(p.x) && Number.isFinite(p.y)) {
+        const prev = hoverRaw.current;
         hoverRaw.current = p;
-        setHover(p);
-        scheduleHoverFit();
+        // The same pointer position does not need another overlay redraw.
+        if (!prev || prev.x !== p.x || prev.y !== p.y) {
+          setHover(p);
+          scheduleHoverFit();
+        }
       }
     } catch {
       hoverRaw.current = null;
@@ -1086,20 +1067,7 @@ export function FacsimilePanel() {
   };
 
   // ------------------------------------------------------------- rendering
-  const shapes = xf && page
-    ? regions.map((r) => {
-        let box: Box = { x: r.x, y: r.y, w: r.w, h: r.h };
-        let rot = r.rotate;
-        if (drag && "region" in drag && drag.region.id === r.id) {
-          if (drag.mode === "rotate") rot = drag.rotate;
-          else box = drag.box;
-        }
-        return { r, box, rot };
-      })
-    : [];
-
   const S = (b: Box) => ({ x: xf!.ox + b.x * xf!.s, y: xf!.oy + b.y * xf!.s, w: b.w * xf!.s, h: b.h * xf!.s });
-  const placedLabels: { x: number; y: number; w: number; h: number }[] = [];
 
   return (
     <div class="facsimile">

@@ -58,10 +58,9 @@ start. An old bookmark will not get you in.
    have. Recent projects are listed.
 2. Add pages. **Choose files…** for scans (PNG, JPEG, TIFF or PDF). Or
    paste a IIIF link from a library viewer and say which pages, for
-   example `1-4`. A few public sources are under **Demo library**. The
-   Austrian National Library colour scans of Gabrieli, *Sacrae
-   Symphoniae* (1597, Cantus) are limited to 10 pages at a time,
-   because the library asks that those scans are not downloaded in bulk.
+   example `1-4`. A few public sources are under **Demo library**.
+   Arcadelt's *Il primo libro di madrigali* (1539, Cantus) is one of
+   them. Each demo import takes at most 10 pages at a time.
 3. Open a page in the **Facsimile** pane. Drag to move around. The
    wheel pans up and down; hold Shift and the wheel pans sideways.
    Hold Ctrl and roll the wheel, or pinch the trackpad, to zoom the
@@ -262,7 +261,7 @@ the page by itself. Use **Turn this page by 180°**, or, from the
 command line:
 
 ```text
-lodovico pages turn "Sacrae Symphoniae" p-0002 --by 180
+lodovico pages turn "Arcadelt" p-0002 --by 180
 ```
 
 The original file is not changed. The regions turn with the page.
@@ -324,7 +323,7 @@ file, to look at it or to hear it:
 * Or:
 
 ```text
-lodovico export-mscz "Sacrae Symphoniae" cantus.mscz --page p-0001
+lodovico export-mscz "Arcadelt" cantus.mscz --page p-0001
 ```
 
 Open that file in MuseScore 3.6.2, not MuseScore 4. It is one staff:
@@ -337,13 +336,13 @@ not a finished edition.
 You do not have to use it. The same jobs, if you prefer a terminal:
 
 ```text
-lodovico new "Sacrae Symphoniae" --title "Sacrae Symphoniae, test pages"
-lodovico import "Sacrae Symphoniae" scans/f001v.tif
-lodovico detect "Sacrae Symphoniae" --pages 1-4
-lodovico symbols "Sacrae Symphoniae" --pages 1-4
-lodovico suggestions list "Sacrae Symphoniae"
-lodovico pack "Sacrae Symphoniae"
-lodovico unpack "Sacrae Symphoniae.lodovico" "Gabrieli copy"
+lodovico new "Arcadelt" --title "Arcadelt, test pages"
+lodovico import "Arcadelt" scans/f001v.tif
+lodovico detect "Arcadelt" --pages 1-4
+lodovico symbols "Arcadelt" --pages 1-4
+lodovico suggestions list "Arcadelt"
+lodovico pack "Arcadelt"
+lodovico unpack "Arcadelt.lodovico" "Arcadelt copy"
 ```
 
 `lodovico --help`, or `lodovico detect --help`, lists the options. The
@@ -364,7 +363,7 @@ have the previous save or the new one, not a mixture of the two.
 Removing a page from the project does not delete your original file.
 
 ```text
-lodovico validate "Sacrae Symphoniae"
+lodovico validate "Arcadelt"
 ```
 
 checks the project. Add `--repair` only when you want it to fix what it

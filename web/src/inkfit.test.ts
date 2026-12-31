@@ -1,7 +1,7 @@
 // Best-fit on synthetic ink. Run through web/run-inkfit-test.mjs.
 import assert from "node:assert/strict";
 import { fitBlob, fitNotehead, noteFitWindow, noteheadScore, stableNotehead, stemFromInk, type InkImage } from "./inkfit";
-import { cropPageInk, type PageInk } from "./pageink";
+import { cropFromTiles, cropPageInk, darknessFromRgba, rememberTile, tileBox, tilesCovering, openInkStore, type PageInk, type TileInfo, type TileInk } from "./pageink";
 
 function blank(w: number, h: number): InkImage {
   return { width: w, height: h, data: new Float64Array(w * h) };
@@ -31,9 +31,36 @@ function paintStaff(img: InkImage, ys: number[], thickness = 2) {
 }
 
 function pageFrom(img: InkImage): PageInk {
-  const data = new Float32Array(img.width * img.height);
-  for (let i = 0; i < data.length; i++) data[i] = Number(img.data[i]) || 0;
+  const data = new Uint8Array(img.width * img.height);
+  for (let i = 0; i < data.length; i++) data[i] = Math.round((Number(img.data[i]) || 0) * 255);
   return { width: img.width, height: img.height, data };
+}
+
+/** Paint a page where each pixel's darkness is unique enough to spot a stitch error. */
+function markedPage(w: number, h: number): PageInk {
+  const data = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) data[y * w + x] = (x * 3 + y * 5) & 255;
+  }
+  return { width: w, height: h, data };
+}
+
+function tilesFromPage(page: PageInk, info: TileInfo): TileInk[] {
+  const { cols, rows } = { cols: Math.ceil(page.width / info.tileSize), rows: Math.ceil(page.height / info.tileSize) };
+  const tiles: TileInk[] = [];
+  for (let ty = 0; ty < rows; ty++) {
+    for (let tx = 0; tx < cols; tx++) {
+      const box = tileBox(info, tx, ty);
+      const data = new Uint8Array(box.width * box.height);
+      for (let y = 0; y < box.height; y++) {
+        for (let x = 0; x < box.width; x++) {
+          data[y * box.width + x] = Number(page.data[(box.y0 + y) * page.width + box.x0 + x]) || 0;
+        }
+      }
+      tiles.push({ tx, ty, x0: box.x0, y0: box.y0, width: box.width, height: box.height, data });
+    }
+  }
+  return tiles;
 }
 
 const SPACE = 20;
@@ -142,6 +169,57 @@ const tests: Record<string, () => void> = {
     const fit = fitNotehead(img, 70, 60, SPACE, { lineYs: LINES, ...noteFitWindow("note.brevis") });
     assert.equal(fit.found, true);
     assert.ok(Math.abs(fit.y - 60) <= 2);
+  },
+  darkness_is_one_byte_per_pixel() {
+    const pix = new Uint8ClampedArray([
+      255, 255, 255, 255,
+      0, 0, 0, 255,
+      255, 0, 0, 255,
+    ]);
+    const data = darknessFromRgba(pix, 3);
+    assert.equal(data.BYTES_PER_ELEMENT, 1);
+    assert.equal(data.length, 3);
+    assert.equal(data[0], 0);
+    assert.equal(data[1], 255);
+    assert.equal(data[2], 170);
+  },
+  crop_near_a_tile_edge_matches_the_full_page() {
+    const page = markedPage(120, 90);
+    const info: TileInfo = { key: "t", width: 120, height: 90, tileSize: 40, overlap: 1, maxLevel: 1 };
+    const tiles = tilesFromPage(page, info);
+    // A click on the join of four tiles. The crop must match a full-page crop,
+    // including the overlapping pixels that later tiles overwrite.
+    const clickX = 40, clickY = 40, radius = 12;
+    const full = cropPageInk(page, clickX, clickY, radius);
+    const tiled = cropFromTiles(info, tiles, clickX, clickY, radius);
+    assert.ok(full && tiled);
+    assert.equal(tiled!.ox, full!.ox);
+    assert.equal(tiled!.oy, full!.oy);
+    assert.equal(tiled!.img.width, full!.img.width);
+    assert.equal(tiled!.img.height, full!.img.height);
+    for (let i = 0; i < full!.img.data.length; i++) {
+      assert.equal(tiled!.img.data[i], full!.img.data[i], "pixel " + i);
+    }
+    const fitFull = fitNotehead(full!.img, clickX - full!.ox, clickY - full!.oy, SPACE);
+    const fitTiled = fitNotehead(tiled!.img, clickX - tiled!.ox, clickY - tiled!.oy, SPACE);
+    assert.equal(fitTiled.found, fitFull.found);
+    assert.equal(fitTiled.x, fitFull.x);
+    assert.equal(fitTiled.y, fitFull.y);
+  },
+  crop_asks_only_for_nearby_tiles() {
+    const info: TileInfo = { key: "t", width: 400, height: 400, tileSize: 40, overlap: 1, maxLevel: 1 };
+    const near = tilesCovering(info, 10, 10, 30, 30);
+    assert.ok(near.length >= 1 && near.length <= 4);
+    assert.ok(near.every((t) => t.tx <= 1 && t.ty <= 1));
+    const far = tilesCovering(info, 300, 300, 320, 320);
+    assert.ok(far.every((t) => t.tx >= 6 && t.ty >= 6));
+    const page = markedPage(400, 400);
+    const tiles = tilesFromPage(page, info);
+    const store = openInkStore("p1", "h", info);
+    for (const tile of tiles) rememberTile(store, tile);
+    // The cache keeps a small number of tiles, not the whole page.
+    assert.ok(store.tiles.size <= 12);
+    assert.ok(store.tiles.size < tiles.length);
   },
   hover_keeps_the_last_head_until_the_cursor_moves() {
     const first = { x: 40, y: 42, found: true, score: 0.6 };

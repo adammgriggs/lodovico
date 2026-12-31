@@ -110,6 +110,80 @@ function liveBox(r: Region, drag: Drag | null, carry: Carry | null): { box: Box;
   return { box, rot };
 }
 
+type DrawnShape = { r: Region; box: Box; rot: number };
+
+// Sorted boxes and label offsets stay the same while the page is only panned
+// or the pointer moves. They are rebuilt when the boxes, zoom or captions change.
+let shapeCache: {
+  regions: Region[];
+  drag: Drag | null;
+  carry: Carry | null;
+  regionId: string | null;
+  regionIds: string[] | undefined;
+  reviewShow: string;
+  reviewClass: string;
+  shapes: DrawnShape[];
+} | null = null;
+
+let labelCache: {
+  shapes: DrawnShape[];
+  scale: number;
+  reading: OverlayContext["reading"];
+  language: string;
+  off: Map<string, number>;
+} | null = null;
+
+function visibleShapes(ctx: OverlayContext): DrawnShape[] {
+  if (
+    shapeCache
+    && shapeCache.regions === ctx.regions
+    && shapeCache.drag === ctx.drag
+    && shapeCache.carry === ctx.carry
+    && shapeCache.regionId === ctx.regionId
+    && shapeCache.regionIds === ctx.regionIds
+    && shapeCache.reviewShow === ctx.reviewShow
+    && shapeCache.reviewClass === ctx.reviewClass
+  ) {
+    return shapeCache.shapes;
+  }
+  const shapes = ctx.regions.map((r) => {
+    const live = liveBox(r, ctx.drag, ctx.carry);
+    return { r, box: live.box, rot: live.rot };
+  }).filter(({ r }) => r.id === ctx.regionId || (ctx.regionIds || []).includes(r.id) || showSymbol(r, ctx.reviewShow as any, ctx.reviewClass))
+    .sort(largestFirst);
+  shapeCache = {
+    regions: ctx.regions, drag: ctx.drag, carry: ctx.carry, regionId: ctx.regionId,
+    regionIds: ctx.regionIds, reviewShow: ctx.reviewShow, reviewClass: ctx.reviewClass, shapes,
+  };
+  return shapes;
+}
+
+function captionOf(r: Region, rot: number, ctx: OverlayContext): string {
+  const note = symbolNote(r, ctx.reading?.page === r.page_id ? ctx.reading.symbols[r.id] : undefined);
+  const suggested = r.status === "suggested";
+  return `${r.label || (r.kind === "symbol" && r.cls ? r.cls.replace(/^note\./, "") : r.kind)}${note}${rot ? ` ↻${Math.round(rot)}°` : ""}${suggested ? ` ? ${Math.round((r.confidence ?? 0) * 100)}%` : ""}`;
+}
+
+/** Label offsets from each box top, in screen pixels. Pan does not change them. */
+function labelOffsets(shapes: DrawnShape[], ctx: OverlayContext): Map<string, number> {
+  const language = getState().noteLanguage;
+  if (labelCache && labelCache.shapes === shapes && labelCache.scale === ctx.xf.s && labelCache.reading === ctx.reading && labelCache.language === language) {
+    return labelCache.off;
+  }
+  const placed: { x: number; y: number; w: number; h: number }[] = [];
+  const off = new Map<string, number>();
+  const s = ctx.xf.s;
+  for (const { r, box, rot } of shapes) {
+    const caption = captionOf(r, rot, ctx);
+    // Place labels as if the page origin were at 0,0. Only zoom changes the gaps.
+    const x = box.x * s, y = box.y * s;
+    const top = labelTop(x, y, caption, placed);
+    off.set(r.id, top - y);
+  }
+  labelCache = { shapes, scale: s, reading: ctx.reading, language, off };
+  return off;
+}
+
 /** Boxes, labels, resize handles. Handles stay visible in Add Symbol mode. */
 export const boxesLayer: OverlayLayer = {
   id: "boxes",
@@ -117,11 +191,8 @@ export const boxesLayer: OverlayLayer = {
     if (!ctx.showOverlay) return null;
     const { xf } = ctx;
     const S = (b: Box) => ({ x: xf.ox + b.x * xf.s, y: xf.oy + b.y * xf.s, w: b.w * xf.s, h: b.h * xf.s });
-    const shapes = ctx.regions.map((r) => {
-      const live = liveBox(r, ctx.drag, ctx.carry);
-      return { r, box: live.box, rot: live.rot };
-    });
-    const placedLabels: { x: number; y: number; w: number; h: number }[] = [];
+    const shapes = visibleShapes(ctx);
+    const labels = labelOffsets(shapes, ctx);
     const showHandles = ctx.tool === "select" || ctx.tool === "add";
     return (
       <g class="layer-boxes" data-layer="boxes">
@@ -132,7 +203,7 @@ export const boxesLayer: OverlayLayer = {
             )))}
           </g>
         )}
-        {shapes.filter(({ r }) => r.id === ctx.regionId || (ctx.regionIds || []).includes(r.id) || showSymbol(r, ctx.reviewShow as any, ctx.reviewClass)).sort(largestFirst).map(({ r, box, rot }) => {
+        {shapes.map(({ r, box, rot }) => {
           const s = S(box);
           const colour = KIND_COLOURS[r.kind] || "#333";
           const selected = r.id === ctx.regionId || (ctx.regionIds || []).includes(r.id);
@@ -141,9 +212,8 @@ export const boxesLayer: OverlayLayer = {
           const rad = (rot * Math.PI) / 180;
           const R = Math.max(16, Math.min(s.w, s.h) / 2 - 8);
           const tx = cx + Math.cos(rad) * R, ty = cy + Math.sin(rad) * R;
-          const note = symbolNote(r, ctx.reading?.page === r.page_id ? ctx.reading.symbols[r.id] : undefined);
-          const caption = `${r.label || (r.kind === "symbol" && r.cls ? r.cls.replace(/^note\./, "") : r.kind)}${note}${rot ? ` ↻${Math.round(rot)}°` : ""}${suggested ? ` ? ${Math.round((r.confidence ?? 0) * 100)}%` : ""}`;
-          const labelY = labelTop(s.x, s.y, caption, placedLabels);
+          const caption = captionOf(r, rot, ctx);
+          const labelY = s.y + (labels.get(r.id) ?? -8);
           return (
             <g class={`region${selected ? " selected" : ""}${suggested ? " suggested" : ""}${r.edited ? " corrected" : ""}`} data-region={r.id} key={r.id}>
               {selected && <rect class="halo" x={s.x - 5} y={s.y - 5} width={Math.max(1, s.w) + 10} height={Math.max(1, s.h) + 10} />}

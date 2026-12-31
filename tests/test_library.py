@@ -29,6 +29,12 @@ def test_entries_are_sound():
     assert e.rights["note"] == "reuse with credit (ÖNB); commercial use unconfirmed"
     assert e.rights["commercial"] is None and e.rights["licence"] == "custom"
     assert library.find_by_manifest("HTTPS://api.onb.ac.at/iiif/presentation/v3/manifest/13219345/") is e
+    v = library.get("viadana-1615-cantus-bsb")
+    assert v is not None
+    assert v.pages == 247 and v.default_pages == "8-9" and v.max_pages == 10
+    assert v.rights["licence"] == "PDM-1.0" and v.rights["commercial"] is True
+    assert v.manifest == "https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00065876/manifest"
+    assert library.find_by_manifest(v.manifest) is v
 
 
 def test_onb_manifest_parses():

@@ -71,7 +71,7 @@ ENTRIES: tuple[LibraryEntry, ...] = (
                 "commercial": True, "note": ""},
         notes="Public Domain Mark. Four pages of it are Lodovico's own test pages.",
     ),
-    # Six printed part-books from different printers and periods, oldest first.
+    # Printed part-books from different printers and periods, oldest first.
     # They let users try the reader on different note shapes, layouts and paper conditions.
     # Several of these digitised volumes contain every part-book; the default pages are
     # from the part-book named in the title. Page numbers count the scanned images from 1.
@@ -164,6 +164,24 @@ ENTRIES: tuple[LibraryEntry, ...] = (
                 "source_url": "https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00074352/manifest",
                 "commercial": True, "note": ""},
         notes="Public Domain Mark. Crowded instrumental pages with many small notes and no sung words. Music printed on the other side of the paper shows through faintly between the staves.",
+    ),
+    LibraryEntry(
+        id="viadana-1615-cantus-bsb",
+        title="Lodovico Viadana, Centum sacri concentus (Frankfurt: Nikolaus Stein, 1615), Cantus partbook",
+        creator="Lodovico Viadana (c. 1560-1627)",
+        date="1615",
+        holder="Bayerische Staatsbibliothek, München (BSB)",
+        shelfmark="4 Mus.pr. 830 (bsb00065876)",
+        manifest="https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00065876/manifest",
+        viewer="https://www.digitale-sammlungen.de/view/bsb00065876",
+        pages=247,
+        default_pages="8-9",
+        max_pages=10,
+        rights={"licence": "PDM-1.0", "licence_url": "https://creativecommons.org/publicdomain/mark/1.0/",
+                "attribution": "München, Bayerische Staatsbibliothek",
+                "source_url": "https://api.digitale-sammlungen.de/iiif/presentation/v2/bsb00065876/manifest",
+                "commercial": True, "note": ""},
+        notes="Public Domain Mark. A vocal partbook of sacred concertos for one voice, headed Cantus voce sola. The default pages are clean music pages with diamond-shaped notes and Latin words under the staves.",
     ),
     LibraryEntry(
         id="praetorius-1616-discantus-bsb",
