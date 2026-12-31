@@ -170,7 +170,9 @@ def test_round_trip_and_lilypond_compile(tmp_path):
     assert any(e.stem_down for e in notes)
     assert any(e.colored for e in notes)
     assert any("\\ligOn" in e.tags for e in notes) and any("\\ligOff" in e.tags for e in notes)
-    assert rests[0].rest_staff_position == 2
+    # The file says staff-position 2. A semibreve rest hangs two positions above
+    # that number, so it hangs from line 6, which is 2 in Lodovico's "line minus 4".
+    assert rests[0].rest_staff_position == 4
     assert [c["type"] for c in st["clefs"]][0] == "G"
     assert any(c["type"] == "C3" for c in st["clefs"])
     times = [t["n"] + "/" + t["d"] for t in st["timesigs"]]
@@ -365,3 +367,88 @@ def test_api_export_ly_download_and_auth(tmp_path, monkeypatch):
                             headers=headers).json()["handle"]
         bad = client.post(f"/api/p/{empty}/export/ly", json={}, headers=headers)
         assert bad.status_code == 400
+
+
+# --- Rest heights -------------------------------------------------------------
+# Lodovico stores the line a rest is drawn from (0 = bottom line, 4 = middle line).
+# LilyPond's Rest.staff-position counts from the middle line, and for the semibreve
+# rest it names a line two positions below the line the rest hangs from.
+
+_REST_KINDS = [
+    "rest.maxima", "rest.longa", "rest.longa.perfecta", "rest.longa.imperfecta", "rest.brevis",
+    "rest.semibrevis", "rest.minima", "rest.semiminima", "rest.fusa", "rest.semifusa",
+]
+_REST_DUR = {
+    "rest.maxima": ("maxima", 16), "rest.longa": ("longa", 8), "rest.longa.perfecta": ("longa", 12),
+    "rest.longa.imperfecta": ("longa", 8), "rest.brevis": ("brevis", 4), "rest.semibrevis": ("semibrevis", 2),
+    "rest.minima": ("minima", 1), "rest.semiminima": ("semiminima", Fr(1, 2)), "rest.fusa": ("fusa", Fr(1, 4)),
+    "rest.semifusa": ("semifusa", Fr(1, 8)),
+}
+
+
+@pytest.mark.parametrize("cls", [k + c for k in _REST_KINDS for c in ("", ".colored")])
+@pytest.mark.parametrize("line", [0, 2, 4, 6, 8])
+def test_rest_line_written_and_read_back(cls, line):
+    from lodovico.voice import lilypond_rest_staff_position, measured_rest_staff_position, valid_rest_positions
+
+    base = cls[:-8] if cls.endswith(".colored") else cls
+    if line not in valid_rest_positions(base):
+        pytest.skip("not a line this rest may sit on")
+    written = lilypond_rest_staff_position(cls, line)
+    expected = line - 4 - (2 if base == "rest.semibrevis" else 0)
+    assert written == expected
+
+    # The measured path (no stored line, height read from the printed box) agrees.
+    # Staff lines 100, 120, 140, 160, 180 from the top: one position is 10 pixels.
+    ys = [100.0, 120.0, 140.0, 160.0, 180.0]
+    y_of = lambda pos: 180.0 - 10.0 * pos
+    if base == "rest.semibrevis":
+        box = (0, y_of(line), 10, 6)
+    elif base in ("rest.minima", "rest.semiminima", "rest.fusa", "rest.semifusa"):
+        box = (0, y_of(line) - 6, 10, 6)
+    elif base.startswith("rest.longa"):
+        box = (0, y_of(line) - 10, 10, 20)
+    elif base == "rest.brevis":
+        box = (0, y_of(line) - 10, 10, 10)
+    else:
+        box = (0, y_of(line) - 20, 10, 30)
+    assert measured_rest_staff_position(cls, box, lambda x: ys) == expected
+
+    # Written into LilyPond, then read back as Lodovico's "line minus 4".
+    dur, minims = _REST_DUR[base]
+    voice = _voice([_clef("C", 3), _rest(dur, minims, rest_staff_position=written)])
+    text, _ = write_ly_text(voice)
+    assert f"Rest.staff-position = #{written}" in text
+    ed = read_ly(text.encode("utf-8"))
+    rest = next(e for st in ed.staves.values() for e in st["events"] if e.kind == "rest")
+    assert rest.rest_staff_position == line - 4
+
+
+def test_semibreve_rest_from_line_6_is_drawn_on_the_fourth_line(tmp_path):
+    """A semibreve rest stored on line 6 (the fourth line from the top) is drawn hanging from it."""
+    from lodovico.voice import lilypond_rest_staff_position
+
+    binary = _require_or_skip_ly()
+    written = lilypond_rest_staff_position("rest.semibrevis", 6)
+    voice = _voice([_clef("C", 3), _rest("semibrevis", 2, rest_staff_position=written),
+                    _rest("semibrevis", 2)])
+    text, _ = write_ly_text(voice)
+    report = r"""
+#(define (rest-report grob)
+   (let* ((staff (ly:grob-parent grob Y))
+          (y (ly:grob-relative-coordinate grob staff Y))
+          (top (cdr (ly:grob-property grob 'Y-extent))))
+     (ly:message "RESTTOP ~a" (+ y top))))
+"""
+    text = report + text.replace("\\relative c'\n{\n", "\\relative c'\n{\n  \\override Rest.after-line-breaking = #rest-report\n", 1)
+    assert "rest-report" in text.split("music =", 1)[1]
+    ly = tmp_path / "rest.ly"
+    ly.write_text(text, encoding="utf-8")
+    r = subprocess.run([binary, "-dno-point-and-click", "-o", str(tmp_path / "rest"), str(ly)],
+                       capture_output=True, text=True, timeout=60)
+    out = (r.stdout or "") + (r.stderr or "")
+    assert r.returncode == 0, out
+    tops = [float(l.split()[1]) for l in out.splitlines() if l.startswith("RESTTOP")]
+    # Staff spaces above the middle line. The fourth line from the top is 1 space up.
+    # The second rest has no position and keeps LilyPond's default, the same line.
+    assert tops == [1.0, 1.0], out

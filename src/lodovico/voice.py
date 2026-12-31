@@ -67,6 +67,40 @@ def _rest_base(cls: str) -> str:
     return c[:-8] if c.endswith(".colored") else c
 
 
+# LilyPond counts Rest.staff-position from the middle line: 0 is the middle
+# line, 2 is the next line up, -2 the next line down. Lodovico stores the line
+# a rest is drawn from, counting 0 as the bottom line, so the middle line is 4
+# and the plain conversion is "stored line minus 4".
+#
+# That plain conversion is right for every rest except the semibreve rest.
+# LilyPond draws a semibreve rest hanging from the line two staff positions
+# ABOVE the number it is given. With no override at all it hangs from the
+# fourth line from the top (staff position 2), and setting staff-position to 0
+# hangs it from that same line. So a semibreve rest must be written two lower
+# than the plain conversion, or it lands two positions too high. This was
+# measured with LilyPond 2.26 on a MensuralStaff: the other rests (maxima,
+# longa, breve, minim and shorter) sit exactly on the line named by the plain
+# conversion.
+_LY_REST_OFFSET = {
+    "rest.semibrevis": -2,
+}
+
+
+def ly_rest_offset(cls: str) -> int:
+    """How far LilyPond's rest staff-position differs from Lodovico's stored line minus 4."""
+    return _LY_REST_OFFSET.get(_rest_base(cls), 0)
+
+
+def lilypond_rest_staff_position(cls: str, line: int) -> int:
+    """The Rest.staff-position to write so this rest is drawn from Lodovico's stored line."""
+    return int(line) - 4 + ly_rest_offset(cls)
+
+
+def rest_line_from_lilypond(cls: str, staff_position: int) -> int:
+    """The reverse: Lodovico's stored line, minus 4, for a Rest.staff-position read from a file."""
+    return int(staff_position) - ly_rest_offset(cls)
+
+
 def valid_rest_positions(cls: str) -> tuple[int, ...]:
     """Allowed rest lines, 0 = bottom line. Copied from web/src/snap.ts validRestPositions."""
     return _REST_LINES.get(_rest_base(cls), ())
@@ -118,7 +152,7 @@ def measured_rest_staff_position(cls: str, box, line_ys_at) -> int | None:
         anchor = _nearest_kind(mid - 1.0, odd=False)
     else:
         anchor = _round_tie_up(mid)
-    return _snap_rest_line(cls, anchor) - 4
+    return lilypond_rest_staff_position(cls, _snap_rest_line(cls, anchor))
 
 
 def printed_stem_up(box, head_y, corrected=None) -> bool | None:
@@ -318,7 +352,7 @@ def assemble(staves: list[dict], *, gray=None, profile="late16", rhythm_settings
                 ev.update(kind="rest", dur=DUR.get(e_sp(en)), minims=en["minims"], start=en["start"])
                 if diplomatic:
                     if syms[k].get("pos") is not None:
-                        ev["rest_staff_position"] = int(syms[k]["pos"]) - 4
+                        ev["rest_staff_position"] = lilypond_rest_staff_position(c, int(syms[k]["pos"]))
                     else:
                         pos = measured_rest_staff_position(c, syms[k].get("box"), st["line_ys_at"])
                         if pos is not None:

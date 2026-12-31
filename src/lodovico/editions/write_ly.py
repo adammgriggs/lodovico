@@ -384,6 +384,20 @@ def _wrap_music(lines: list[str]) -> list[str]:
     return out
 
 
+def _without_repeats(prefixes: list[str]) -> list[str]:
+    r"""Drop a prefix that is already waiting for the same note or rest.
+
+    A prefix such as \once \stemDown belongs to one note only. If one were ever
+    carried over and added again, the file would show it twice in a row, so each
+    prefix is kept only once, in the order it was first added.
+    """
+    out: list[str] = []
+    for p in prefixes:
+        if p not in out:
+            out.append(p)
+    return out
+
+
 class _MusicWriter:
     """Walk the meaning events and collect LilyPond music lines."""
 
@@ -406,6 +420,7 @@ class _MusicWriter:
         self.need_acc_glyph = False
         self.lines: list[str] = []
         self.pending: list[str] = []          # prefixes waiting for the next note or rest
+        self.stem_runs: dict[int, str] = {}   # id(event) -> 'start', 'inside' or 'end' of a run of stems down
         self.cur_line: list[str] = []
         self.last_dur: str | None = None
         self.ref: tuple[str, int] | None = None
@@ -424,6 +439,37 @@ class _MusicWriter:
         self.timed_lengths: list[Fr] = []
         self.event_index_of_timed: list[int] = []
         self.in_lig_at: list[bool] = []
+
+    def _plan_stem_runs(self):
+        r"""Find runs of three or more notes in a row whose stems are printed down.
+
+        Each such note would otherwise get its own \once \stemDown. For a run of
+        three or more it is leaner to write \stemDown once before the first note
+        and \stemNeutral once after the last. Only notes count: a rest, or a note
+        whose stem is not down, ends a run. Other signs between notes (a dot, a
+        custos, a clef change) do not.
+        """
+        self.stem_runs = {}
+        run: list[dict] = []
+
+        def close():
+            if len(run) >= 3:
+                self.stem_runs[id(run[0])] = "start"
+                for ev in run[1:-1]:
+                    self.stem_runs[id(ev)] = "inside"
+                self.stem_runs[id(run[-1])] = "end"
+            run.clear()
+
+        for ev in self.events:
+            k = ev.get("kind")
+            if k == "note":
+                if ev.get("stem_up") is False and str(ev.get("dur") or "") in STEM_DOWN_OK:
+                    run.append(ev)
+                else:
+                    close()
+            elif k == "rest":
+                close()
+        close()
 
     def flush_line(self):
         if self.cur_line:
@@ -492,6 +538,7 @@ class _MusicWriter:
         if first_clef:
             last_clef = (first_clef.get("shape"), first_clef.get("line"))
 
+        self._plan_stem_runs()
         length = Fr(0)
         lig_start_len = None
         pending_break_staff = None
@@ -674,7 +721,8 @@ class _MusicWriter:
                 self.attach_next = []
             text = body + ((" " + " ".join(after)) if after else "")
             self.pending.extend(prefixes)
-            self.emit_prefixes_then(text) if prefixes else self.emit_plain(text)
+            self.pending = _without_repeats(self.pending)
+            self.emit_prefixes_then(text) if self.pending else self.emit_plain(text)
             self.last_timed = "rest"
             return text, wholes
 
@@ -738,8 +786,9 @@ class _MusicWriter:
             prefixes.append(f'\\once \\override Voice.Accidental.stencil = #(printed-accidental "{glyph}")')
             force = True
         dur_name = str(ev.get("dur") or "")
-        if ev.get("stem_up") is False and dur_name in STEM_DOWN_OK:
-            prefixes.append(r"\once \stemDown")
+        stem_run = self.stem_runs.get(id(ev))
+        if ev.get("stem_up") is False and dur_name in STEM_DOWN_OK and stem_run in (None, "start"):
+            prefixes.append(r"\stemDown" if stem_run == "start" else r"\once \stemDown")
         if hide:
             prefixes.append(r"\once \set suggestAccidentals = ##t")
             prefixes.append(r"\once \omit AccidentalSuggestion")
@@ -788,12 +837,15 @@ class _MusicWriter:
         if lig_off:
             after.append(r"\]")
             self.lig_open = False
+        if stem_run == "end":
+            after.append(r"\stemNeutral")
         if self.attach_next:
             after.extend(self.attach_next)
             self.attach_next = []
         text = core + ((" " + " ".join(after)) if after else "")
         self.pending.extend(prefixes)
-        if prefixes:
+        self.pending = _without_repeats(self.pending)
+        if self.pending:
             self.emit_prefixes_then(text)
         else:
             self.emit_plain(text)

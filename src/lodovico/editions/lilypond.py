@@ -31,6 +31,14 @@ from fractions import Fraction as Fr
 
 from .. import errors as E
 from .mscx import MAX_EVENTS, Edition, Event
+from ..voice import rest_line_from_lilypond
+
+# Which rest each written LilyPond duration draws, so a staff-position can be read back
+# with the offset that belongs to that kind of rest.
+_REST_CLASS_BY_DURATION = {
+    "maxima": "rest.maxima", "longa": "rest.longa", "breve": "rest.brevis", "1": "rest.semibrevis",
+    "2": "rest.minima", "4": "rest.semiminima", "8": "rest.fusa", "16": "rest.semifusa",
+}
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_TOKENS = 1_000_000
@@ -361,10 +369,12 @@ class Reader:
         self.scores = 0
         self.cur: _Staff | None = None
         self.last_dur = Fr(1, 4)
+        self.last_dur_base = "4"      # the written duration, before dots, as LilyPond remembers it
         self.spacer_warned = False
         self.mensural_file = "MensuralVoice" in text or "MensuralStaff" in text
         self.col_helper = False
         self.once = False
+        self.stem_down_run = False    # True between \stemDown and \stemNeutral
         self.next_event: dict = {}
         self.break_positions: list = []
 
@@ -1094,6 +1104,12 @@ class Reader:
         if v in ("stemUp", "stemDown", "stemNeutral"):
             if v == "stemDown":
                 self.next_event["stem_down"] = True
+                if not self.once:
+                    # \stemDown without \once holds for every following note until
+                    # \stemNeutral or \stemUp (the exporter writes runs of stems down this way).
+                    self.stem_down_run = True
+            elif not self.once:
+                self.stem_down_run = False
             self.once = False
             return
         if v == "once":
@@ -1440,9 +1456,11 @@ class Reader:
                 raise E.InputRejected(f"A duration of {t.val[:6]} is no note value (line {self.line(t)}).")
             s.next()
             base = Fr(1, v)
+            self.last_dur_base = str(v)
         elif t is not None and t.kind == "cmd" and t.val in ("breve", "longa", "maxima"):
             s.next()
             base = {"breve": Fr(2), "longa": Fr(4), "maxima": Fr(8)}[t.val]
+            self.last_dur_base = t.val
         else:
             return default
         d, add, dots = base, base, 0
@@ -1498,6 +1516,10 @@ class Reader:
                     return
                 s.next()
                 self.tag_post(t.val, t)
+            elif t.kind == "cmd" and t.val in ("stemNeutral", "stemUp", "stemDown"):
+                # Written straight after a note, these end (or start) a run of stems down.
+                s.next()
+                self.stem_down_run = t.val == "stemDown"
             elif t.kind == "cmd" and t.val in POST_MARKS:
                 s.next()
             else:
@@ -1514,10 +1536,15 @@ class Reader:
         if st.pre_tags:
             ev.tags = st.pre_tags + ev.tags
             st.pre_tags = []
+        if self.stem_down_run and ev.kind == "note":
+            ev.stem_down = True
         pending = self.next_event
         if pending:
             if "rest_staff_position" in pending:
-                ev.rest_staff_position = pending["rest_staff_position"]
+                # Undo the per-kind offset the exporter applies (see voice.lilypond_rest_staff_position),
+                # so the value read back is the same "stored line minus 4" the voice held before export.
+                kind = _REST_CLASS_BY_DURATION.get(self.last_dur_base, "") if ev.kind == "rest" else ""
+                ev.rest_staff_position = rest_line_from_lilypond(kind, pending["rest_staff_position"])
             if pending.get("stem_down"):
                 ev.stem_down = True
             if pending.get("accidentals_hidden"):
