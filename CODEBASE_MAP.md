@@ -12,6 +12,7 @@ A one-page index of where things live. Lodovico is a work in progress
 | `NOTICE-RIGHTS.md` | All rights reserved |
 | `pyproject.toml` | Package name `lodovico`, CLI `lodovico`, optional `onnx` extra |
 | `docs/` | Manual, editions, staff reader, default-style training and rules, and the code tour |
+| `docs/SOURCES.md` | The printed books, scans and fonts Lodovico uses, with their libraries and licences |
 | `.github/workflows/install.yml` | Linux CI: install check and the default tests |
 
 ## Python package `src/lodovico/`

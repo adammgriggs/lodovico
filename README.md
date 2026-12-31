@@ -644,6 +644,8 @@ Aruspix (or their forks) may be copied, adapted or consulted.
 All of these are permissive licences that allow use in a private or
 commercial program, with attribution.
 
+The printed books and scans Lodovico uses, in the repository and for training, are acknowledged in [docs/SOURCES.md](docs/SOURCES.md).
+
 ## Acknowledgements
 
 Warm thanks to [IMSLP, the Petrucci Music Library](https://imslp.org).
