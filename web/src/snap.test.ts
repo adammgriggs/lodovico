@@ -29,10 +29,13 @@ function boxAt(x: number, pos: number, w = 20, h = 16) {
 
 const tests: Record<string, () => void> = {
   rest_high() {
+    // A minim rest clicked far above the staff sits on the top line, its highest allowed place.
     const p = placeAt("rest.minima", 200, yOf(12) + 3, layout(), [], {});
     assert.equal(p.snapped, true);
-    assert.equal(p.pos, 6);
-    assert.ok(Math.abs(p.y - yOf(6)) < 1e-6);
+    assert.equal(p.pos, 8);
+    assert.ok(Math.abs(p.y - yOf(8)) < 1e-6);
+    // A breve rest hangs from a line, so its highest place stays the fourth line.
+    assert.equal(placeAt("rest.brevis", 200, yOf(12) + 3, layout(), [], {}).pos, 6);
     // Notes can still be placed above the staff, with ledger lines.
     assert.equal(placeAt("note.minima", 200, yOf(12) + 3, layout(), [], {}).pos, 12);
     assert.deepEqual(ledgerPositions(12), [10, 12]);
@@ -47,10 +50,10 @@ const tests: Record<string, () => void> = {
   rests_only_use_allowed_lines() {
     const expected: Record<string, number[]> = {
       "rest.semibrevis": [2, 4, 6, 8],
-      "rest.minima": [0, 2, 4, 6],
-      "rest.semiminima": [0, 2, 4, 6],
-      "rest.fusa": [0, 2, 4, 6],
-      "rest.semifusa": [0, 2, 4, 6],
+      "rest.minima": [0, 2, 4, 6, 8],
+      "rest.semiminima": [0, 2, 4, 6, 8],
+      "rest.fusa": [0, 2, 4, 6, 8],
+      "rest.semifusa": [0, 2, 4, 6, 8],
       "rest.brevis": [0, 2, 4, 6],
       "rest.longa.imperfecta": [2, 4, 6],
       "rest.longa.perfecta": [2, 4, 6],
