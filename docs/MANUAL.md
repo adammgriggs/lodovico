@@ -450,6 +450,7 @@ pitches, and the printed signs.
 ```text
 lodovico export-ly "Arcadelt" canto.ly --page p-0001
 lodovico export-ly "Arcadelt" canto.ly --template "My house style"
+lodovico export-staves "Arcadelt" --out "Arcadelt-staves.zip"
 lodovico ly-templates list
 ```
 
@@ -579,6 +580,35 @@ Existing projects and personal profiles are carried over automatically.
 See [STAFF_CTC.md](STAFF_CTC.md#upgrading-from-an-earlier-reader) for what happens
 to saved readers.
 
+## Export verified staves
+
+After you have checked the symbols on a staff, you can export those staves
+from the project that is open, as training pictures for the whole-staff
+reader. The zip holds the straightened staff pictures and their labels, in
+the same form the reader already trains on. Nothing from a recognition
+profile, and nothing from earlier learning, is included.
+
+**File › Export verified staves…** writes `<project-title>-staves.zip`.
+The same job on the command line is:
+
+```text
+lodovico export-staves "Arcadelt" --out "Arcadelt-staves.zip"
+```
+
+A page is included only when its source licence is **PDM-1.0** or
+**CC0-1.0** (public domain). Any other value, including unknown, custom,
+or a Creative Commons BY licence, is left out. The summary names those
+pages and suggests setting the source's licence if the page really is
+public domain.
+
+A staff is included when it has at least one confirmed symbol, no leftover
+reader suggestions, and every labelled sign has a known class and a staff
+position. Other staves are skipped and counted by reason. Copies of the
+same staff are dropped.
+
+The zip is for adding to the reader's training pool. It is not an edition,
+and it is not uploaded anywhere from Lodovico.
+
 ## Training the whole-staff reader
 
 You can create your own practice strips for the whole-staff reader. The
@@ -597,6 +627,10 @@ You can also transcribe the staff in Lodovico itself, save the project as
 and convert those files with `tools/symbols/convert_lodovico.py`. That tool
 uses only symbols you entered or accepted, writes the same kind of label, and
 lists skipped suggestions and warnings.
+
+When the staves have been checked in Lodovico, **File › Export verified
+staves…** writes the strips and labels directly. That route does not need a
+LilyPond transcription. The LilyPond route above stays available.
 
 The complete procedure is in [REBUILD_TRAINING.md](REBUILD_TRAINING.md).
 Training does not replace the installed reader unless you pass `--install`.

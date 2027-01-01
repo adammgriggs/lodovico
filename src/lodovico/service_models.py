@@ -270,6 +270,10 @@ class ExportLy(ExportMscz):
     template: dict | None = None
 
 
+class ExportStaves(BaseModel):
+    name: str = Field(default="", max_length=200)
+
+
 class PreviewLy(BaseModel):
     page: str | None = Field(default=None, max_length=40)
     staff: int | None = Field(default=None, ge=1)

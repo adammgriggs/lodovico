@@ -511,6 +511,23 @@ function exportScopeBody(scope: { page?: string | null; piece?: string | null; w
   return body;
 }
 
+/** Download verified public-domain staves of the open project as a training zip. */
+export async function exportStaves() {
+  try {
+    const r = await api<any>("POST", `/api/p/${handle()}/export/staves`, {}, { timeout: 10 * 60_000 });
+    saveDownload(`/api/exports/${r.download}`, r.name);
+    const skipped = r.skipped ? Object.entries(r.skipped).map(([k, v]) => `${v} ${k}`).join("; ") : "";
+    const excluded = (r.excluded || []).length;
+    const bits = [`Saved '${r.name}' (${r.exported} staff(ves)).`];
+    if (skipped) bits.push(`Skipped: ${skipped}.`);
+    if (excluded) bits.push(`${excluded} page(s) left out because the licence is not public domain.`);
+    if (r.duplicates) bits.push(`${r.duplicates} duplicate(s) dropped.`);
+    toast(bits[0], bits.slice(1).join(" "), "info");
+  } catch (e) {
+    showError(e);
+  }
+}
+
 /** Download the current reading as a MuseScore 3 .mscz file (one staff). */
 export async function exportMscz(scope: { page?: string | null; piece?: string | null; working?: boolean } | null, label = "Voice") {
   try {
