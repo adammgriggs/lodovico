@@ -12,7 +12,7 @@ import { getSettings, updateSettings } from "./settings";
 import { STAFF_PANE_TITLE } from "./staff";
 import { toast } from "./store";
 
-const PANES: Record<string, { title: string; renderer?: "always" }> = {
+export const PANES: Record<string, { title: string; renderer?: "always" }> = {
   pages: { title: "Pages" },
   facsimile: { title: "Facsimile", renderer: "always" },
   staff: { title: STAFF_PANE_TITLE, renderer: "always" },
@@ -22,6 +22,9 @@ const PANES: Record<string, { title: string; renderer?: "always" }> = {
   palette: { title: "Palette" },
   shortcuts: { title: "Shortcuts" },
 };
+
+export const ALWAYS_ON = new Set(["facsimile", "staff"]);
+const lastPlace: Record<string, { referencePanel: string; direction: "within" | "left" | "right" | "above" | "below" }> = {};
 
 class PreactPane implements IContentRenderer {
   readonly element = document.createElement("div");
@@ -93,6 +96,14 @@ function ensureAllPanes(api: DockviewApi, only?: string) {
   }
 }
 
+function markAlwaysOnTabs() {
+  for (const tab of document.querySelectorAll(".dv-tab")) {
+    const title = (tab.textContent || "").trim();
+    const always = title.startsWith("Facsimile") || title.startsWith(STAFF_PANE_TITLE);
+    tab.classList.toggle("always-on", always);
+  }
+}
+
 function applyStaffTitle(api: DockviewApi) {
   // A layout saved while the pane was titled "Staff" still holds that old
   // tab name. Put the current title back without moving any other pane.
@@ -127,7 +138,18 @@ export function createWorkspace(el: HTMLElement, comps: Record<string, Component
     defaultLayout(dock);
   } else if (!saved) defaultLayout(dock);
   let current = setup();
+  dock.onDidRemovePanel((panel) => {
+    if (ALWAYS_ON.has(panel.id) && dock && !restoring) {
+      ensureAllPanes(dock, panel.id);
+      return;
+    }
+    const group = panel.group;
+    const neighbour = group?.panels.find((p) => p.id !== panel.id);
+    if (neighbour) lastPlace[panel.id] = { referencePanel: neighbour.id, direction: "within" };
+  });
+  markAlwaysOnTabs();
   dock.onDidLayoutChange(() => {
+    markAlwaysOnTabs();
     if (restoring || !dock) return;
     const json = dock.toJSON();
     const key = setup();
@@ -186,9 +208,38 @@ export const Workspaces = {
     }
     panel.api.setActive();
   },
+  paneOpen(id: string) {
+    return !!dock?.getPanel(id);
+  },
+  hidePane(id: string) {
+    if (!dock || ALWAYS_ON.has(id)) return;
+    const panel = dock.getPanel(id);
+    if (!panel) return;
+    const neighbour = panel.group.panels.find((p) => p.id !== id);
+    if (neighbour) lastPlace[id] = { referencePanel: neighbour.id, direction: "within" };
+    panel.api.close();
+  },
+  togglePane(id: string) {
+    if (ALWAYS_ON.has(id)) {
+      this.showPane(id);
+      return;
+    }
+    if (this.paneOpen(id)) this.hidePane(id);
+    else this.showPane(id);
+  },
   showPane(id: string) {
     if (!dock) return;
-    if (!dock.getPanel(id)) ensureAllPanes(dock, id);
+    if (!dock.getPanel(id)) {
+      const place = lastPlace[id];
+      if (place && dock.getPanel(place.referencePanel)) {
+        dock.addPanel({
+          id, component: id, title: PANES[id].title, renderer: PANES[id].renderer,
+          position: { referencePanel: place.referencePanel, direction: place.direction },
+        });
+      } else {
+        ensureAllPanes(dock, id);
+      }
+    }
     dock.getPanel(id)?.api.setActive();
   },
   reset() {

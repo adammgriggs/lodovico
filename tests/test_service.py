@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 fastapi = pytest.importorskip("fastapi")
@@ -19,6 +21,16 @@ def h():
     return {"X-Lodovico-Token": TOKEN}
 
 
+def wait_job(client, jid, timeout=60):
+    end = time.time() + timeout
+    while time.time() < end:
+        j = client.get(f"/api/jobs/{jid}", headers=h()).json()
+        if j["status"] in ("done", "failed", "cancelled"):
+            return j
+        time.sleep(0.05)
+    raise AssertionError("job did not finish")
+
+
 def test_requires_token_and_localhost(client):
     assert client.get("/health").status_code == 401
     assert client.get("/health", headers={"X-Lodovico-Token": "wrong"}).status_code == 401
@@ -29,32 +41,41 @@ def test_requires_token_and_localhost(client):
 
 def test_operations(client, tmp_path, write):
     path = str(tmp_path / "proj")
-    assert client.post("/projects", json={"path": path, "title": "T"}, headers=h()).status_code == 200
-    r = client.post("/projects/import", json={"project": path, "files": [str(write("a.png", png_bytes(100, 80))),
-                                                                          str(write("d.pdf", pdf_bytes(2)))],
-                                              "dpi": 72}, headers=h())
-    assert r.status_code == 200 and r.json()["pages_added"] == 3
-    r = client.post("/projects/regions", json={"project": path, "page": "p-0001", "box": [1, 2, 30, 40],
-                                               "rotate": 90, "label": "Cantus"}, headers=h())
+    created = client.post("/api/session/create", json={"path": path, "title": "T"}, headers=h())
+    assert created.status_code == 200
+    handle = created.json()["handle"]
+    imported = client.post(f"/api/p/{handle}/import/paths", json={"files": [str(write("a.png", png_bytes(100, 80))),
+                                                                              str(write("d.pdf", pdf_bytes(2)))],
+                                                                "dpi": 72}, headers=h())
+    assert imported.status_code == 200
+    job = wait_job(client, imported.json()["id"])
+    assert job["status"] == "done" and job["result"]["pages_added"] == 3
+    r = client.post(f"/api/p/{handle}/regions", json={"page": "p-0001", "box": [1, 2, 30, 40],
+                                                      "rotate": 90, "label": "Cantus"}, headers=h())
     assert r.status_code == 200 and r.json()["id"] == "r-0001"
-    r = client.patch("/projects/regions/r-0001", json={"project": path, "rotate": 180}, headers=h())
+    r = client.patch(f"/api/p/{handle}/regions/r-0001", json={"rotate": 180}, headers=h())
     assert r.json()["rotate"] == 180
-    assert len(client.get("/projects/regions", params={"path": path}, headers=h()).json()) == 1
-    assert client.get("/projects/info", params={"path": path}, headers=h()).json()["pages"] == 3
-    assert client.post("/projects/validate", params={"path": path}, headers=h()).json()["ok"]
-    assert client.delete("/projects/regions/r-0001", params={"path": path}, headers=h()).status_code == 200
+    assert len(client.get(f"/api/p/{handle}", headers=h()).json()["regions"]) == 1
+    assert len(client.get(f"/api/p/{handle}", headers=h()).json()["pages"]) == 3
+    started = client.post(f"/api/p/{handle}/validate", json={}, headers=h())
+    assert started.status_code == 200
+    checked = wait_job(client, started.json()["id"])
+    assert checked["status"] == "done" and checked["result"]["ok"]
+    assert client.delete(f"/api/p/{handle}/regions/r-0001", headers=h()).status_code == 200
 
 
 def test_errors_are_plain_json(client, tmp_path, write):
-    r = client.get("/projects/info", params={"path": str(tmp_path / "none")}, headers=h())
+    r = client.post("/api/session/open", json={"path": str(tmp_path / "none")}, headers=h())
     assert r.status_code == 404 and "No Lodovico project" in r.json()["message"]
-    r = client.post("/projects/regions", json={"project": "x", "page": "p", "box": [1, 2]}, headers=h())
-    assert r.status_code == 400 and r.json()["error"] == "UsageError"
     path = str(tmp_path / "p")
-    client.post("/projects", json={"path": path}, headers=h())
-    r = client.post("/projects/import", json={"project": path, "files": [str(write("x.png", b"nope"))]}, headers=h())
-    assert r.status_code == 422 and "Traceback" not in r.text
-    r = client.post("/projects/regions", json={"project": path, "page": "p-0001", "box": [0, 0, 5, 5]}, headers=h())
+    handle = client.post("/api/session/create", json={"path": path}, headers=h()).json()["handle"]
+    r = client.post(f"/api/p/{handle}/regions", json={"page": "p", "box": [1, 2]}, headers=h())
+    assert r.status_code == 400 and r.json()["error"] == "UsageError"
+    imported = client.post(f"/api/p/{handle}/import/paths", json={"files": [str(write("x.png", b"nope"))]}, headers=h())
+    job = wait_job(client, imported.json()["id"])
+    assert job["status"] in ("done", "failed")
+    assert "Traceback" not in str(job)
+    r = client.post(f"/api/p/{handle}/regions", json={"page": "p-0001", "box": [0, 0, 5, 5]}, headers=h())
     assert r.status_code == 400 and "no page" in r.json()["message"]
 
 

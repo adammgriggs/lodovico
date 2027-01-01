@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, type Layout, type PageReading } from "../api";
 import { exportLy, loadLayout } from "../project";
+import { makePopup } from "../popup";
 import { getState, showError, toast, useStore } from "../store";
 
 export type LyOptions = {
@@ -32,31 +33,29 @@ const DEFAULT_OPTIONS: LyOptions = {
   tempo: true,
 };
 
-let openFlag = false;
+const lyPopup = makePopup();
 let listeners: Array<() => void> = [];
 let exportScope: Scope = null;
 
-function notify() {
-  for (const fn of listeners) fn();
-}
-
 export function lilypondTemplateOpen() {
-  return openFlag;
+  return lyPopup.isOpen();
 }
 
 export function openLilypondTemplate(scope: Scope = null) {
   exportScope = scope;
-  openFlag = true;
-  notify();
+  lyPopup.open();
 }
 
 export function closeLilypondTemplate() {
-  openFlag = false;
-  notify();
+  lyPopup.close();
 }
 
 export function currentLyExportScope() {
   return exportScope;
+}
+
+function notify() {
+  for (const fn of listeners) fn();
 }
 
 export function onLilypondTemplatesChanged(fn: () => void) {
@@ -94,11 +93,15 @@ function RadioPair(props: {
 export function LilypondTemplateWindow() {
   const [, bump] = useState(0);
   useEffect(() => {
+    const off = lyPopup.subscribe(() => bump((n) => n + 1));
     const fn = () => bump((n) => n + 1);
     listeners.push(fn);
-    return () => { listeners = listeners.filter((x) => x !== fn); };
+    return () => {
+      off();
+      listeners = listeners.filter((x) => x !== fn);
+    };
   }, []);
-  if (!openFlag) return null;
+  if (!lyPopup.isOpen()) return null;
   return <LilypondTemplateDialog />;
 }
 
@@ -229,7 +232,7 @@ function LilypondTemplateDialog() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!openFlag) return;
+      if (!lyPopup.isOpen()) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();

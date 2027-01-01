@@ -45,15 +45,18 @@ class Staff:
     confidence: float
     filled_lines: int = 0                       # lines interpolated where they were too faint
 
+    def __post_init__(self):
+        # Height lookups used to rebuild these lists on every call. Keep the
+        # x and y of each line ready, so a later lookup only interpolates.
+        self._xs = [np.asarray([p[0] for p in ln], float) for ln in self.lines]
+        self._ys = [np.asarray([p[1] for p in ln], float) for ln in self.lines]
+
     def bbox(self) -> tuple[float, float, float, float]:
         ys = [p[1] for ln in self.lines for p in ln]
         return self.x0, min(ys), self.x1, max(ys)
 
     def y_at(self, line: int, x: float) -> float:
-        pts = self.lines[line]
-        xs = [p[0] for p in pts]
-        ys = [p[1] for p in pts]
-        return float(np.interp(x, xs, ys))
+        return float(np.interp(x, self._xs[line], self._ys[line]))
 
 
 @dataclass
@@ -633,9 +636,23 @@ def _find_staves(horiz: np.ndarray, ink: np.ndarray, S: float, T: float, box) ->
     return kept
 
 
+def _line_band(ink: np.ndarray, y: float, r: int):
+    """Rows around one staff line: the line itself, and the paper two pixels further out."""
+    h = ink.shape[0]
+    yi = int(round(y))
+    if yi - r - 2 < 0 or yi + r + 2 >= h:
+        return None
+    return yi
+
+
 def _clean_line_share(ink: np.ndarray, ys, xa: int, xb: int, r: int) -> list[float]:
-    """For each line: the share of columns in [xa, xb) where it shows as a thin line (ink on its row,
-    paper just above and below)."""
+    """How each line looks in columns [xa, xb).
+
+    A clean staff line has ink on its own row and paper just above and below.
+    The returned number is the share of those columns that look like that.
+    Callers then apply their own cut-off: a woodcut bridge wants at least half
+    the columns clean; a trace wants most of the band to look like a thin line.
+    """
     h, w = ink.shape
     xa, xb = max(0, xa), min(w, xb)
     out = []
@@ -643,14 +660,77 @@ def _clean_line_share(ink: np.ndarray, ys, xa: int, xb: int, r: int) -> list[flo
         return [0.0] * len(ys)
     cols = ink[:, xa:xb] > 0
     for y in ys:
-        yi = int(round(y))
-        if yi - r - 2 < 0 or yi + r + 2 >= h:
+        yi = _line_band(ink, y, r)
+        if yi is None:
             out.append(0.0)
             continue
         on = cols[yi - r:yi + r + 1].any(axis=0)
         thick = cols[yi - r - 2] & cols[yi + r + 2]
         out.append(float((on & ~thick).mean()))
     return out
+
+
+def _lines_clean_count(ink: np.ndarray, ys, x: int, hw: int, r: int) -> int:
+    """How many of the five lines look like staff lines in the band around x."""
+    h = ink.shape[0]
+    cols = ink[:, x - hw:x + hw + 1] > 0
+    n = 0
+    for y in ys:
+        yi = _line_band(ink, y, r)
+        if yi is None:
+            continue
+        on = cols[yi - r:yi + r + 1].any(axis=0)
+        thick = cols[yi - r - 2].astype(bool) & cols[yi + r + 2].astype(bool)
+        if on.mean() >= 0.7 and (on & ~thick).sum() >= 0.6 * max(1, on.sum()):
+            n += 1
+    return n
+
+
+def _line_hits(ink: np.ndarray, x: int, ys, r: int) -> int:
+    """How many of the given line heights have ink in this one column."""
+    h, w = ink.shape
+    if not 0 <= x < w:
+        return 0
+    n = 0
+    for y in ys:
+        yi = int(round(y))
+        if 0 <= yi < h and ink[max(0, yi - r):yi + r + 1, x].any():
+            n += 1
+    return n
+
+
+def _blank_run(ink: np.ndarray, xa: int, xb: int, ys_a, ys_b, r: int, max_hits: int) -> int:
+    """Longest run of columns between two places where at most max_hits lines have ink.
+
+    Staff lines are never all broken at once, so a long empty run means the
+    staff has ended, or that a stretch is blank paper rather than a woodcut.
+    """
+    h, w = ink.shape
+    xs = np.arange(min(xa, xb), max(xa, xb) + 1)
+    if xs.size == 0:
+        return 0
+    t = (xs - xa) / (xb - xa) if xb != xa else np.zeros(xs.size)
+    hits = np.zeros(xs.size, dtype=np.int16)
+    ink_on = np.asarray(ink) > 0
+    ya = np.asarray(ys_a, float)
+    yb = np.asarray(ys_b, float)
+    in_page = (xs >= 0) & (xs < w)
+    for i in range(len(ya)):
+        y = np.round(ya[i] + t * (yb[i] - ya[i])).astype(int)
+        line_hit = np.zeros(xs.size, dtype=bool)
+        for dy in range(-r, r + 1):
+            yy = y + dy
+            ok = in_page & (y >= 0) & (y < h) & (yy >= 0) & (yy < h)
+            if ok.any():
+                line_hit[ok] |= ink_on[yy[ok], xs[ok]]
+        hits += line_hit.astype(np.int16)
+    blank = hits <= max_hits
+    best = run = 0
+    for flag in blank:
+        run = run + 1 if flag else 0
+        if run > best:
+            best = run
+    return best
 
 
 def _bridge_occlusions(staves: list[dict], ink: np.ndarray, S: float, T: float) -> None:
@@ -689,16 +769,13 @@ def _bridge_occlusions(staves: list[dict], ink: np.ndarray, S: float, T: float) 
         if best is None:
             continue
         # the stretch between must be ink-covered (a woodcut), not paper: no column with all lines blank
-        h = ink.shape[0]
-        blank = run = 0
-        for xc in range(best + win, int(x0)):
-            n = 0
-            for i in range(5):
-                y = int(round(y_at(i, xc)))
-                if 0 <= y < h and ink[max(0, y - r):y + r + 1, xc].any():
-                    n += 1
-            run = run + 1 if n == 0 else 0
-            blank = max(blank, run)
+        xa_b, xb_b = best + win, int(x0) - 1
+        if xb_b >= xa_b:
+            ys_a = [y_at(i, xa_b) for i in range(5)]
+            ys_b = [y_at(i, xb_b) for i in range(5)]
+            blank = _blank_run(ink, xa_b, xb_b, ys_a, ys_b, r, 0)
+        else:
+            blank = 0
         if blank >= max(3, 0.3 * S):
             continue
         # where the lines first show: walk the window's columns
@@ -1050,32 +1127,12 @@ def _trace_staff(horiz, ink, coefs, S, T, xa, xb, xlim):
     def lines_clean(x, ys):
         """How many of the five lines look like staff line here: ink along most of the band, thin
         (paper just above and below), unlike letters, woodcuts or a sideways voice label."""
-        cols = ink[:, x - hw:x + hw + 1] > 0
-        n = 0
-        for y in ys:
-            yi_ = int(round(y))
-            if yi_ - r - 2 < 0 or yi_ + r + 2 >= h:
-                continue
-            on = cols[yi_ - r:yi_ + r + 1].any(axis=0)
-            thick = cols[yi_ - r - 2].astype(bool) & cols[yi_ + r + 2].astype(bool)
-            if on.mean() >= 0.7 and (on & ~thick).sum() >= 0.6 * max(1, on.sum()):
-                n += 1
-        return n
+        return _lines_clean_count(ink, ys, x, hw, r)
 
     def blank_run(xa_, xb_, ys_a, ys_b):
         """Longest run of columns between two positions where (almost) no line has ink: a staff's
         lines are never all broken at once, so such a gap means the staff has ended."""
-        run = best = 0
-        for x in range(min(xa_, xb_), max(xa_, xb_) + 1):
-            t = (x - xa_) / (xb_ - xa_) if xb_ != xa_ else 0.0
-            n = 0
-            for ya, yb in zip(ys_a, ys_b):
-                y = int(round(ya + t * (yb - ya)))
-                if 0 <= y < h and 0 <= x < w and ink[max(0, y - r):y + r + 1, x].any():
-                    n += 1
-            run = run + 1 if n <= 1 else 0
-            best = max(best, run)
-        return best
+        return _blank_run(ink, xa_, xb_, ys_a, ys_b, r, 1)
 
     def extend(direction):
         xs_ = sorted(pts)
@@ -1134,18 +1191,29 @@ def _trace_staff(horiz, ink, coefs, S, T, xa, xb, xlim):
     extend(1)
     xs_ = np.array(sorted(pts), float)
     Y = np.array([pts[int(x)] for x in xs_])          # n x 5
-    # smooth: a running median of 5 removes single bad measurements (a note head sitting on a line)
+    # Smooth the five lines as one staff: a centre curve and a slowly changing
+    # line spacing. First drop single bad measurements with a short median, as
+    # before. Then fit the staff shape. A note head sitting on one line can
+    # still move that line by at most about 1 px on its own.
     if len(xs_) >= 5:
         Ys = Y.copy()
         for k in range(len(xs_)):
             a, b = max(0, k - 2), min(len(xs_), k + 3)
             Ys[k] = np.median(Y[a:b], axis=0)
-        Y = Ys
+        centre = Ys.mean(axis=1)
+        spacing = np.diff(Ys, axis=1).mean(axis=1)
+        c_s, s_s = centre.copy(), spacing.copy()
+        for k in range(len(xs_)):
+            a, b = max(0, k - 2), min(len(xs_), k + 3)
+            c_s[k] = np.median(centre[a:b])
+            s_s[k] = np.median(spacing[a:b])
+        staff = np.stack([c_s + (i - 2) * s_s for i in range(5)], axis=1)
+        Y_staff = staff + np.clip(Ys - staff, -1.0, 1.0)
+        # Keep the new staff shape, but do not move a traced line by a whole pixel.
+        Y = Ys + np.clip(Y_staff - Ys, -0.49, 0.49)
     # where exactly the lines end: walk column by column past the outermost good sample
     def cover(x, ys):
-        if not 0 <= x < w:
-            return 0
-        return sum(1 for y in ys if 0 <= int(round(y)) < h and ink[max(0, int(round(y)) - r):int(round(y)) + r + 1, x].any())
+        return _line_hits(ink, int(x) if isinstance(x, (int, np.integer)) else int(round(x)), ys, r)
     x0, x1 = int(xs_[0]), int(xs_[-1])
     for _ in range(hw + step):
         if cover(x0 - 1, Y[0]) >= 4:

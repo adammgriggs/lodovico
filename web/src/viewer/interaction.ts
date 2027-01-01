@@ -4,7 +4,8 @@
 // release. Xfig-style carry also works: click a box or one of its eight
 // handles to pick it up, move the mouse, click again to set it down. Escape
 // or a right-click cancels a carry and puts the box back.
-import type { Region } from "../api";
+import type { Layout, Region } from "../api";
+import { moveNoteBox, moveRestBox, placeAt, storesPlace } from "../snap";
 
 export type Box = { x: number; y: number; w: number; h: number };
 
@@ -91,6 +92,65 @@ export function machineRead(r: Region): boolean {
   if (r.status === "suggested") return true;
   const origin = r.origin || "";
   return !!origin && origin !== "user" && !origin.startsWith("user-");
+}
+
+/** Move a box by dx/dy. Alt keeps it free. Otherwise ink may already have
+ * shifted the centre, then rests, notes and other placed symbols snap. */
+export function moveSymbol(
+  region: Region,
+  origin: Box,
+  dx: number,
+  dy: number,
+  alt: boolean,
+  layout: Layout | null,
+  regions: Region[],
+  restPos: number,
+  ink?: { x: number; y: number } | null,
+): { box: Box; setPos: boolean; placePos: number | null } {
+  const cls = region.kind === "symbol" ? (region.cls || "") : "";
+  let x = origin.x + dx, y = origin.y + dy;
+  let setPos = false;
+  let placePos: number | null = null;
+  if (!storesPlace(cls)) return { box: { x, y, w: origin.w, h: origin.h }, setPos, placePos };
+  let cx = origin.x + origin.w / 2 + dx;
+  let cy = origin.y + origin.h / 2 + dy;
+  if (!alt && ink) {
+    cx = ink.x;
+    cy = ink.y;
+    dx = cx - (origin.x + origin.w / 2);
+    dy = cy - (origin.y + origin.h / 2);
+  }
+  const restMove = !alt && cls.startsWith("rest.") ? moveRestBox(cls, origin, restPos, dx, dy, layout) : null;
+  const noteMove = !restMove && !alt && cls.startsWith("note.")
+    ? moveNoteBox(origin, region.pos ?? null, dx, dy, layout)
+    : null;
+  if (restMove) {
+    x = restMove.box.x;
+    y = restMove.box.y;
+    setPos = true;
+    placePos = restMove.pos;
+  } else if (noteMove) {
+    x = noteMove.box.x;
+    y = noteMove.box.y;
+    setPos = true;
+    placePos = noteMove.pos;
+  } else if (alt) {
+    x = cx - origin.w / 2;
+    y = cy - origin.h / 2;
+    setPos = true;
+  } else {
+    const place = placeAt(cls, cx, cy, layout, regions, { excludeId: region.id });
+    if (place.snapped && place.st) {
+      x = place.x - origin.w / 2;
+      y = place.y - origin.h / 2;
+      setPos = true;
+      placePos = place.pos;
+    } else {
+      x = cx - origin.w / 2;
+      y = cy - origin.h / 2;
+    }
+  }
+  return { box: { x, y, w: origin.w, h: origin.h }, setPos, placePos };
 }
 
 export function applyResize(box: Box, handle: string, dx: number, dy: number, page: { width: number; height: number }): Box {

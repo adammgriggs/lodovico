@@ -17,6 +17,35 @@ import numpy as np
 from . import errors as E
 from .model import pitch_position
 
+
+def reader_symbol(r, *, lyrics: bool = False, figured_bass: bool = False, stem_up: bool = False) -> dict:
+    """One saved symbol as the staff reader expects it.
+
+    The screens include suggestions. An export leaves suggestions out and may
+    also pass lyrics, figured bass, and (for LilyPond) stem direction.
+    """
+    auth = pitch_position(r.cls, r.pos)
+    out = {"cls": r.cls, "box": [r.x, r.y, r.w, r.h], "id": r.id}
+    if auth is not None:
+        out["user_pos"] = auth
+    if r.heeded is not None:
+        out["user_heeded"] = r.heeded
+    if r.key_signature is not None:
+        out["user_key_signature"] = r.key_signature
+    if r.intent in ("reading", "emendation"):
+        out["intent"] = r.intent
+    if lyrics and r.lyrics:
+        out["lyrics"] = r.lyrics
+    if figured_bass and r.figured_bass:
+        out["figured_bass"] = r.figured_bass
+    if r.ligature:
+        out["ligature"] = r.ligature
+    if r.pos is not None:
+        out["pos"] = r.pos
+    if stem_up and r.stem_up is not None:
+        out["stem_up"] = r.stem_up
+    return out
+
 _CACHE: "OrderedDict[str, np.ndarray]" = OrderedDict()
 _LOCK = threading.Lock()
 _KEEP = 2
@@ -118,13 +147,7 @@ def page_reading(project, page_id: str) -> dict:
     for si, (L, rs) in enumerate(zip(lines, per)):
         if not rs:
             continue
-        syms = [{"cls": r.cls, "box": [r.x, r.y, r.w, r.h], "id": r.id,
-                 **({"user_pos": auth} if (auth := pitch_position(r.cls, r.pos)) is not None else {}),
-                 **({"user_heeded": r.heeded} if r.heeded is not None else {}),
-                 **({"user_key_signature": r.key_signature} if r.key_signature is not None else {}),
-                 **({"intent": r.intent} if r.intent in ("reading", "emendation") else {}),
-                 **({"ligature": r.ligature} if r.ligature else {}),
-                 **({"pos": r.pos} if r.pos is not None else {})} for r in rs]
+        syms = [reader_symbol(r) for r in rs]
         try:
             p = read_staff_pitches(syms, L["at"], L["space"], gray, clef=clef, signature=sig,
                                    active=active, suspended=suspended)

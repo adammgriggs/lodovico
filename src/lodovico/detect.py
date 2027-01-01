@@ -89,15 +89,8 @@ def detect_page(project, page_id: str, *, replace: bool = True, cancel=None,
     from .collation import require_working_page
     pg = require_working_page(project, page_id)
     lim = project.limits
-    src = project.file(pg.image)
-    from .fsio import sha256_file
-    try:
-        same = sha256_file(src) == pg.image_sha256
-    except OSError:
-        same = False
-    if not same:
-        raise E.DamagedFile(f"The image of page {pg.label[:60]} is missing, damaged or was changed outside Lodovico.",
-                            "Run 'lodovico validate --repair' (or Check and repair in the screens).")
+    from .fsio import require_page_image
+    src = require_page_image(project, pg)
     budget = float(deadline_s if deadline_s is not None else min(120.0, lim.worker_page_timeout_s))
     t0 = time.monotonic()
     res = run_isolated("lodovico.layout:analyse_file",

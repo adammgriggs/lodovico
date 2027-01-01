@@ -1,6 +1,11 @@
 // Pure geometry for the mini inset and for bringing a staff into view.
 // These helpers do not talk to OpenSeadragon, so the placement tests can
 // check them without opening a page viewer.
+//
+// Keyboard stepping and a Fair copy click share one follow routine. Sideways,
+// stepping keeps the symbol inside the middle 60% of the view, while a click
+// always centres on the symbol. Up and down, both follow the five-line staff
+// rather than the pitch of one note.
 
 export type ViewRect = { x: number; y: number; width: number; height: number };
 export type ViewPoint = { x: number; y: number };
@@ -20,14 +25,10 @@ export function recenterHorizontal(bounds: ViewRect, center: ViewPoint, point: V
   return xOut ? point.x : null;
 }
 
-/**
- * Where to pan when Fair copy asks to bring a symbol into view. Unlike the
- * keyboard follow, this always returns the symbol's own centre, even when
- * that symbol is already on screen or sitting near the edge.
- */
-export function centreOnPoint(point: ViewPoint): ViewPoint | null {
-  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
-  return { x: point.x, y: point.y };
+/** The middle of a staff band, used when a click asks to centre that staff. */
+export function staffCentreY(staffTop: number, staffBottom: number): number | null {
+  if (!Number.isFinite(staffTop) || !Number.isFinite(staffBottom)) return null;
+  return (Math.min(staffTop, staffBottom) + Math.max(staffTop, staffBottom)) / 2;
 }
 
 /** Keep a staff in view. Returns a new centre y, or null when the staff is already visible. */
@@ -37,7 +38,12 @@ export function staffVerticalTarget(bounds: ViewRect, center: ViewPoint, staffTo
   const top = Math.min(staffTop, staffBottom);
   const bottom = Math.max(staffTop, staffBottom);
   if (top >= bounds.y + pad && bottom <= bounds.y + bounds.height - pad) return null;
-  return (top + bottom) / 2;
+  return staffCentreY(top, bottom);
+}
+
+/** True when the whole staff band sits inside the padded view. */
+export function staffFullyVisible(bounds: ViewRect, staffTop: number, staffBottom: number): boolean {
+  return staffVerticalTarget(bounds, { x: 0, y: 0 }, staffTop, staffBottom) == null;
 }
 
 /**

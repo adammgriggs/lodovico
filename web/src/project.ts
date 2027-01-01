@@ -405,14 +405,14 @@ export async function toggleDot(note: Region, space: number, headY?: number) {
   return addSymbol(note.page_id, [Math.round(right + 0.3 * space), Math.round(cy - s / 2), s, s], "dot", null, "user-click", false);
 }
 
-/** Copy an opening clef onto the other staves of the same voice. One undo step. */
-export async function linkClefs(id: string) {
+/** One undoable batch: call an endpoint that may change several regions, then put every changed region back on undo. */
+async function undoableRegionBatch(id: string, path: string, label: string) {
   const h = handle();
   const before = (getState().project?.regions || []).map((r) => ({ ...r }));
   return perform({
-    label: "link clefs",
+    label,
     redo: async () => {
-      const res = await api<{ regions: Region[] }>("POST", `/api/p/${h}/regions/${id}/link-clefs`);
+      const res = await api<{ regions: Region[] }>("POST", `/api/p/${h}/regions/${id}/${path}`);
       for (const r of res.regions || []) replaceRegion(r);
     },
     undo: async () => {
@@ -429,28 +429,14 @@ export async function linkClefs(id: string) {
   });
 }
 
+/** Copy an opening clef onto the other staves of the same voice. One undo step. */
+export async function linkClefs(id: string) {
+  return undoableRegionBatch(id, "link-clefs", "link clefs");
+}
+
 /** Keep a custos and the next staff's first note on the same pitch. One undo step. */
 export async function lockCustos(id: string) {
-  const h = handle();
-  const before = (getState().project?.regions || []).map((r) => ({ ...r }));
-  return perform({
-    label: "lock custos",
-    redo: async () => {
-      const res = await api<{ regions: Region[] }>("POST", `/api/p/${h}/regions/${id}/lock-custos`);
-      for (const r of res.regions || []) replaceRegion(r);
-    },
-    undo: async () => {
-      for (const r of before) {
-        const now = getState().project?.regions.find((x) => x.id === r.id);
-        if (!now || (now.cls === r.cls && now.pos === r.pos && now.y === r.y && now.x === r.x)) continue;
-        const back = await api<Region>("PATCH", `/api/p/${h}/regions/${r.id}`, {
-          cls: r.cls, pos: r.pos ?? null, box: [r.x, r.y, r.w, r.h], clef_change: !!r.clef_change, clip: true,
-          restore: { status: r.status || "confirmed", edited: r.edited || "", was: r.was || "", intent: r.intent || "" },
-        });
-        replaceRegion(back);
-      }
-    },
-  });
+  return undoableRegionBatch(id, "lock-custos", "lock custos");
 }
 
 export async function savePiece(fields: Record<string, string | number | null>) {
@@ -499,23 +485,36 @@ export async function exportTraining(out: string, allowNonCommercial = false) {
   }
 }
 
+/** Start a browser download of a file the service has prepared. */
+export function saveDownload(href: string, name: string) {
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = name;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+async function downloadExport(path: string, body: Record<string, unknown>, kind: string) {
+  const r = await api<any>("POST", `/api/p/${handle()}${path}`, body, { timeout: 120_000 });
+  saveDownload(`/api/exports/${r.download}`, r.name);
+  const notes = (r.warnings || []).slice(0, 3).join(" ");
+  toast(`Saved '${r.name}' (${r.notes} note(s), ${r.rests} rest(s); ${kind}).`, notes, "info");
+}
+
+function exportScopeBody(scope: { page?: string | null; piece?: string | null; working?: boolean } | null) {
+  const body: Record<string, unknown> = {};
+  if (scope?.page) body.page = scope.page;
+  if (scope?.piece) body.piece = scope.piece;
+  if (scope?.working) body.working = true;
+  return body;
+}
+
 /** Download the current reading as a MuseScore 3 .mscz file (one staff). */
 export async function exportMscz(scope: { page?: string | null; piece?: string | null; working?: boolean } | null, label = "Voice") {
   try {
-    const body: Record<string, unknown> = { label };
-    if (scope?.page) body.page = scope.page;
-    if (scope?.piece) body.piece = scope.piece;
-    if (scope?.working) body.working = true;
-    const r = await api<any>("POST", `/api/p/${handle()}/export/mscz`, body, { timeout: 120_000 });
-    const a = document.createElement("a");
-    a.href = `/api/exports/${r.download}`;
-    a.download = r.name;
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    const notes = (r.warnings || []).slice(0, 3).join(" ");
-    toast(`Saved '${r.name}' (${r.notes} note(s), ${r.rests} rest(s); MuseScore 3).`, notes, "info");
+    await downloadExport("/export/mscz", { ...exportScopeBody(scope), label }, "MuseScore 3");
   } catch (e) {
     showError(e);
   }
@@ -529,21 +528,9 @@ export async function exportLy(
   template?: { text: string; options: Record<string, unknown> } | null,
 ) {
   try {
-    const body: Record<string, unknown> = {};
-    if (scope?.page) body.page = scope.page;
-    if (scope?.piece) body.piece = scope.piece;
-    if (scope?.working) body.working = true;
+    const body = exportScopeBody(scope);
     if (template) body.template = template;
-    const r = await api<any>("POST", `/api/p/${handle()}/export/ly`, body, { timeout: 120_000 });
-    const a = document.createElement("a");
-    a.href = `/api/exports/${r.download}`;
-    a.download = r.name;
-    a.rel = "noopener";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    const notes = (r.warnings || []).slice(0, 3).join(" ");
-    toast(`Saved '${r.name}' (${r.notes} note(s), ${r.rests} rest(s); LilyPond).`, notes, "info");
+    await downloadExport("/export/ly", body, "LilyPond");
   } catch (e) {
     showError(e);
   }

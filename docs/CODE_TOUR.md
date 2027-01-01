@@ -93,12 +93,17 @@ From the command line: `lodovico export-ly "My project" voice.ly`.
 
 `web/src/viewer/facsimile.tsx` is the page viewer. Zoom and the mini inset
 are in `viewport.ts`. The click mapping for that inset, and the staff-band
-maths used when the view follows a staff, are in `inset.ts`. Moving and
-resizing boxes — including click to pick up and click to put down — are in
-`interaction.ts`. Boxes and the Add-Symbol shadow are overlay layers in
-`overlays.tsx`. The Regions pane in `web/src/panels.tsx` shows the reading
-of the selected symbol and lets you choose the reader and the recognition
-profile.
+maths used when the view follows a staff, are in `inset.ts`. Keyboard steps
+and a Fair copy click share one follow routine: sideways a step stays in a
+middle band and a click centres; up and down both follow the staff. Moving
+and resizing boxes — including click to pick up and click to put down — are
+in `interaction.ts`. A move uses the same ink fit as placing a sign, and the
+score overlay follows the box. Boxes and the Add-Symbol shadow are overlay
+layers in `overlays.tsx`. The Regions pane in `web/src/panels/regions.tsx`
+shows the reading of the selected symbol, lets you edit the text of a text
+region, and lets you choose the reader and the recognition profile.
+`web/src/workspace.ts` keeps Facsimile and Fair copy open and remembers where
+each other pane was last. Pane keys live with the other shortcuts.
 
 ## 9. Suggested reading order
 

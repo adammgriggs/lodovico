@@ -184,6 +184,40 @@ def safe_join(root: Path, rel: str) -> Path:
     return p
 
 
+def user_config_dir() -> Path:
+    """The settings folder for this user: profiles, LilyPond presets, recent projects.
+
+    ``LODOVICO_CONFIG_DIR`` overrides the usual place, which is useful in tests.
+    """
+    env = os.environ.get("LODOVICO_CONFIG_DIR")
+    if env:
+        return Path(env)
+    if sys.platform == "win32":
+        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Lodovico"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Lodovico"
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "lodovico"
+
+
+def same_page_image(path: Path, expected_sha: str) -> bool:
+    """True when the file on disk still matches the checksum stored with the page."""
+    try:
+        return sha256_file(path) == expected_sha
+    except OSError:
+        return False
+
+
+def require_page_image(project, page) -> Path:
+    """The page image path, or a plain error if the file is missing or was changed."""
+    src = project.file(page.image)
+    if not same_page_image(src, page.image_sha256):
+        raise E.DamagedFile(
+            f"The image of page {page.label[:60]} is missing, damaged or was changed outside Lodovico.",
+            "Run 'lodovico validate --repair' (or Check and repair in the screens).",
+        )
+    return src
+
+
 def projects_dir() -> Path:
     """Where a .lodovico file is opened unless the person names another folder.
 

@@ -18,16 +18,16 @@ import { boxAround, boxExtents, hasPosition, isStemmedNote, PALETTE } from "../p
 import { fitBlob, fitNotehead, lineYAt, noteFitWindow, stableNotehead, stemFromInk, type InkImage, type StableHead } from "../inkfit";
 import { cropStoreInk, openInkStore, prefetchInk, type InkStore } from "../pageink";
 import { pickPalette } from "../paletteui";
-import { moveNoteBox, moveRestBox, placeAt, staffAt, staffBandY, storesPlace, validRestPositions, yForPos } from "../snap";
+import { moveRestBox, placeAt, staffAt, staffBandY, storesPlace, validRestPositions, yForPos } from "../snap";
 import { drawnRestPos } from "../project";
 import { Workspaces } from "../workspace";
 import { PageControl } from "../pagedialog";
 import { getState, setState, showError, toast, useStore } from "../store";
 import { redo, undo } from "../undo";
-import { applyResize, clampBox, cycleStack, HANDLES, machineRead, MIN_SIZE, norm, nudgeBox, NUDGE, NUDGE_FAR, stackAtPoint, type Box, type Carry, type Drag, type UnderlayLink } from "./interaction";
+import { applyResize, clampBox, cycleStack, HANDLES, machineRead, moveSymbol, norm, nudgeBox, NUDGE, NUDGE_FAR, stackAtPoint, type Box, type Carry, type Drag, type UnderlayLink } from "./interaction";
 import { boxesLayer, overlayLayers, ShadowMark } from "./overlays";
 import { updateSettings } from "../settings";
-import { centreOnPoint, clampZoom, clientPoint, FOLLOW_SECONDS, jumpFromInset, osdOptions, panByWheel, pointInElement, recenterHorizontal, staffVerticalTarget, wheelPixels, zoomAtPixel, type Xf } from "./viewport";
+import { clampZoom, clientPoint, FOLLOW_SECONDS, jumpFromInset, osdOptions, panByWheel, pointInElement, recenterHorizontal, staffCentreY, staffFullyVisible, staffVerticalTarget, wheelPixels, zoomAtPixel, type Xf } from "./viewport";
 
 import { ContextMenu, emptyMenuEntries, symbolMenuEntries, type ContextMenuState } from "./contextmenu";
 import { registerFacsimileKeys } from "./facsimileKeys";
@@ -84,7 +84,7 @@ export function FacsimilePanel() {
   const openedPageId = useRef<string | null>(null);
   const [openTick, setOpenTick] = useState(0);
   const [retry, setRetry] = useState(0);
-  const centerOnSymbol = useStore((s) => s.centerOnSymbol);
+  const follow = useStore((s) => s.follow);
   const newCls = useStore((s) => s.newCls);
   const showStaves = useStore((s) => s.showStaves);
   const showOverlay = useStore((s) => s.showOverlay);
@@ -359,94 +359,75 @@ export function FacsimilePanel() {
   const lastStaff = useRef<number | null>(null);
   const lastPage = useRef<string | null>(null);
   const carryHold = useRef(false);
-  // Horizontal: keep the 60% centring band. Vertical: follow the staff, not pitch leaps.
-  useEffect(() => {
-    const carrying = !!carry;
-    const justCarried = carryHold.current && !carrying;
-    carryHold.current = carrying;
-    // Do not pan while a box is carried, or on the frame the carry starts or ends,
-    // unless a later explicit follow request arrives after the box is down.
-    if (carrying || justCarried) return;
-    if (!getState().followSymbol) return;
+
+  const panFollow = (vp: any, xTarget: number | null, yTarget: number | null) => {
+    const center = vp.getCenter(false);
+    if (xTarget == null && yTarget == null) return;
+    const sx = vp.centerSpringX;
+    const sy = vp.centerSpringY;
+    const ax = sx?.animationTime;
+    const ay = sy?.animationTime;
+    if (sx) sx.animationTime = FOLLOW_SECONDS;
+    if (sy) sy.animationTime = FOLLOW_SECONDS;
+    vp.panTo(new OpenSeadragon.Point(xTarget ?? center.x, yTarget ?? center.y), false);
+    if (sx && ax != null) sx.animationTime = ax;
+    if (sy && ay != null) sy.animationTime = ay;
+  };
+
+  const followRegion = (r: Region, reason: "step" | "click") => {
     const v = viewerRef.current;
-    const id = regionId || getState().noteAfter;
-    const r = getState().project?.regions.find((x) => x.id === id);
-    // A box being carried stays where the pointer is. Follow once it is put down.
-    if (!v || !r || !page || dragRef.current || carryRef.current) return;
-    setState({ followSymbol: false });
+    if (!v || !page) return false;
     try {
       const vp = v.viewport;
-      if (!vp || !v.world?.getItemAt(0)) return;
+      if (!vp || !v.world?.getItemAt(0)) return false;
       const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
       const p = vp.imageToViewportCoordinates(cx, cy);
       const bounds = vp.getBounds(false);
       const center = vp.getCenter(false);
-      const xTarget = recenterHorizontal(bounds, center, p);
       const st = staffAt(layoutRef.current, cx, cy);
-      let yTarget: number | null = null;
-      // A new page is a new set of staves, even when the staff numbers match.
       if (page.id !== lastPage.current) {
         lastStaff.current = null;
         lastPage.current = page.id;
       }
-      if (st && lastStaff.current !== st.index) {
-        // Use the five-line staff, not the snapped height of this one symbol.
+      let xTarget: number | null = null;
+      let yTarget: number | null = null;
+      if (!st) {
+        xTarget = p.x;
+        yTarget = p.y;
+      } else {
+        xTarget = reason === "click" ? p.x : recenterHorizontal(bounds, center, p);
         const band = staffBandY(st);
         const top = vp.imageToViewportCoordinates(cx, band.top);
         const bot = vp.imageToViewportCoordinates(cx, band.bottom);
-        yTarget = staffVerticalTarget(bounds, center, top.y, bot.y);
+        if (reason === "step") {
+          if (lastStaff.current !== st.index || !staffFullyVisible(bounds, top.y, bot.y)) {
+            yTarget = staffVerticalTarget(bounds, center, top.y, bot.y);
+          }
+        } else if (lastStaff.current !== st.index || !staffFullyVisible(bounds, top.y, bot.y)) {
+          yTarget = staffCentreY(top.y, bot.y);
+        }
         lastStaff.current = st.index;
       }
-      if (xTarget == null && yTarget == null) return;
-      const sx = vp.centerSpringX;
-      const sy = vp.centerSpringY;
-      const ax = sx?.animationTime;
-      const ay = sy?.animationTime;
-      if (sx) sx.animationTime = FOLLOW_SECONDS;
-      if (sy) sy.animationTime = FOLLOW_SECONDS;
-      vp.panTo(new OpenSeadragon.Point(xTarget ?? center.x, yTarget ?? center.y), false);
-      if (sx && ax != null) sx.animationTime = ax;
-      if (sy && ay != null) sy.animationTime = ay;
+      panFollow(vp, xTarget, yTarget);
+      return true;
     } catch {
-      /* the page image is not open yet */
+      return false;
     }
-  }, [regionId, page?.id, carry]);
+  };
 
-  // Fair copy click: centre on the symbol itself, even when it is already
-  // on screen. Keyboard stepping still uses the middle-band follow above.
   useEffect(() => {
-    if (!centerOnSymbol) return;
-    if (carry || carryRef.current || dragRef.current) return;
-    const v = viewerRef.current;
-    const r = getState().project?.regions.find((x) => x.id === regionId);
-    if (!v || !r || !page || dragRef.current || carryRef.current) return;
-    // Another page of the piece may still be opening. Wait until that page
-    // is the one on screen.
-    if (r.page_id !== page.id || openedPageId.current !== page.id) return;
-    try {
-      const vp = v.viewport;
-      if (!vp || !v.world?.getItemAt(0)) return;
-      const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-      const p = vp.imageToViewportCoordinates(cx, cy);
-      const target = centreOnPoint({ x: p.x, y: p.y });
-      if (!target) {
-        setState({ centerOnSymbol: false });
-        return;
-      }
-      const sx = vp.centerSpringX;
-      const sy = vp.centerSpringY;
-      const ax = sx?.animationTime;
-      const ay = sy?.animationTime;
-      if (sx) sx.animationTime = FOLLOW_SECONDS;
-      if (sy) sy.animationTime = FOLLOW_SECONDS;
-      vp.panTo(new OpenSeadragon.Point(target.x, target.y), false);
-      if (sx && ax != null) sx.animationTime = ax;
-      if (sy && ay != null) sy.animationTime = ay;
-      setState({ centerOnSymbol: false });
-    } catch {
-      /* the page image is not open yet */
-    }
-  }, [centerOnSymbol, regionId, page?.id, carry, openTick]);
+    const carrying = !!carry;
+    const justCarried = carryHold.current && !carrying;
+    carryHold.current = carrying;
+    if (carrying || justCarried) return;
+    const reason = getState().follow;
+    if (!reason) return;
+    const id = regionId || getState().noteAfter;
+    const r = getState().project?.regions.find((x) => x.id === id);
+    if (!r || !page || dragRef.current || carryRef.current) return;
+    if (reason === "click" && (r.page_id !== page.id || openedPageId.current !== page.id)) return;
+    if (followRegion(r, reason)) setState({ follow: null });
+  }, [follow, regionId, page?.id, carry, openTick]);
 
   // ------------------------------------------------------------ pointer work
   const svgRef = useRef<SVGSVGElement>(null);
@@ -626,7 +607,13 @@ export function FacsimilePanel() {
       void addSymbol(pg.id, [c.x, c.y, c.w, c.h], cls, posOverride, "user-click", true, clefChange);
       return;
     }
-    const { place, stemUp } = placeWithInk(cls, x, y, false);
+    insertPlacedSymbol(cls, x, y, false);
+  };
+
+  const insertPlacedSymbol = (cls: string, x: number, y: number, alt: boolean) => {
+    const pg = pageRef.current;
+    if (!pg) return;
+    const { place, stemUp } = placeWithInk(cls, x, y, alt);
     if (!place.st && storesPlace(cls)) {
       toast("Click on or near a staff that was found (Find staves first), or drag a box around the symbol.", "", "info");
       return;
@@ -709,6 +696,40 @@ export function FacsimilePanel() {
       /* already released */
     }
   };
+  const saveBoxEdit = (
+    region: Region,
+    box: Box,
+    moving: boolean,
+    setPos: boolean | undefined,
+    placePos: number | null | undefined,
+    origin: Box,
+    carryDrop = false,
+  ) => {
+    if (!page) return;
+    if (moving && setPos && region.kind === "symbol") {
+      if (!carryDrop) {
+        const sameBox = box.x === region.x && box.y === region.y && box.w === region.w && box.h === region.h;
+        const samePos = (placePos ?? null) === (region.pos ?? null);
+        if (sameBox && samePos) return;
+      }
+      correctSymbol(region, { box: [box.x, box.y, box.w, box.h], pos: placePos ?? null }, "move region");
+    } else if (region.kind === "symbol" && validRestPositions(region.cls || "").length) {
+      // A carried rest gets one more snap on drop, in case the live move missed it.
+      if (carryDrop && moving) {
+        const moved = moveRestBox(region.cls || "", origin, drawnRestPos(region, layoutRef.current), box.x - origin.x, box.y - origin.y, layoutRef.current);
+        if (moved) {
+          const snapped = clampBox(moved.box, page);
+          correctSymbol(region, { box: [snapped.x, snapped.y, snapped.w, snapped.h], pos: moved.pos }, "move region");
+          return;
+        }
+      }
+      correctSymbol(region, { box: [box.x, box.y, box.w, box.h] }, moving ? "move region" : "resize region");
+    } else if (region.kind === "symbol" && (region.cls || "").startsWith("clef.")) {
+      correctSymbol(region, { box: [box.x, box.y, box.w, box.h], pos: placePos ?? region.pos ?? null }, moving ? "move region" : "resize region");
+    } else {
+      changeRegion(region, { box: [box.x, box.y, box.w, box.h] }, moving ? "move region" : "resize region");
+    }
+  };
   const placeCarry = () => {
     if (placingCarry.current) return;
     const c = carryRef.current;
@@ -724,25 +745,13 @@ export function FacsimilePanel() {
     releaseCarryCapture();
     placingCarry.current = false;
     if (!page) return;
-    const b = c.box;
-    if (c.handle === "body" && c.setPos && c.region.kind === "symbol") {
-      correctSymbol(c.region, { box: [b.x, b.y, b.w, b.h], pos: c.placePos ?? null }, "move region");
-    } else if (c.region.kind === "symbol" && validRestPositions(c.region.cls || "").length) {
-      // Putting down or resizing a rest also corrects an older position that
-      // is no longer allowed for that rest.
-      const moved = moveRestBox(c.region.cls || "", c.origin, drawnRestPos(c.region, layoutRef.current), b.x - c.origin.x, b.y - c.origin.y, layoutRef.current);
-      if (c.handle === "body" && moved) {
-        const snapped = clampBox(moved.box, page);
-        correctSymbol(c.region, { box: [snapped.x, snapped.y, snapped.w, snapped.h], pos: moved.pos }, "move region");
-      } else {
-        correctSymbol(c.region, { box: [b.x, b.y, b.w, b.h] }, c.handle === "body" ? "move region" : "resize region");
-      }
-    } else if (c.region.kind === "symbol" && (c.region.cls || "").startsWith("clef.")) {
-      // A clef resize or a move that did not snap still has to copy the opening clef.
-      correctSymbol(c.region, { box: [b.x, b.y, b.w, b.h], pos: c.placePos ?? c.region.pos ?? null }, c.handle === "body" ? "move region" : "resize region");
-    } else {
-      changeRegion(c.region, { box: [b.x, b.y, b.w, b.h] }, c.handle === "body" ? "move region" : "resize region");
-    }
+    saveBoxEdit(c.region, c.box, c.handle === "body", c.setPos, c.placePos, c.origin, true);
+  };
+
+  const inkForMove = (cls: string, x: number, y: number, alt: boolean) => {
+    if (alt || !cls) return null;
+    const { place } = placeWithInk(cls, x, y, false);
+    return { x: place.x, y: place.y };
   };
   const startDraw = (e: PointerEvent) => {
     if (!xf || !page) return;
@@ -825,48 +834,11 @@ export function FacsimilePanel() {
     const dx = p.x - c.grabX, dy = p.y - c.grabY;
     if (c.handle === "body") {
       const cls = c.region.kind === "symbol" ? (c.region.cls || "") : "";
-      let x = c.origin.x + dx, y = c.origin.y + dy;
-      let setPos = false;
-      let placePos: number | null = null;
-      if (storesPlace(cls)) {
-        const cx = c.origin.x + c.origin.w / 2 + dx;
-        const cy = c.origin.y + c.origin.h / 2 + dy;
-        const free = e.altKey || altRef.current;
-        // Alt keeps a carried rest free, the same way it keeps a carried note free.
-        const restMove = !free && cls.startsWith("rest.") ? moveRestBox(cls, c.origin, drawnRestPos(c.region, layoutRef.current), dx, dy, layoutRef.current) : null;
-        const noteMove = !restMove && !free && cls.startsWith("note.")
-          ? moveNoteBox(c.origin, c.region.pos ?? null, dx, dy, layoutRef.current)
-          : null;
-        if (restMove) {
-          // A carried rest jumps to the nearest allowed line for its type.
-          x = restMove.box.x;
-          y = restMove.box.y;
-          setPos = true;
-          placePos = restMove.pos;
-        } else if (noteMove) {
-          // Snap the note head, then keep the box at the same distance from that head.
-          x = noteMove.box.x;
-          y = noteMove.box.y;
-          setPos = true;
-          placePos = noteMove.pos;
-        } else if (free) {
-          x = cx - c.origin.w / 2;
-          y = cy - c.origin.h / 2;
-          setPos = true;
-        } else {
-          const place = placeAt(cls, cx, cy, layoutRef.current, regionsRef.current, { excludeId: c.region.id });
-          if (place.snapped && place.st) {
-            x = place.x - c.origin.w / 2;
-            y = place.y - c.origin.h / 2;
-            setPos = true;
-            placePos = place.pos;
-          } else {
-            x = cx - c.origin.w / 2;
-            y = cy - c.origin.h / 2;
-          }
-        }
-      }
-      setCarry({ ...c, box: clampBox({ x, y, w: c.origin.w, h: c.origin.h }, pg), setPos, placePos });
+      const free = e.altKey || altRef.current;
+      const cx = c.origin.x + c.origin.w / 2 + dx, cy = c.origin.y + c.origin.h / 2 + dy;
+      const moved = moveSymbol(c.region, c.origin, dx, dy, free, layoutRef.current, regionsRef.current,
+        drawnRestPos(c.region, layoutRef.current), inkForMove(cls, cx, cy, free));
+      setCarry({ ...c, box: clampBox(moved.box, pg), setPos: moved.setPos, placePos: moved.placePos });
     } else {
       // A resize follows the pointer. No ink fit and no staff snap move this edge.
       setCarry({ ...c, box: applyResize(c.origin, c.handle, dx, dy, pg) });
@@ -907,60 +879,17 @@ export function FacsimilePanel() {
       let placePos: number | null = null;
       if (d.mode === "move") {
         const cls = r.kind === "symbol" ? (r.cls || "") : "";
-        if (storesPlace(cls)) {
-          const cx = r.x + r.w / 2 + dx;
-          const cy = r.y + r.h / 2 + dy;
-          const free = e.altKey || altRef.current;
-          const restMove = !free && cls.startsWith("rest.") ? moveRestBox(cls, { x: r.x, y: r.y, w: r.w, h: r.h }, drawnRestPos(r, layoutRef.current), dx, dy, layoutRef.current) : null;
-          const noteMove = !restMove && !free && cls.startsWith("note.")
-            ? moveNoteBox({ x: r.x, y: r.y, w: r.w, h: r.h }, r.pos ?? null, dx, dy, layoutRef.current)
-            : null;
-          if (restMove) {
-            // Moving a rest uses the same allowed lines as picking it up and putting it down.
-            x = restMove.box.x;
-            y = restMove.box.y;
-            setPos = true;
-            placePos = restMove.pos;
-          } else if (noteMove) {
-            x = noteMove.box.x;
-            y = noteMove.box.y;
-            setPos = true;
-            placePos = noteMove.pos;
-          } else if (free) {
-            x = cx - r.w / 2;
-            y = cy - r.h / 2;
-            setPos = true;
-            placePos = null;
-          } else {
-            const place = placeAt(cls, cx, cy, layoutRef.current, regionsRef.current, { excludeId: r.id });
-            if (place.snapped && place.st) {
-              x = place.x - r.w / 2;
-              y = place.y - r.h / 2;
-              setPos = true;
-              placePos = place.pos;
-            } else {
-              x = cx - r.w / 2;
-              y = cy - r.h / 2;
-            }
-          }
-        } else {
-          x += dx;
-          y += dy;
-        }
+        const free = e.altKey || altRef.current;
+        const origin = { x: r.x, y: r.y, w: r.w, h: r.h };
+        const cx = r.x + r.w / 2 + dx, cy = r.y + r.h / 2 + dy;
+        const moved = moveSymbol(r, origin, dx, dy, free, layoutRef.current, regionsRef.current,
+          drawnRestPos(r, layoutRef.current), inkForMove(cls, cx, cy, free));
+        x = moved.box.x; y = moved.box.y; w = moved.box.w; h = moved.box.h;
+        setPos = moved.setPos;
+        placePos = moved.placePos;
       } else {
-        const hd = d.handle;
-        if (hd.includes("w")) {
-          const nx = Math.min(x + w - MIN_SIZE, Math.max(0, x + dx));
-          w += x - nx;
-          x = nx;
-        }
-        if (hd.includes("e")) w = Math.max(MIN_SIZE, Math.min(page.width - x, w + dx));
-        if (hd.includes("n")) {
-          const ny = Math.min(y + h - MIN_SIZE, Math.max(0, y + dy));
-          h += y - ny;
-          y = ny;
-        }
-        if (hd.includes("s")) h = Math.max(MIN_SIZE, Math.min(page.height - y, h + dy));
+        const resized = applyResize({ x, y, w, h }, d.handle, dx, dy, page);
+        x = resized.x; y = resized.y; w = resized.w; h = resized.h;
       }
       setDrag({ ...d, box: clampBox({ x, y, w, h }, page), moved: d.moved || Math.abs(dx) * xf.s > 2 || Math.abs(dy) * xf.s > 2, setPos, placePos });
     }
@@ -978,15 +907,7 @@ export function FacsimilePanel() {
         const c = clampBox(b, page);
         addSymbol(page.id, [c.x, c.y, c.w, c.h], cls, null, "user");
       } else {
-        const { place, stemUp } = placeWithInk(cls, d.x0, d.y0, d.alt || altRef.current);
-        if (!place.st && storesPlace(cls)) {
-          toast("Click on or near a staff that was found (Find staves first), or drag a box around the symbol.", "", "info");
-          return;
-        }
-        const space = place.st?.space ?? 20;
-        const [x, y, w, h] = boxAround(cls, place.x, place.y, space, { pos: place.pos, stemUp });
-        const c = clampBox({ x, y, w, h }, page);
-        addSymbol(page.id, [c.x, c.y, c.w, c.h], cls, place.pos, "user-click", true, false, "reading", stemUp);
+        insertPlacedSymbol(cls, d.x0, d.y0, d.alt || altRef.current);
       }
     } else if (d.mode === "draw") {
       const b = d.box;
@@ -997,18 +918,7 @@ export function FacsimilePanel() {
     } else if (d.mode === "rotate") {
       if (d.rotate !== d.region.rotate) changeRegion(d.region, { rotate: d.rotate }, "turn region");
     } else if (d.moved) {
-      const b = d.box;
-      if (d.mode === "move" && d.setPos && d.region.kind === "symbol") {
-        const sameBox = b.x === d.region.x && b.y === d.region.y && b.w === d.region.w && b.h === d.region.h;
-        const samePos = (d.placePos ?? null) === (d.region.pos ?? null);
-        if (!sameBox || !samePos) correctSymbol(d.region, { box: [b.x, b.y, b.w, b.h], pos: d.placePos ?? null }, "move region");
-      } else if (d.region.kind === "symbol" && validRestPositions(d.region.cls || "").length) {
-        correctSymbol(d.region, { box: [b.x, b.y, b.w, b.h] }, d.mode === "move" ? "move region" : "resize region");
-      } else if (d.region.kind === "symbol" && (d.region.cls || "").startsWith("clef.")) {
-        correctSymbol(d.region, { box: [b.x, b.y, b.w, b.h], pos: d.placePos ?? d.region.pos ?? null }, d.mode === "move" ? "move region" : "resize region");
-      } else {
-        changeRegion(d.region, { box: [b.x, b.y, b.w, b.h] }, d.mode === "move" ? "move region" : "resize region");
-      }
+      saveBoxEdit(d.region, d.box, d.mode === "move", d.setPos, d.placePos, { x: d.region.x, y: d.region.y, w: d.region.w, h: d.region.h });
     } else if (d.mode === "move" || d.mode === "resize") {
       // Click without a drag: pick the box up. It follows the mouse until the next click.
       releaseCarryCapture();
@@ -1253,7 +1163,7 @@ export function FacsimilePanel() {
             const top = Math.min(y1, y2);
             return <rect class="note-cursor" data-testid="note-cursor" x={x - 1.5} y={top} width={3} height={Math.max(2, Math.abs(y2 - y1))} />;
           })()}
-          {carry && xf && page && carry.region.kind === "symbol" && carry.region.cls && (() => {
+          {carry && xf && page && !showScoreOverlay && carry.region.kind === "symbol" && carry.region.cls && (() => {
             const cls = carry.region.cls || "";
             const cx = carry.box.x + carry.box.w / 2;
             const cy = carry.box.y + carry.box.h / 2;

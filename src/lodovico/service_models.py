@@ -1,6 +1,6 @@
 """Request bodies for the local web service.
 
-Each class is one JSON shape the screens (or the older /projects routes) send.
+Each class is one JSON shape the screens send.
 The checks here only look at types and sizes; the project rules live elsewhere.
 """
 

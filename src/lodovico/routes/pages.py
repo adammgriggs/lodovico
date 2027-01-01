@@ -98,24 +98,15 @@ def register_pages(app: FastAPI, ctx: ServiceContext) -> None:
         pids = _pages_to_read(proj, req.pages)
 
         def run(job: Job):
-            rows = []
-            for i, pid in enumerate(pids):
-                if job.cancel.is_set():
-                    break
-                p = _project(h)
-                pg = p.data.page(pid)
-                jobs.progress(job, i, len(pids), f"Finding staves: {pg.label if pg else pid}")
-                try:
-                    rows.append(detect_page(p, pid, replace=req.suggest, cancel=job.cancel))
-                except E.LodovicoError as e:
-                    if job.cancel.is_set():
-                        break
-                    log.info("detect %s failed: %s | %s", pid, e.message, e.detail)
-                    rows.append({"page": pid, "error": e.message})
-                _changed(h)
-                jobs.notify_event({"type": "layout", "handle": h, "page": pid})
-            jobs.progress(job, len(rows), len(pids), "Done")
-            return {"pages": rows}
+            from .common import run_page_jobs
+            return run_page_jobs(
+                job, pids, h,
+                progress=lambda pg, pid: f"Finding staves: {pg.label if pg else pid}",
+                work=lambda p, pid, job: detect_page(p, pid, replace=req.suggest, cancel=job.cancel),
+                error_text=lambda e: e.message,
+                jobs=jobs, project=_project, changed=_changed, log=log,
+                log_fmt="detect %s failed: %s | %s",
+            )
         return jobs.submit("detect", f"Finding staves on {len(pids)} page(s)", run, handle=h).to_dict()
 
     @app.get("/api/p/{h}/pages/{pid}/layout")

@@ -14,14 +14,8 @@ NARROW = 0.75          # a stemmed note's box narrower than this (in spaces) is 
 
 
 def _otsu(a: np.ndarray) -> int:
-    hist = np.bincount(a.ravel(), minlength=256).astype(float)
-    tot = hist.sum()
-    w = np.cumsum(hist)
-    mu = np.cumsum(hist * np.arange(256))
-    with np.errstate(divide="ignore", invalid="ignore"):
-        b = (mu[-1] * w / tot - mu) ** 2 / (w * (tot - w))
-    b[~np.isfinite(b)] = 0
-    return int(np.argmax(b))
+    from ..symbols.notes import _otsu as otsu
+    return otsu(a)
 
 
 def head_y(gray: np.ndarray | None, cls: str, box, space: float, line_ys=None) -> tuple[float, str]:

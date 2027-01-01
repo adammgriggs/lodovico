@@ -40,16 +40,10 @@ class RestShape:
 
 
 def _otsu(a: np.ndarray) -> int:
-    hist = np.bincount(a.ravel(), minlength=256).astype(float)
-    tot = hist.sum()
-    if tot == 0:
+    if a.size == 0:
         return 128
-    w = np.cumsum(hist)
-    mu = np.cumsum(hist * np.arange(256))
-    with np.errstate(divide="ignore", invalid="ignore"):
-        between = (mu[-1] * w / tot - mu) ** 2 / (w * (tot - w))
-    between[~np.isfinite(between)] = 0
-    return int(np.argmax(between))
+    from .notes import _otsu as otsu
+    return otsu(a)
 
 
 def measure(gray: np.ndarray, box, line_ys: list[float], space: float) -> RestShape:

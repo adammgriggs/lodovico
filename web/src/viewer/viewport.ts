@@ -5,13 +5,14 @@
 // head can fill the view. A click on the mini inset jumps the main view to
 // that spot on the page, even near the left or right edge; a click in the
 // empty margin beside the miniature page goes to the nearest page edge.
-// Press-and-drag on the inset pans the main view. When the reader walks from symbol to
-// symbol, the page follows sideways inside a middle band, and follows up
-// or down only when the staff changes.
+// Press-and-drag on the inset pans the main view. When the reader walks from
+// symbol to symbol, or clicks a symbol in Fair copy, one follow routine pans
+// the page. Sideways, stepping stays inside a middle band and a click always
+// centres. Up and down, the view follows the staff, never the pitch of one note.
 import OpenSeadragon from "openseadragon";
 
 export type { ViewRect, ViewPoint } from "./inset";
-export { fittedPageInInset, insetClickOnPage, staffVerticalTarget, FOLLOW_MARGIN, FOLLOW_SECONDS, recenterHorizontal, centreOnPoint } from "./inset";
+export { fittedPageInInset, insetClickOnPage, staffVerticalTarget, staffCentreY, staffFullyVisible, FOLLOW_MARGIN, FOLLOW_SECONDS, recenterHorizontal } from "./inset";
 import { fittedPageInInset, insetClickOnPage } from "./inset";
 export type Xf = { ox: number; oy: number; s: number };
 

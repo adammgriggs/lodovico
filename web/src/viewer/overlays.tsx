@@ -271,15 +271,23 @@ function stemGoesUp(r: Region, ctx: OverlayContext): boolean | undefined {
 }
 
 /** Where a recognised symbol sits on the staff, in page pixels. */
+function livePlacePos(r: Region, ctx: OverlayContext): number | null | undefined {
+  if (ctx.carry && ctx.carry.region.id === r.id && ctx.carry.placePos !== undefined) return ctx.carry.placePos;
+  if (ctx.drag && (ctx.drag.mode === "move" || ctx.drag.mode === "resize") && ctx.drag.region.id === r.id && ctx.drag.placePos !== undefined) return ctx.drag.placePos;
+  return r.pos;
+}
+
 function symbolSpot(r: Region, ctx: OverlayContext): { x: number; y: number; pos: number; sp: number; free: boolean } {
-  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  const live = liveBox(r, ctx.drag, ctx.carry);
+  const cx = live.box.x + live.box.w / 2, cy = live.box.y + live.box.h / 2;
   const rd = ctx.reading?.page === r.page_id ? ctx.reading.symbols[r.id] : undefined;
   const st = staffAt(ctx.layout, cx, cy);
-  const pos = (r.pos ?? rd?.pos ?? st?.pos ?? 4);
+  const stored = livePlacePos(r, ctx);
+  const pos = (stored ?? rd?.pos ?? st?.pos ?? 4);
   if (st) {
     return { x: cx, y: yForPos(st, pos), pos, sp: st.space, free: false };
   }
-  return { x: cx, y: cy, pos, sp: Math.max(6, Math.min(r.w, r.h)), free: true };
+  return { x: cx, y: cy, pos, sp: Math.max(6, Math.min(live.box.w, live.box.h)), free: true };
 }
 
 /**

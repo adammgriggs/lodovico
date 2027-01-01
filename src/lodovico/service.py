@@ -41,41 +41,22 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from . import __version__, ops, tiles
 from . import errors as E
-from .fsio import atomic_write_bytes, sanitize_filename
+from .fsio import atomic_write_bytes, sanitize_filename, user_config_dir
+from .routes.common import (
+    BOOK_RE, COOKIE, HANDLE_RE, HOLDING_RE, LOOPBACK, MAX_JSON_BODY, PAGE_RE,
+    PIECE_RE, PROFILE_RE, REGION_RE, STATUS as _STATUS, SYLLABLE_RE, TILEKEY_RE, UPLOAD_RE,
+)
 from .importer import import_files, import_iiif
 from .jobs import Job, JobManager
 from .limits import Limits
 from .project import Project
-from .symbols.profiles import BASE_ID, PROFILE_ID_RE
+from .symbols.profiles import BASE_ID
 
 log = logging.getLogger("lodovico.service")
-LOOPBACK = {"127.0.0.1", "::1", "localhost"}
-COOKIE = "lodovico_session"
-MAX_JSON_BODY = 1024 * 1024
-_STATUS = {E.ExitCode.USAGE: 400, E.ExitCode.BAD_INPUT: 422, E.ExitCode.PROJECT_PROBLEM: 404,
-           E.ExitCode.BUSY: 409, E.ExitCode.PARTIAL: 207, E.ExitCode.STORAGE: 507,
-           E.ExitCode.LIMIT: 413, E.ExitCode.INTERRUPTED: 499}
-HANDLE_RE = re.compile(r"^[0-9a-f]{12}$")
-PAGE_RE = re.compile(r"^p-\d{4,9}$")
-REGION_RE = re.compile(r"^r-\d{4,9}$")
-BOOK_RE = re.compile(r"^bk-\d{4,9}$")
-PIECE_RE = re.compile(r"^pc-\d{4,9}$")
-HOLDING_RE = re.compile(r"^so-\d{4,9}$")
-TILEKEY_RE = re.compile(r"^p-\d{4,9}-[0-9a-f]{16}$")
-PROFILE_RE = PROFILE_ID_RE
-SYLLABLE_RE = re.compile(r"^sy-\d{4,9}$")
-UPLOAD_RE = re.compile(r"^[0-9a-f]{16}$")
 
 
 def config_dir() -> Path:
-    env = os.environ.get("LODOVICO_CONFIG_DIR")
-    if env:
-        return Path(env)
-    if sys.platform == "win32":
-        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Lodovico"
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "Lodovico"
-    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "lodovico"
+    return user_config_dir()
 
 
 def projects_dir() -> Path:
@@ -499,7 +480,6 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
 
     from .routes.context import ServiceContext
     from .routes.editions import register_editions
-    from .routes.legacy import register_legacy
     from .routes.pages import register_pages
     from .routes.regions import register_regions
     from .routes.desktop import register_desktop
@@ -520,7 +500,6 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
     register_regions(app, ctx)
     register_symbols(app, ctx)
     register_editions(app, ctx)
-    register_legacy(app, ctx)
 
     # Compress large JSON answers (the project state lists every region).
     app.add_middleware(GZipMiddleware, minimum_size=500)

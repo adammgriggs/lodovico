@@ -1286,26 +1286,6 @@ class Reader:
             key[step] = key.get(step, 0) + (1 if n_sharps > 0 else -1)
         self.staff().key = key
 
-    def _read_path(self, s: _Stream) -> str:
-        path = []
-        for _ in range(20):
-            u = s.peek()
-            if u is None or (u.kind == "punct" and u.val == "="):
-                break
-            if u.kind not in ("word", "scheme", "str", "punct"):
-                break
-            path.append(s.next().val)
-            if s.at("punct", "."):
-                continue
-            if u.kind == "punct" and u.val == ".":
-                continue
-            if s.peek() is not None and s.peek().kind == "word":
-                continue
-            if s.at("scheme") and s.peek().val.startswith("#'"):
-                continue
-            break
-        return "".join(path)
-
     def _scheme_number(self, tok: Tok | None):
         """A simple Scheme number: integer, decimal or fraction. Never evaluates Scheme."""
         if tok is None or tok.kind != "scheme":

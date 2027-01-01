@@ -10,7 +10,8 @@ import { UpdateBanner } from "./updatebanner";
 import { UnsavedDialog } from "./unsaved";
 import { connectEvents, type Job } from "./api";
 import { FacsimilePanel } from "./facsimile";
-import { installKeyboard } from "./keymap";
+import { installKeyboard, onAction } from "./keymap";
+import { Workspaces } from "./workspace";
 import { installMidi } from "./midi";
 import { enterMidi } from "./noteinput";
 import { JobsPanel, PagesPanel, ProjectPanel, RegionsPanel, ShortcutsPanel } from "./panels";
@@ -79,6 +80,10 @@ async function start() {
   if (typeof getSettings().showScoreOverlay === "boolean") setState({ showScoreOverlay: !!getSettings().showScoreOverlay });
   if (typeof getSettings().showUnderlay === "boolean") setState({ showUnderlay: !!getSettings().showUnderlay });
   installKeyboard();
+  onAction("pane.shortcuts", () => Workspaces.togglePane("shortcuts"));
+  onAction("pane.project", () => Workspaces.togglePane("project"));
+  onAction("pane.regions", () => Workspaces.togglePane("regions"));
+  onAction("pane.palette", () => Workspaces.togglePane("palette"));
   installMidi((midi) => {
     const t = document.activeElement as HTMLElement | null;
     if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) return;

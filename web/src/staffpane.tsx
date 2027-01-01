@@ -358,7 +358,7 @@ export function StaffPanel() {
                   }
                   // Select the symbol, switch page if needed, and ask the
                   // facsimile to centre on it once that page is open.
-                  setState({ regionId: m.id, pageId: m.pageId, centerOnSymbol: true });
+                  setState({ regionId: m.id, pageId: m.pageId, follow: "click" });
                 }}
               >
                 {m.cls === "barLine" || m.cls === "barLine.double" ? (

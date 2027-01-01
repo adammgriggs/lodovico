@@ -454,28 +454,38 @@ def drop_duplicate_notes(dets: list[dict], gray=None, staves=None) -> list[dict]
 NOTE_CHECKED = ("note.minima", "note.minima.colored", "note.semiminima", "note.fusa")
 
 
+def _staff_check_setup(staff, d):
+    """Staff-line heights and spacing at the centre of a found box."""
+    from .strips import _line, staff_geometry
+    x, y, w, h = d["box"]
+    cx = x + w / 2
+    lys = [float(np.interp(cx, *_line(staff, i))) for i in range(5)]
+    return lys, staff_geometry(staff)[2]
+
+
+def _apply_shape_check(d: dict, field: str, new_cls: str, why: str, sure: bool, agrees: bool) -> dict:
+    """Keep the model's class unless the shape is clear, and write the reason."""
+    d["cls_model"] = d["cls"]
+    if sure and new_cls != d["cls"]:
+        d["cls"] = new_cls
+        d[field] = f"changed from {d['cls_model']}: {why}"
+    else:
+        d[field] = ("agrees: " if agrees else "kept the model's class: ") + why
+    return d
+
+
 def check_note(gray: np.ndarray, staff, d: dict) -> dict:
     """Check a minim / semiminim / fusa found by the model against its head (hollow or filled)
     and stem end (flag or not) on the page (lodovico.symbols.notes). A clear shape overrides the
     model's class; the model's class is kept in 'cls_model' and the reason in 'note_check'."""
     from . import notes
-    from .strips import _line, staff_geometry
     try:
-        x, y, w, h = d["box"]
-        cx = x + w / 2
-        lys = [float(np.interp(cx, *_line(staff, i))) for i in range(5)]
-        space = staff_geometry(staff)[2]
+        lys, space = _staff_check_setup(staff, d)
         r = notes.check_note(gray, d["box"], lys, space, d["cls"])
     except Exception as e:  # noqa: BLE001 - a check, never a reason to fail the page
         d["note_check"] = f"not checked ({type(e).__name__})"
         return d
-    d["cls_model"] = d["cls"]
-    if r["sure"] and r["cls"] != d["cls"]:
-        d["cls"] = r["cls"]
-        d["note_check"] = f"changed from {d['cls_model']}: {r['why']}"
-    else:
-        d["note_check"] = ("agrees: " if r["sure"] else "kept the model's class: ") + r["why"]
-    return d
+    return _apply_shape_check(d, "note_check", r["cls"], r["why"], r["sure"], r["sure"])
 
 
 def check_small_head(gray: np.ndarray, staff, d: dict) -> dict:
@@ -506,23 +516,13 @@ def check_rest(gray: np.ndarray, staff, d: dict) -> dict:
     (lodovico.symbols.rests). A clear shape overrides the model's class; the model's own class is
     kept in 'cls_model' and the reason in 'rest_check'. Never raises."""
     from . import rests
-    from .strips import _line, staff_geometry
     try:
-        x, y, w, h = d["box"]
-        cx = x + w / 2
-        lys = [float(np.interp(cx, *_line(staff, i))) for i in range(5)]
-        space = staff_geometry(staff)[2]
+        lys, space = _staff_check_setup(staff, d)
         cls, why, sure = rests.classify(rests.measure(gray, d["box"], lys, space), d["cls"])
     except Exception as e:  # noqa: BLE001 - a check, never a reason to fail the page
         d["rest_check"] = f"not checked ({type(e).__name__})"
         return d
-    d["cls_model"] = d["cls"]
-    if sure and cls != d["cls"]:
-        d["cls"] = cls
-        d["rest_check"] = f"changed from {d['cls_model']}: {why}"
-    else:
-        d["rest_check"] = ("agrees: " if cls == d["cls"] and sure else "kept the model's class: ") + why
-    return d
+    return _apply_shape_check(d, "rest_check", cls, why, sure, cls == d["cls"] and sure)
 
 
 def collapse_same_sign(dets: list[dict]) -> list[dict]:

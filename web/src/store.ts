@@ -38,8 +38,7 @@ export type State = {
   showScoreOverlay: boolean;   // semi-transparent notation glyphs on the facsimile
   showUnderlay: boolean;       // lyric syllables and their dashed links to notes
   syllableId: string | null;   // the underlay syllable now selected
-  followSymbol: boolean;       // pan the page to the symbol chosen from the keyboard
-  centerOnSymbol: boolean;     // pan the page to a symbol clicked in Fair copy
+  follow: null | "step" | "click"; // pan the page to the chosen symbol
   reviewShow: "all" | "unreviewed" | "suggested" | "class";
   reviewClass: string;
   noteLanguage: string;
@@ -76,8 +75,7 @@ let state: State = {
   showScoreOverlay: true,
   showUnderlay: true,
   syllableId: null,
-  followSymbol: false,
-  centerOnSymbol: false,
+  follow: null,
   reviewShow: "all",
   reviewClass: "",
   noteLanguage: "english",

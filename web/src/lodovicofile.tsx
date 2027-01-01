@@ -1,7 +1,7 @@
 // "Save as .lodovico…" and "Open .lodovico…": a whole project in one file, from the Project pane.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, uploadWithProgress, type Job, type Upload } from "./api";
-import { openProject } from "./project";
+import { openProject, saveDownload } from "./project";
 import { getState, showError, toast, useStore } from "./store";
 import { flushPending } from "./undo";
 import { nativeDialog } from "./filedialog";
@@ -75,13 +75,7 @@ export function LodovicoFileSection() {
       const job = await follow(jobId, (j) => setStep({ s: "saving", job: j, text: j.message || "Packing the project…" }));
       if (job.status === "cancelled") { setStep({ s: "idle" }); return; }
       if (job.status === "failed") throw new ApiError(job.error?.message || "The file could not be made.", job.error?.hint || "");
-      const a = document.createElement("a");
-      a.href = `/api/exports/${job.result.download}`;
-      a.download = job.result.name;
-      a.rel = "noopener";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      saveDownload(`/api/exports/${job.result.download}`, job.result.name);
       setStep({ s: "idle" });
       toast(`Saved '${job.result.name}' (${mb(job.result.size)}) to your downloads.`, "It holds the originals, your corrections and any unsaved work.", "info");
     } catch (e) {

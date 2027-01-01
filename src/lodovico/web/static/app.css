@@ -15,6 +15,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; font: 14px/1.4 system-ui
 .menubar-drop { position: absolute; top: 26px; left: 0; min-width: 220px; background: #fff; border: 1px solid #ccc; border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.12); padding: 4px 0; z-index: 50; }
 .menubar-drop button { display: flex; width: 100%; justify-content: space-between; border: 0; background: transparent; border-radius: 0; text-align: left; }
 .menubar-sub { padding-left: 12px; }
+.dv-tab.always-on .dv-default-tab-action { display: none; }
 .menubar-reopen { margin-left: auto; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
 .update-banner { position: fixed; top: 32px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: #fff8e0; border: 1px solid #e0c060; border-radius: 6px; }
 .page-control { display: inline-flex; align-items: center; gap: 4px; }

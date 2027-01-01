@@ -11,7 +11,8 @@ import { exportLy, exportMscz, openProject } from "./project";
 import { getSettings, updateSettings } from "./settings";
 import { getState, setState, showError, toast, useStore } from "./store";
 import { redo, undo } from "./undo";
-import { Workspaces } from "./workspace";
+import { bindings } from "./keymap";
+import { ALWAYS_ON, PANES, Workspaces } from "./workspace";
 import { openLilypondTemplate } from "./panels/lilypond-template";
 import { askUnsaved } from "./unsaved";
 
@@ -131,6 +132,17 @@ export function MenuBar() {
       { label: "Score overlay", keys: "O", run: () => setState({ showScoreOverlay: !getState().showScoreOverlay }) },
       { label: "Boxes", keys: "H", run: () => setState({ showOverlay: !getState().showOverlay }) },
       { label: "Staff lines", keys: "L", run: () => setState({ showStaves: !getState().showStaves }) },
+      { label: "Panes", children: Object.entries(PANES).map(([id, pane]) => {
+        const open = Workspaces.paneOpen(id);
+        const keyId = id === "shortcuts" ? "pane.shortcuts" : id === "project" ? "pane.project" : id === "regions" ? "pane.regions" : id === "palette" ? "pane.palette" : "";
+        const keys = keyId ? (bindings()[keyId] || [])[0] : "";
+        const always = ALWAYS_ON.has(id);
+        return {
+          label: `${open ? "✓ " : ""}${pane.title}${keys ? `  ${keys}` : ""}`,
+          disabled: always,
+          run: always ? undefined : () => Workspaces.togglePane(id),
+        };
+      }) },
       { label: "Reset layout", run: () => Workspaces.reset() },
     ] },
     { id: "help", label: "Help", items: [
@@ -167,7 +179,10 @@ export function MenuBar() {
                   {it.children && (
                     <div class="menubar-sub">
                       {it.children.map((ch) => (
-                        <button type="button" key={ch.label} disabled={ch.disabled} onClick={() => { setOpen(null); ch.run?.(); }}>{ch.label}</button>
+                        <button type="button" key={ch.label} disabled={ch.disabled} onClick={() => { setOpen(null); ch.run?.(); }}>
+                          <span>{ch.label}</span>
+                          {ch.keys && <kbd>{ch.keys}</kbd>}
+                        </button>
                       ))}
                     </div>
                   )}
