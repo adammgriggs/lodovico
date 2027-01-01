@@ -131,7 +131,7 @@ def publish(crops_dir: Path, notes_path: Path, *, repo: str = DEFAULT_REPO, limi
         if not note:
             refused.append({"file": path.name, "reason": "no row in NOTES.tsv"})
             continue
-        src = source_table.find_source(table, note.get("source") or note.get("print") or "")
+        src = source_table.find_source(table, note.get("source") or note.get("print") or "", note.get("print") or "")
         if src is None:
             refused.append({"file": path.name, "reason": "source not found in docs/SOURCES.md"})
             continue

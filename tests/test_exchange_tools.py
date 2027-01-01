@@ -94,3 +94,32 @@ def test_publish_shuffles_before_limit(tmp_path, monkeypatch):
     report = publish.publish(crops, notes, limit=2, dry_run=True)
     assert order
     assert len(report["published"]) == 2
+
+
+def test_detailed_source_descriptions_find_the_documented_book():
+    table = source_table.load_sources(ROOT / "docs" / "SOURCES.md")
+    examples = [
+        ("Bayerische Staatsbibliothek, Munich (MDZ); 4 Mus.pr. 95; bsb00071893_scan00009.jpg; "
+         "https://www.digitale-sammlungen.de/en/view/bsb00071893", "", "PDM-1.0", "bsb00071893"),
+        ("Zentralbibliothek Zürich (e-rara); 3.221; scan.jpg; https://doi.org/10.3931/e-rara-102132",
+         "", "PDM-1.0", "e-rara-102132"),
+        ("Bayerische Staatsbibliothek, Munich; folio 2r; scan file page.jpg; no item link recorded",
+         "Petrucci, Frottole libro primo, Petrucci, Venice, 1504", "PDM-1.0", "bsb00082307"),
+        ("Austrian National Library (Österreichische Nationalbibliothek); page 1; https://viewer.onb.ac.at/13219345",
+         "", "unknown", "13219345"),
+    ]
+    for description, printed, licence, identifier in examples:
+        hit = source_table.find_source(table, description, printed)
+        assert hit is not None
+        assert hit["licence"] == licence
+        assert identifier in hit["url"]
+
+    # A licence claim in the supplied description must not clear an unknown source.
+    unknown = "Unknown library; page 1; PDM-1.0; no item link recorded"
+    assert source_table.find_source(table, unknown, "Unknown book, 1504") is None
+    assert source_table.find_source(
+        table, "Bayerische Staatsbibliothek, Munich; page 1; https://example.org/unknown; PDM-1.0",
+        "Petrucci, Frottole libro primo, Petrucci, Venice, 1504") is None
+    assert source_table.find_source(
+        table, "https://www.digitale-sammlungen.de/view/bsb99999999",
+        "Petrucci, Frottole libro primo, Petrucci, Venice, 1504") is None
