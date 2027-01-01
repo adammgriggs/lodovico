@@ -213,9 +213,10 @@ def has_position(cls: str) -> bool:
 
 
 def has_stem(cls: str) -> bool:
-    """A minim, semiminim, fusa or semifusa, including a coloured one, has a stem."""
+    """A note that carries a stem the person can turn: maxima, longa, minim,
+    semiminim, fusa or semifusa, including a coloured one."""
     base = cls[:-8] if (cls or "").endswith(".colored") else (cls or "")
-    return base in ("note.minima", "note.semiminima", "note.fusa", "note.semifusa")
+    return base in ("note.maxima", "note.longa", "note.minima", "note.semiminima", "note.fusa", "note.semifusa")
 
 
 def _accidental_cls(cls: str) -> bool:
@@ -248,7 +249,7 @@ BOOL_SYMBOL_ATTRS = (
         "allowed": has_stem,
         "model_error": "only a stemmed note can record which way the stem goes",
         "type_error": "Say whether the stem goes up: true, false, or leave it unset.",
-        "class_error": "Only a minim, semiminim, fusa or semifusa can record which way the stem goes.",
+        "class_error": "Only a maxima, longa, minim, semiminim, fusa or semifusa can record which way the stem goes.",
     },
 )
 BOOL_SYMBOL_ATTR = {row["field"]: row for row in BOOL_SYMBOL_ATTRS}
