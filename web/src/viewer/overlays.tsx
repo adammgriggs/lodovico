@@ -10,8 +10,9 @@
 // the Add-symbol shadow, and the Palette tab, so the three stay in step.
 // Confirmed symbols stay darker ink; suggestions stay softer and dashed.
 // A few signs have no Parmesan drawing (natural, double sharp, double flat,
-// fermata, signum, ligatures, bar lines, and proportion figures). Those keep
-// the earlier simple shapes.
+// fermata, signum, ligatures, bar lines, and proportion figures). The natural
+// is an engraved outline from a period print; the figures use numeral
+// outlines drawn from Josefin Sans. The other missing signs keep simple shapes.
 import type { Layout, Region, SymbolReading, UnderlaySyllable } from "../api";
 import { KIND_COLOURS } from "../project";
 import { spell, spellLetter } from "../notenames";

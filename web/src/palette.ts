@@ -135,16 +135,21 @@ export function boxExtents(cls: string, opts?: { stemUp?: boolean; pos?: number 
   if (base === "clef.C" || base.startsWith("clef.C")) return { left: 0.7, right: 0.7, above: 1.6, below: 1.6 };
   if (base === "clef.F" || base.startsWith("clef.F")) return { left: 0.7, right: 0.8, above: 1.4, below: 1.8 };
   if (base === "accid.flat") return { left: 0.45, right: 0.45, above: 1.6, below: 0.5 };
+  if (base === "accid.natural") return { left: 0.35, right: 0.35, above: 1.45, below: 2.05 };
   if (base.startsWith("accid.")) return { left: 0.45, right: 0.45, above: 1.3, below: 1.3 };
-  if (base === "rest.semibrevis") return { left: 0.35, right: 0.35, above: 0.1, below: 0.6 };
-  if (base === "rest.brevis") return { left: 0.3, right: 0.3, above: 0.5, below: 0.5 };
+  if (base === "rest.semibrevis") return { left: 0.35, right: 0.35, above: 0.12, below: 0.75 };
+  // A breve rest fills one staff space from its line up to the next line.
+  // The old box was only a minim-rest tall and sat on the middle of that
+  // space, so it missed the top of the drawn rest. The box is twice as
+  // tall as before and shifted up to cover the drawing.
+  if (base === "rest.brevis") return { left: 0.3, right: 0.3, above: 1.15, below: 0.85 };
   if (base === "rest.minima" || base === "rest.semiminima" || base === "rest.fusa" || base === "rest.semifusa") {
     const above = base === "rest.semifusa" ? 1.3 : base === "rest.fusa" ? 1.15 : 1.0;
     return { left: 0.4, right: 0.4, above, below: 0.15 };
   }
-  if (base === "rest.maxima") return { left: 0.3, right: 0.3, above: 1.5, below: 1.5 };
+  if (base === "rest.maxima") return { left: 0.3, right: 0.3, above: 2.15, below: 1.15 };
   // Both kinds of longa rest are drawn across the same two staff spaces.
-  if (base.startsWith("rest.longa")) return { left: 0.3, right: 0.3, above: 1.0, below: 1.0 };
+  if (base.startsWith("rest.longa")) return { left: 0.3, right: 0.3, above: 1.1, below: 1.1 };
   if (base === "custos") return { left: 0.5, right: 0.5, above: 0.8, below: 0.8 };
   if (base === "dot") return { left: 0.25, right: 0.25, above: 0.25, below: 0.25 };
   if (base === "fermata" || base === "signum.congruentiae") return { left: 0.7, right: 0.7, above: 0.6, below: 0.6 };

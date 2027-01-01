@@ -3,9 +3,17 @@
 // Notes, rests and most signs are drawn from Parmesan outlines (LilyPond's
 // ancient-notation glyphs). A few signs have no Parmesan drawing (natural,
 // double sharp, double flat, fermata, signum, ligatures, bar lines, and
-// proportion figures). Those keep the earlier simple shapes.
+// proportion figures). The natural is a clean engraved outline from a
+// period print. The figures 2 and 3 are numeral outlines drawn from
+// Josefin Sans (SIL OFL 1.1). The other missing signs keep simple shapes.
+//
+// Glyph credits: Parmesan outlines from LilyPond's Emmentaler; numeral 3
+// outline drawn from Josefin Sans (SIL OFL 1.1); natural drawn from a
+// period print.
 import { boxExtents } from "../palette";
 import { ledgerPositions } from "../snap";
+import { FIGURES } from "./figures";
+import { NATURAL_PATH } from "./natural";
 import { PARMESAN, type ParmesanGlyph } from "./parmesan";
 
 type GlyphMap = Record<string, ParmesanGlyph>;
@@ -208,9 +216,10 @@ export function RestGlyph({ cls, sp, glyphs = PARMESAN }: { cls: string; sp: num
   if (name && glyphs[name]) return <ParmesanPath name={name} sp={sp} centerX={true} glyphs={glyphs} />;
   const w = sp * 0.42;
   if (cls.startsWith("rest.longa")) return <rect class="shadow-head" x={-w} y={-sp} width={w * 2} height={sp * 2} />;
-  if (cls.startsWith("rest.brevis")) return <rect class="shadow-head" x={-w} y={-sp * 0.5} width={w * 2} height={sp} />;
-  if (cls.startsWith("rest.semibrevis")) return <rect class="shadow-head" x={-w} y={-sp * 0.5} width={w * 2} height={sp * 0.72} />;
-  if (cls.startsWith("rest.maxima")) return <rect class="shadow-head" x={-w * 1.3} y={-sp * 0.5} width={w * 2.6} height={sp} />;
+  // The breve rest fills the space above its line, the same way the Parmesan drawing does.
+  if (cls.startsWith("rest.brevis")) return <rect class="shadow-head" x={-w} y={-sp} width={w * 2} height={sp} />;
+  if (cls.startsWith("rest.semibrevis")) return <rect class="shadow-head" x={-w} y={0} width={w * 2} height={sp * 0.72} />;
+  if (cls.startsWith("rest.maxima")) return <rect class="shadow-head" x={-w * 1.3} y={-sp * 2} width={w * 2.6} height={sp * 3} />;
   const top = -sp * 0.55, foot = sp * 0.5, left = cls.startsWith("rest.fusa") || cls.startsWith("rest.semifusa");
   const s = left ? -1 : 1;
   const flagged = cls.startsWith("rest.semiminima") || cls.startsWith("rest.fusa") || cls.startsWith("rest.semifusa");
@@ -221,6 +230,24 @@ export function RestGlyph({ cls, sp, glyphs = PARMESAN }: { cls: string; sp: num
       {cls.startsWith("rest.semifusa") && <path class="shadow-ink" d={`M 0 ${top + sp * 0.28} c ${s * sp * 0.15} ${sp * 0.2}, ${s * sp * 0.55} ${sp * 0.45}, ${s * sp * 0.1} ${sp * 0.7}`} />}
     </g>
   );
+}
+
+/** Draw a proportion figure from the fixed 2 and 3 outlines. "3/2" stacks the two digits. */
+function FigureMark({ figure, sp, dx }: { figure: string; sp: number; dx: number }) {
+  const two = FIGURES["2"], three = FIGURES["3"];
+  if (figure === "3/2" && two && three) {
+    const s = sp * 0.62;
+    return (
+      <g transform={`translate(${dx * sp},0)`}>
+        <path class="shadow-head" transform={`translate(0,${-sp * 0.38}) scale(${s})`} d={three.d} />
+        <line class="shadow-ink" x1={-sp * 0.28} y1={0} x2={sp * 0.28} y2={0} />
+        <path class="shadow-head" transform={`translate(0,${sp * 0.42}) scale(${s})`} d={two.d} />
+      </g>
+    );
+  }
+  const g = figure === "2" ? two : three;
+  if (!g) return null;
+  return <path class="shadow-head" transform={`translate(${dx * sp},0) scale(${sp})`} d={g.d} />;
 }
 
 function mensurGlyphName(cls: string): string | null {
@@ -257,7 +284,7 @@ function TimeGlyph({ cls, sp, glyphs = PARMESAN }: { cls: string; sp: number; gl
         : <path class="shadow-ink" d={`M ${flip * sp * 0.35} ${-sp * 0.7} c ${flip * -sp * 0.95} ${sp * 0.15}, ${flip * -sp * 0.95} ${sp * 1.25}, 0 ${sp * 1.4}`} />)}
       {!drawn && cut && <line class="shadow-ink" x1="0" y1={-sp * 0.85} x2="0" y2={sp * 0.85} />}
       {!drawn && dot && <circle class="shadow-head" cx="0" cy="0" r={sp * 0.08} />}
-      {figure && <text class="shadow-ink" x={cls.startsWith("mensur.") ? sp * 0.85 : 0} y={sp * 0.28} text-anchor="middle" font-size={sp * 0.9}>{figure}</text>}
+      {figure && <FigureMark figure={figure} sp={sp} dx={cls.startsWith("mensur.") ? 0.85 : 0} />}
     </g>
   );
 }
@@ -372,14 +399,16 @@ export function SignGlyph({ cls, sp, pos, glyphs = PARMESAN, fitClefToBox = fals
       </g>
     );
   }
-  if (cls === "accid.sharp" || cls === "accid.natural") {
-    const s = cls === "accid.natural" ? 0.55 : 1;
+  if (cls === "accid.natural") {
+    return <path class="shadow-head" transform={`scale(${sp})`} d={NATURAL_PATH} />;
+  }
+  if (cls === "accid.sharp") {
     return (
       <g>
         <line class="shadow-ink" x1={-sp * 0.18} y1={-sp * 0.7} x2={-sp * 0.18} y2={sp * 0.7} />
         <line class="shadow-ink" x1={sp * 0.18} y1={-sp * 0.7} x2={sp * 0.18} y2={sp * 0.7} />
-        <line class="shadow-ink" x1={-sp * 0.42} y1={-sp * 0.12 * s} x2={sp * 0.42} y2={sp * 0.18 * s} />
-        <line class="shadow-ink" x1={-sp * 0.42} y1={sp * 0.22 * s} x2={sp * 0.42} y2={-sp * 0.08 * s} />
+        <line class="shadow-ink" x1={-sp * 0.42} y1={-sp * 0.12} x2={sp * 0.42} y2={sp * 0.18} />
+        <line class="shadow-ink" x1={-sp * 0.42} y1={sp * 0.22} x2={sp * 0.42} y2={-sp * 0.08} />
       </g>
     );
   }

@@ -21,6 +21,7 @@ import { pickPalette } from "../paletteui";
 import { moveNoteBox, moveRestBox, placeAt, staffAt, staffBandY, storesPlace, validRestPositions, yForPos } from "../snap";
 import { drawnRestPos } from "../project";
 import { Workspaces } from "../workspace";
+import { PageControl } from "../pagedialog";
 import { getState, setState, showError, toast, useStore } from "../store";
 import { redo, undo } from "../undo";
 import { applyResize, clampBox, cycleStack, HANDLES, machineRead, MIN_SIZE, norm, nudgeBox, NUDGE, NUDGE_FAR, stackAtPoint, type Box, type Carry, type Drag, type UnderlayLink } from "./interaction";
@@ -1127,6 +1128,7 @@ export function FacsimilePanel() {
         <ProgressButton />
         <button type="button" data-testid="working-prev" title="Previous page in the working set" onClick={() => stepPage(-1)} disabled={!(project?.working || []).length}>Previous</button>
         <button type="button" data-testid="working-next" title="Next page in the working set" onClick={() => stepPage(1)} disabled={!(project?.working || []).length}>Next</button>
+        <PageControl />
         <span class="pagelabel" data-testid="page-label">{pageLabel(project, page)}</span>
       </div>
       {page && layout && layout.width === page.width && layout.warnings && layout.warnings.length > 0 && (
@@ -1250,6 +1252,22 @@ export function FacsimilePanel() {
             if (![x, y1, y2].every(Number.isFinite)) return null;
             const top = Math.min(y1, y2);
             return <rect class="note-cursor" data-testid="note-cursor" x={x - 1.5} y={top} width={3} height={Math.max(2, Math.abs(y2 - y1))} />;
+          })()}
+          {carry && xf && page && carry.region.kind === "symbol" && carry.region.cls && (() => {
+            const cls = carry.region.cls || "";
+            const cx = carry.box.x + carry.box.w / 2;
+            const cy = carry.box.y + carry.box.h / 2;
+            const st = staffAt(layout, cx, cy);
+            const pos = typeof carry.placePos === "number" ? carry.placePos : (carry.region.pos ?? st?.pos ?? 4);
+            const iy = st && typeof pos === "number" ? yForPos(st, pos) : cy;
+            const sp = (st?.space ?? 20) * xf.s;
+            const sx = xf.ox + cx * xf.s, sy = xf.oy + iy * xf.s;
+            if (!(sp > 0.5) || !Number.isFinite(sx) || !Number.isFinite(sy)) return null;
+            return (
+              <g class="carry-ghost" data-testid="carry-ghost">
+                <ShadowMark cls={cls} pos={pos} sp={sp} sx={sx} sy={sy} free={!st} ix={cx} iy={iy} stemCentered={true} fitClefToBox={true} />
+              </g>
+            );
           })()}
           {showOverlay && tool === "add" && !drag && !carry && (hoverRaw.current || hover) && xf && storesPlace(paletteCls) && (() => {
             const raw = hoverRaw.current || hover!;

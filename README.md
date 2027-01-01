@@ -377,6 +377,28 @@ computer can talk to it.
 If port 8765 is in use, add `--port 8766`. On macOS and Linux it is the same:
 activate the environment and run `lodovico serve --open`.
 
+## Keeping Lodovico up to date while it is in development
+
+Lodovico is still changing quickly. After one last manual install from
+GitHub, the screens can offer a newer copy.
+
+On Windows, in PowerShell, with the environment `$HOME\Documents\lodovico-env`:
+
+```powershell
+$HOME\Documents\lodovico-env\Scripts\Activate.ps1
+pip install --upgrade https://github.com/adammgriggs/lodovico/archive/refs/heads/main.zip
+lodovico serve --open
+```
+
+If a newer version is on GitHub, a banner says **A new version of Lodovico
+is available**, with **Update now** and **Later**. **Update now** downloads
+the zip, installs it into the running environment, and restarts. The same
+install is `lodovico update`. `lodovico update --check` only looks.
+
+If an update fails, the banner shows a plain error and the project is left
+alone. Run the three PowerShell lines above again. If GitHub cannot be
+reached, Lodovico stays quiet and shows no banner.
+
 The link contains a one-time access key for this run. The browser keeps it
 as a secure cookie and removes it from the address bar, so bookmarks don't
 carry it. If you restart Lodovico, use the new link.

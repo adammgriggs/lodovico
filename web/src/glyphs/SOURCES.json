@@ -19,5 +19,21 @@
     "licence": "Dual-licensed: GPL with font exception, and SIL Open Font License 1.1 (Emmentaler-OFL.txt, Emmentaler-FONT-LICENSE.txt). Reserved Font Names Emmentaler and Feta.",
     "extracted": "2026-12-23",
     "note": "The outlines are unaltered portions of the font, scaled to staff spaces. Lodovico itself remains all rights reserved."
+  },
+  "figures.ts": {
+    "what": "Numeral 2 and 3 outlines used for proportion and mensuration figures in the Palette, Fair copy and the score overlay",
+    "credit": "numeral 3 outline drawn from Josefin Sans (SIL OFL 1.1)",
+    "font": "JosefinSans[wght].ttf",
+    "weight": 600,
+    "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/josefinsans/JosefinSans%5Bwght%5D.ttf",
+    "sha256_font": "9255abdb5f393bc51e101abbd07a716a977fd3e15472b1b84b260f426a342bfd",
+    "licence": "SIL Open Font License 1.1 (JosefinSans-OFL.txt). Reserved Font Name Josefin Sans; the derived outlines are not called Josefin Sans.",
+    "extracted": "2027-01-01",
+    "note": "Default upright glyphs, no stylistic sets. The .ttf is not committed. Rebuild with tools/extract_proportion_figures.py."
+  },
+  "natural.ts": {
+    "what": "Period natural sign drawn as a clean engraved outline for the Palette, Fair copy and the score overlay",
+    "credit": "drawn from a period print",
+    "note": "Two thin stems, a compact box of two flat horizontal bars, left stem rising above the box, right stem longer below it. The box is centred on the staff position."
   }
 }

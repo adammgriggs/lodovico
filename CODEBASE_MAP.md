@@ -20,7 +20,9 @@ A one-page index of where things live. Lodovico is a work in progress
 | Path | Job |
 | --- | --- |
 | `__init__.py` | Version and project-format number |
-| `cli.py` | Command line (`lodovico serve`, `detect`, `export-mscz`, `export-ly`, …) |
+| `cli.py` | Command line (`lodovico serve`, `detect`, `export-mscz`, `export-ly`, `update`, …) |
+| `dev_updater.py` | TEMPORARY development updater: check GitHub main, install the zip, stamp the commit |
+| `filedialogs.py` | Native open/save dialogs through tkinter, topmost so they sit above the browser |
 | `project.py` | Create, open, save and repair a project folder |
 | `ops.py` | Shared project changes used by the command line and the local service |
 | `worker.py` | Run risky work in a helper process that stays alive between pages |
@@ -57,10 +59,11 @@ A one-page index of where things live. Lodovico is a work in progress
 | `editions/write_ly.py` | LilyPond writer: music as a variable above `\score`, default mensural template |
 | `editions/ly_template.py` | LilyPond template placeholders, validation and substitution |
 | `editions/ly_store.py` | Saved LilyPond export presets in the user settings folder |
-| `editions/lilypond.py` | Read LilyPond files into a shared reading |
+| `editions/lilypond.py` | Read LilyPond files into a shared reading, including rest override/revert and bare-duration repeats |
+| `editions/ly_layout.py` | Choose LilyPond music line breaks after the tokens are known |
 | `service.py` | Starts the local web API: safety checks, shared tools, and `create_app()` |
 | `service_models.py` | Request bodies for the local web API |
-| `routes/` | Route groups: pages, regions, symbols, editions, the older `/projects` routes, and session/import/jobs |
+| `routes/` | Route groups: pages, regions, symbols, editions, desktop dialogs and updates, the older `/projects` routes, and session/import/jobs |
 | `web/static/` | Built screens (from `web/`) |
 
 ## Screens `web/src/`
@@ -69,7 +72,13 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 
 | Path | Job |
 | --- | --- |
-| `main.tsx` | Start the screens |
+| `main.tsx` | Start the screens, the menu bar, the page dialog, and the temporary update banner |
+| `menubar.tsx` | File, Edit, View and Help menus, with native file dialogs |
+| `pagedialog.tsx` | Compact page control and the Pages pop-up |
+| `updatebanner.tsx` | TEMPORARY banner when a newer Lodovico is on GitHub |
+| `anchors.ts` | Intuitive click anchors for every placeable symbol |
+| `dirty.ts` | Unsaved-changes marker for the window title and close prompt |
+| `unsaved.tsx` | Save / Don't save / Cancel dialog used before close, quit, open and new |
 | `facsimile.tsx` | Re-exports the page viewer |
 | `viewer/facsimile.tsx` | Coordinator: tools, page image, pointer editing |
 | `viewer/facsimileKeys.ts` | Keyboard shortcuts for the facsimile pane |
@@ -77,7 +86,9 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `viewer/inset.ts` | Mini-inset click mapping and staff-band centring, without the page viewer |
 | `viewer/interaction.ts` | Drag, Xfig-style carry, nudge, machine-read test |
 | `viewer/overlays.tsx` | Boxes, hover shadow, score overlay, underlay syllables and links |
-| `glyphs/draw.tsx` | Parmesan and Petrucci drawings shared by the facsimile, Fair copy, and Palette |
+| `glyphs/draw.tsx` | Parmesan and Petrucci drawings shared by the facsimile, Fair copy, and Palette; also the engraved natural and the proportion figures |
+| `glyphs/figures.ts` | Numeral 2 and 3 outlines drawn from Josefin Sans (SIL OFL 1.1) |
+| `glyphs/natural.ts` | Period natural redrawn as a clean engraved outline |
 | `staff.ts`, `staffpane.tsx` | Fair copy, the bottom staff pane: confirmed symbols of the current piece; later staff-start clefs and key signatures only when they change; custos signs left out; bar lines drawn |
 | `glyphs/set.ts` | Internal glyph-set lookup for the staff pane; register a set and change the one choice; defaults to Parmesan |
 | `viewer/contextmenu.tsx` | Right-click menu on the facsimile and on symbol boxes |
@@ -105,6 +116,7 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `tests/fixtures/` | Public sample pages and ground truth |
 | `tools/` | Evaluation and training helpers, not needed to run the app |
 | `tools/extract_parmesan.py` | Rebuild the shipped Parmesan outlines from Emmentaler; not needed to run the app |
+| `tools/extract_proportion_figures.py` | Rebuild the shipped 2 and 3 outlines from Josefin Sans; not needed to run the app |
 | `tools/symbols/synth.py` | Draw synthetic staff strips, including varied prints, historical accidentals and optional real paper textures |
 | `tools/symbols/make_default_strips.py` | Engrave default-style training strips with LilyPond 2.26; retry overlapping signs |
 | `tools/symbols/degrade_strips.py`, `combine_strips.py` | Age generated strips; combine batches into a sorted training folder |

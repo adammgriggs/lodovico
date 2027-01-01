@@ -13,6 +13,8 @@ export type Settings = {
   fairCopyScale?: number;
   /** Fair copy gaps between symbols. 1 keeps the ordinary gaps. */
   fairCopySpacing?: number;
+  /** Reopen the last project when the screens start. Default is yes. */
+  reopenLast?: boolean;
 };
 
 let settings: Settings = {};

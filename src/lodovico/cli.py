@@ -778,6 +778,32 @@ def cmd_ly_templates(args) -> int:
     return 0
 
 
+def cmd_update(args) -> int:
+    from .dev_updater import install_latest, update_available
+    info = update_available()
+    if info.get("quiet"):
+        print("Lodovico could not check for an update (offline or GitHub limit).")
+        return 0
+    if args.check:
+        if info.get("available"):
+            print(f"A new version is available ({info.get('latest')}).")
+        else:
+            print("Lodovico is up to date.")
+        return 0
+    if not info.get("available"):
+        print("Lodovico is up to date.")
+        return 0
+    print("Downloading and installing the new version…")
+    result = install_latest(info.get("latest"))
+    if not result.get("ok"):
+        print(f"Error: {result.get('error') or 'The update did not finish.'}", file=sys.stderr)
+        if result.get("detail"):
+            print(result["detail"], file=sys.stderr)
+        return 1
+    print("Update installed. Start Lodovico again with: lodovico serve --open")
+    return 0
+
+
 def cmd_serve(args) -> int:
     try:
         from .service import serve
@@ -1029,6 +1055,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp = common(sub.add_parser("ly-templates", help="list saved LilyPond export templates"))
     sp.add_argument("action", nargs="?", default="list", choices=["list"], help="list the saved templates")
     sp.set_defaults(func=cmd_ly_templates)
+
+    sp = sub.add_parser("update", help="TEMPORARY: check for or install a newer Lodovico from GitHub")
+    sp.add_argument("--check", action="store_true", help="only say whether a newer version is available")
+    sp.set_defaults(func=cmd_update)
 
     sp = sub.add_parser("serve", help="start the Lodovico screens in your web browser (this computer only)")
     sp.add_argument("--host", default="127.0.0.1")

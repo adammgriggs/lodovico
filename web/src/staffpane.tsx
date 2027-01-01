@@ -7,8 +7,8 @@
 // including confirmed symbols after the one now selected. The selected symbol
 // stays in the middle of the pane. A click on a mark selects that symbol and
 // pans the facsimile so the same symbol sits in the middle of the page view.
-// Moving along the staff is by click, by the scrollbar, or by that follow.
-// Dragging is never required.
+// Moving along the staff is by click, by the scrollbar, by that follow, or
+// by click-and-drag panning. A plain click without movement still selects.
 //
 // A small menu in the top-right corner lets the reader enlarge Fair copy and
 // stretch or tighten the gaps between symbols. Those two choices are kept
@@ -90,6 +90,8 @@ export function StaffPanel() {
   const scroller = useRef<HTMLDivElement>(null);
   const followAnim = useRef<number>(0);
   const menuWrap = useRef<HTMLDivElement>(null);
+  const pan = useRef<{ x: number; scroll: number; moved: boolean } | null>(null);
+  const skipClick = useRef(false);
 
   const pages = project?.pages || [];
   const regions = project?.regions || [];
@@ -304,7 +306,33 @@ export function StaffPanel() {
           <span class="staff-pane-piece">{line.pieceName}</span>
         </div>
       ) : null}
-      <div class="staff-pane-scroll" ref={scroller} data-testid="staff-pane-scroll">
+      <div
+        class="staff-pane-scroll"
+        ref={scroller}
+        data-testid="staff-pane-scroll"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          const el = scroller.current;
+          if (!el) return;
+          pan.current = { x: e.clientX, scroll: el.scrollLeft, moved: false };
+        }}
+        onPointerMove={(e) => {
+          const drag = pan.current;
+          const el = scroller.current;
+          if (!drag || !el) return;
+          const dx = e.clientX - drag.x;
+          if (!drag.moved && Math.abs(dx) < 4) return;
+          drag.moved = true;
+          skipClick.current = true;
+          el.scrollLeft = drag.scroll - dx;
+        }}
+        onPointerUp={() => {
+          pan.current = null;
+        }}
+        onPointerCancel={() => {
+          pan.current = null;
+        }}
+      >
         <div class="staff-pane-pad">
         <svg class="staff-pane-svg" width={svgW * scale} height={svgH * scale} viewBox={`0 0 ${svgW} ${svgH}`} role="img" aria-label={STAFF_PANE_TITLE} data-glyph-set={glyphSetName()}>
           {[0, 2, 4, 6, 8].map((pos) => (
@@ -324,6 +352,10 @@ export function StaffPanel() {
                 data-editorial={m.editorialAbove || undefined}
                 data-stem-up={m.stemUp == null ? undefined : m.stemUp ? "1" : "0"}
                 onClick={m.carried ? undefined : () => {
+                  if (skipClick.current) {
+                    skipClick.current = false;
+                    return;
+                  }
                   // Select the symbol, switch page if needed, and ask the
                   // facsimile to centre on it once that page is open.
                   setState({ regionId: m.id, pageId: m.pageId, centerOnSymbol: true });

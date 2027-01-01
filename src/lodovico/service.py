@@ -502,6 +502,7 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
     from .routes.legacy import register_legacy
     from .routes.pages import register_pages
     from .routes.regions import register_regions
+    from .routes.desktop import register_desktop
     from .routes.session import register_session
     from .routes.symbols import register_symbols
 
@@ -514,6 +515,7 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
         host_ok=_host_ok, cookie_ok=_cookie_ok, ws_clients=ws_clients,
     )
     register_session(app, ctx)
+    register_desktop(app, ctx)
     register_pages(app, ctx)
     register_regions(app, ctx)
     register_symbols(app, ctx)
@@ -550,6 +552,11 @@ def serve(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = False)
                            "Close the other Lodovico window, or choose another port, e.g. lodovico serve --port 8766.",
                            detail=repr(e)) from None
     app = create_app()
+    try:
+        from .dev_updater import update_available
+        update_available()  # TEMPORARY: warm the check; a failure stays quiet
+    except Exception:
+        pass
     url = f"http://{'[::1]' if host == '::1' else '127.0.0.1'}:{port}/?token={app.state.token}"
     print("Lodovico is running. Open this link in your web browser:")
     print(f"  {url}")

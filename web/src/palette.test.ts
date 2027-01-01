@@ -103,6 +103,16 @@ const tests: Record<string, () => void> = {
     assert.ok(sb.below > sb.above);
     const minimaRest = boxExtents("rest.minima");
     assert.ok(minimaRest.above > minimaRest.below);
+    const breve = boxExtents("rest.brevis");
+    // Twice the old height of 1 staff space, and tall enough above the line
+    // to cover a rest that fills the space up to the next line.
+    assert.ok(Math.abs(breve.above + breve.below - 2) < 1e-9);
+    assert.ok(breve.above >= 1.04);
+    const maxima = boxExtents("rest.maxima");
+    assert.ok(maxima.above >= 2.04);
+    const natural = boxExtents("accid.natural");
+    assert.ok(natural.below > natural.above);
+    assert.ok(natural.above + natural.below >= 3);
   },
   fitted_clef_shadows_stay_inside_the_class_box() {
     const sp = 20;

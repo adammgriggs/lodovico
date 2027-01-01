@@ -1,3 +1,5 @@
+import { clickToOriginY } from "./anchors";
+
 // Where a click or a drag puts a symbol on the facsimile.
 //
 // Vertical: the nearest staff step (a line or a space, counting 0 as the
@@ -321,6 +323,12 @@ export function placeAt(
   let st: StaffHit | null = null;
   try {
     st = staffAt(layout, fx, fy);
+    // A rest click is aimed at the ink the eye sees. Move that click onto
+    // the rest's hanging or standing line before the staff snap runs.
+    if (st && (cls || "").startsWith("rest.")) {
+      const originY = clickToOriginY(cls, fy, st.space);
+      st = staffAt(layout, fx, originY) || st;
+    }
   } catch {
     st = null;
   }

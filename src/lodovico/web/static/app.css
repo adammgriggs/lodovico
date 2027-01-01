@@ -7,7 +7,27 @@
    Each pane still scrolls on its own. The dock also clips a stray pixel
    so it cannot spill onto the page. */
 html, body { margin: 0; height: 100%; overflow: hidden; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1d1d1f; background: #f3f3f3; }
-#dock { position: absolute; inset: 0; overflow: hidden; }
+#menubar { position: absolute; top: 0; left: 0; right: 0; height: 28px; z-index: 40; }
+#dock { position: absolute; inset: 28px 0 0 0; overflow: hidden; }
+.menubar { display: flex; align-items: center; gap: 2px; height: 28px; padding: 0 6px; background: #f7f7f7; border-bottom: 1px solid #ddd; }
+.menubar-item { position: relative; }
+.menubar-item > button { border-color: transparent; background: transparent; padding: 2px 8px; }
+.menubar-drop { position: absolute; top: 26px; left: 0; min-width: 220px; background: #fff; border: 1px solid #ccc; border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.12); padding: 4px 0; z-index: 50; }
+.menubar-drop button { display: flex; width: 100%; justify-content: space-between; border: 0; background: transparent; border-radius: 0; text-align: left; }
+.menubar-sub { padding-left: 12px; }
+.menubar-reopen { margin-left: auto; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
+.update-banner { position: fixed; top: 32px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: #fff8e0; border: 1px solid #e0c060; border-radius: 6px; }
+.page-control { display: inline-flex; align-items: center; gap: 4px; }
+.page-control .page-number { width: 3.2em; }
+.pages-layer { position: fixed; inset: 0; z-index: 65; display: flex; align-items: stretch; justify-content: center; padding: 24px; }
+.pages-backdrop { position: absolute; inset: 0; border: 0; background: rgba(20,20,24,.28); }
+.pages-dialog { position: relative; width: min(980px, 100%); background: #fff; border-radius: 8px; overflow: auto; padding: 10px 12px 16px; }
+.pages-dialog-head { display: flex; justify-content: space-between; align-items: center; }
+.unsaved-layer { align-items: center; z-index: 80; }
+.unsaved-dialog { width: min(420px, 100%); }
+.unsaved-dialog h2 { margin: 0 0 8px; font-size: 18px; }
+.unsaved-actions { justify-content: flex-end; margin-top: 12px; }
+.path-fallback { margin-top: 4px; }
 .pane { height: 100%; overflow: auto; box-sizing: border-box; background: #fff; }
 .pane:has(.regions) { overflow: hidden; }
 .pane:has(.staff-pane) { overflow: hidden; }
@@ -92,7 +112,8 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .overlay .label { font-size: 16px; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: 4px; pointer-events: none; }
 .overlay .label.active { font-size: 18px; font-weight: 700; }
 .overlay .draft { fill: rgba(47, 95, 208, .1); stroke-width: 2; stroke-dasharray: 4 3; }
-.overlay .shadow { pointer-events: none; }
+.overlay .shadow { pointer-events: none; opacity: .55; }
+.overlay .carry-ghost { pointer-events: none; opacity: .4; }
 /* The Add-symbol shadow uses the same filled Parmesan shapes as the score
    overlay. The path is scaled by the staff space, so a stroke on that path
    grows with the glyph and makes the shape heavier. Draw the filled shapes
@@ -299,6 +320,8 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .ly-options { display: grid; gap: 6px; margin-bottom: 8px; }
 .ly-radios { border: 1px solid #e4e4e4; border-radius: 6px; padding: 4px 8px 6px; margin: 0; }
 .ly-radios legend { padding: 0 4px; font-size: 12px; color: #444; }
+.ly-radios label.toggle { display: inline-flex; align-items: center; gap: 4px; margin: 2px 10px 2px 0; }
+.ly-radios label.toggle input { margin: 0; display: inline-block; width: auto; }
 .ly-editor, .ly-preview { display: block; width: 100%; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .ly-staff { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
 .ly-staff select { display: inline-block; width: auto; margin: 0; }
@@ -322,7 +345,8 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .staff-pane-menu-row input[type=range] { display: block; width: 150px; margin: 0; padding: 0; border: 0; }
 .staff-pane-menu-row input[type=text] { display: block; width: 3.4em; margin: 0; padding: 2px 4px; font-size: 12px; }
 .staff-pane-piece { color: #555; }
-.staff-pane-scroll { flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; }
+.staff-pane-scroll { flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; cursor: grab; }
+.staff-pane-scroll:active { cursor: grabbing; }
 /* Half a pane of empty space on each side lets the staff start in the middle
    and lets the current symbol sit in the centre as the line grows. */
 .staff-pane-pad { padding-inline: 50%; width: max-content; box-sizing: content-box; }

@@ -375,6 +375,7 @@ class Reader:
         self.col_helper = False
         self.once = False
         self.stem_down_run = False    # True between \stemDown and \stemNeutral
+        self.rest_staff_run: int | None = None  # persistent Rest.staff-position, or None for the default
         self.next_event: dict = {}
         self.break_positions: list = []
 
@@ -1124,7 +1125,16 @@ class Reader:
             self.once = False
             return
         if v in ("revert", "unset", "undo", "accidentalStyle"):
+            start = s.i
             self.skip_path(s)
+            # staff-position is tokenized as staff - position. skip_path stops
+            # at the hyphen, so keep reading a hyphenated property name.
+            while s.at("punct", "-") and s.at("word", None, 1):
+                s.next()
+                s.next()
+            path = "".join(tok.val for tok in s.t[start:s.i])
+            if v == "revert" and "Rest" in path and "position" in path:
+                self.rest_staff_run = None
             return
         if v == "tweak":
             self.skip_path(s)
@@ -1330,11 +1340,14 @@ class Reader:
                 self.cur.name = val.val[:100]
             elif val.kind == "scheme" and val.val.startswith('#"'):
                 self.cur.name = val.val[2:-1][:100]
-        if self.once:
-            num = self._scheme_number(val)
-            if "Rest" in path and "staff-position" in path_s and num is not None:
+        num = self._scheme_number(val)
+        if "Rest" in path and "staff-position" in path_s and num is not None:
+            if self.once:
                 self.next_event["rest_staff_position"] = int(num)
-            elif "Accidental" in path and "Y-offset" in path_s and num is not None:
+            else:
+                self.rest_staff_run = int(num)
+        elif self.once:
+            if "Accidental" in path and "Y-offset" in path_s and num is not None:
                 self.next_event["accidental_offset"] = float(num)
             elif v == "set" and "suggestAccidentals" in path_s:
                 self.next_event["accidentals_hidden"] = True
@@ -1539,12 +1552,22 @@ class Reader:
         if self.stem_down_run and ev.kind == "note":
             ev.stem_down = True
         pending = self.next_event
+        rest_written = None
+        if ev.kind == "rest":
+            if pending and "rest_staff_position" in pending:
+                rest_written = pending["rest_staff_position"]
+            elif self.rest_staff_run is not None:
+                rest_written = self.rest_staff_run
+        if ev.kind == "rest" and rest_written is None:
+            rest_written = 0
+        if rest_written is not None and ev.kind == "rest":
+            # Undo the per-kind offset the exporter applies (see voice.lilypond_rest_staff_position),
+            # so the value read back is the same "stored line minus 4" the voice held before export.
+            kind = _REST_CLASS_BY_DURATION.get(self.last_dur_base, "")
+            ev.rest_staff_position = rest_line_from_lilypond(kind, rest_written)
         if pending:
             if "rest_staff_position" in pending:
-                # Undo the per-kind offset the exporter applies (see voice.lilypond_rest_staff_position),
-                # so the value read back is the same "stored line minus 4" the voice held before export.
-                kind = _REST_CLASS_BY_DURATION.get(self.last_dur_base, "") if ev.kind == "rest" else ""
-                ev.rest_staff_position = rest_line_from_lilypond(kind, pending["rest_staff_position"])
+                pass
             if pending.get("stem_down"):
                 ev.stem_down = True
             if pending.get("accidentals_hidden"):

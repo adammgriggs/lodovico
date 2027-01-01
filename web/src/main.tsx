@@ -4,6 +4,10 @@
 // local service. The learning-progress drawer is mounted here, outside the
 // dock, so it can cover the window when asked and then disappear again.
 import { render } from "preact";
+import { MenuBar } from "./menubar";
+import { PagesDialog } from "./pagedialog";
+import { UpdateBanner } from "./updatebanner";
+import { UnsavedDialog } from "./unsaved";
 import { connectEvents, type Job } from "./api";
 import { FacsimilePanel } from "./facsimile";
 import { installKeyboard } from "./keymap";
@@ -96,6 +100,34 @@ async function start() {
     document.body.appendChild(lyHost);
   }
   render(<LilypondTemplateWindow />, lyHost);
+  let menuHost = document.getElementById("menubar");
+  if (!menuHost) {
+    menuHost = document.createElement("div");
+    menuHost.id = "menubar";
+    document.body.insertBefore(menuHost, document.body.firstChild);
+  }
+  render(<MenuBar />, menuHost);
+  let pagesHost = document.getElementById("pages-dialog");
+  if (!pagesHost) {
+    pagesHost = document.createElement("div");
+    pagesHost.id = "pages-dialog";
+    document.body.appendChild(pagesHost);
+  }
+  render(<PagesDialog />, pagesHost);
+  let updateHost = document.getElementById("update-banner");
+  if (!updateHost) {
+    updateHost = document.createElement("div");
+    updateHost.id = "update-banner";
+    document.body.appendChild(updateHost);
+  }
+  render(<UpdateBanner />, updateHost);
+  let unsavedHost = document.getElementById("unsaved-dialog");
+  if (!unsavedHost) {
+    unsavedHost = document.createElement("div");
+    unsavedHost.id = "unsaved-dialog";
+    document.body.appendChild(unsavedHost);
+  }
+  render(<UnsavedDialog />, unsavedHost);
   loadVocabulary().catch(() => undefined); // symbol classes and licences, for the pickers
   createWorkspace(document.getElementById("dock")!, {
     pages: PagesPanel,
@@ -112,7 +144,7 @@ async function start() {
     if (c) refresh();
   });
   const last = getSettings().lastProject;
-  if (last) await openProject(last).catch(() => undefined);
+  if (last && getSettings().reopenLast !== false) await openProject(last).catch(() => undefined);
 }
 
 start().catch((e) => {

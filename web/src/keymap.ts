@@ -4,6 +4,7 @@ import { PALETTE } from "./palette";
 import { getSettings, updateSettings } from "./settings";
 import { getState } from "./store";
 import { lilypondTemplateOpen } from "./panels/lilypond-template";
+import { unsavedDialogOpen } from "./unsaved";
 
 export type Action = { id: string; label: string; keys: string[]; mode?: "note" };
 
@@ -15,6 +16,9 @@ export const ACTIONS: Action[] = [
   { id: "region.rotateRight", label: "Turn reading direction right (90°)", keys: ["]"] },
   { id: "region.next", label: "Select next region", keys: ["Tab"] },
   { id: "region.deselect", label: "Clear selection / cancel", keys: ["Escape"] },
+  { id: "file.save", label: "Save", keys: ["Ctrl+S"] },
+  { id: "file.open", label: "Open Project", keys: ["Ctrl+O"] },
+  { id: "file.new", label: "New Project", keys: ["Ctrl+N"] },
   { id: "edit.undo", label: "Undo", keys: ["Ctrl+Z"] },
   { id: "edit.redo", label: "Redo", keys: ["Ctrl+Shift+Z", "Ctrl+Y"] },
   { id: "view.zoomIn", label: "Zoom in", keys: ["+", "="] },
@@ -185,8 +189,8 @@ export function installKeyboard() {
         capturing(e);
         return;
       }
-      // The template window keeps Tab and Escape for itself.
-      if (lilypondTemplateOpen()) return;
+      // The template window and the unsaved-changes dialog keep keys for themselves.
+      if (lilypondTemplateOpen() || unsavedDialogOpen()) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) {
         if (e.key !== "Escape") return;

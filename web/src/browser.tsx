@@ -225,7 +225,19 @@ function SourceGroup({ holding, books, pageId, selected, thumbTick, handle, hold
             {g.pages.map((p) => (
               <div key={p.id} class={`thumbcard${selected.includes(p.id) ? " on" : ""}${p.id === pageId ? " open" : ""}`}
                 data-page={p.id} title="Click to select. Shift-click for a range. Double-click to open."
-                onClick={(e) => onCardClick(p.id, e.shiftKey)} onDblClick={() => onOpen(p.id)}>
+                onClick={(e) => { if (e.shiftKey) onCardClick(p.id, true); else onOpen(p.id); }}
+                onDblClick={() => onOpen(p.id)}
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") { e.preventDefault(); onOpen(p.id); }
+                  if (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "ArrowDown" || e.key === "ArrowUp") {
+                    e.preventDefault();
+                    const cards = Array.from((e.currentTarget.parentElement?.parentElement?.parentElement || document).querySelectorAll("[data-page]")) as HTMLElement[];
+                    const i = cards.indexOf(e.currentTarget as HTMLElement);
+                    const step = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1;
+                    cards[Math.max(0, Math.min(cards.length - 1, i + step))]?.focus();
+                  }
+                }}>
                 <div class="pic">
                   <img alt="" loading="lazy" src={`/api/p/${handle}/pages/${p.id}/thumb.jpg?v=${p.image_sha256.slice(0, 12)}&t=${thumbTick}`}
                     onError={(e) => { (e.target as HTMLImageElement).style.visibility = "hidden"; }} />

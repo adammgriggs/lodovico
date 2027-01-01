@@ -4,6 +4,7 @@ import { api, ApiError, uploadWithProgress, type Job, type Upload } from "./api"
 import { openProject } from "./project";
 import { getState, showError, toast, useStore } from "./store";
 import { flushPending } from "./undo";
+import { nativeDialog } from "./filedialog";
 
 type Info = { kind: string; format_version: number; title: string; pages: number; sources: number; size: number; has_autosave: boolean };
 type Step =
@@ -172,8 +173,18 @@ export function LodovicoFileSection() {
             <small>{step.info.pages} page(s), {step.info.sources} original(s){step.info.has_autosave ? ", with unsaved work" : ""}
               {step.info.kind === "legacy" ? " · an older .zip pack" : ` · file format ${step.info.format_version}`}</small></p>
           {step.note && <p class="err">{step.note}</p>}
-          <label>Open as a new project in this folder
-            <input value={step.path} data-testid="lodovico-dest" onInput={(e) => setStep({ ...step, path: (e.target as HTMLInputElement).value })} /></label>
+          <div class="row">
+            <button type="button" onClick={async () => {
+              try {
+                const d = await nativeDialog("open-folder", "Open as a new project in this folder");
+                if (d.path) setStep({ ...step, path: d.path });
+              } catch (e) { showError(e); }
+            }}>Choose folder…</button>
+          </div>
+          <details class="path-fallback"><summary>Type a path instead</summary>
+            <label>Open as a new project in this folder
+              <input value={step.path} data-testid="lodovico-dest" onInput={(e) => setStep({ ...step, path: (e.target as HTMLInputElement).value })} /></label>
+          </details>
           <p class="hint">An existing project is never overwritten. Lodovico checks every original against its checksum.</p>
           <div class="row">
             <button type="submit" disabled={!step.path.trim()} data-testid="lodovico-open-confirm">Open as new project</button>

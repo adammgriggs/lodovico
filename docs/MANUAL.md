@@ -24,6 +24,35 @@ Writing MusicXML is not done yet.
 Changes are saved in the project folder as you go. When you want one
 file you can copy or back up, save the project as a `.lodovico` file.
 
+## Keeping Lodovico up to date while it is in development
+
+Lodovico is still changing quickly. A temporary updater can fetch a newer
+copy from GitHub. You only need one last manual install.
+
+On Windows, in PowerShell:
+
+```powershell
+.\lodovico-env\Scripts\Activate.ps1
+pip install --upgrade https://github.com/adammgriggs/lodovico/archive/refs/heads/main.zip
+```
+
+After that, start the screens as usual. If a newer version is on GitHub,
+a banner says **A new version of Lodovico is available**, with **Update now**
+and **Later**. **Update now** downloads the new copy, installs it, and
+restarts. You can also run `lodovico update`, or `lodovico update --check`
+to look without installing.
+
+If an update fails, the banner shows a plain error. Your project is not
+changed. To try again by hand:
+
+```powershell
+.\lodovico-env\Scripts\Activate.ps1
+pip install --upgrade https://github.com/adammgriggs/lodovico/archive/refs/heads/main.zip
+lodovico serve --open
+```
+
+If GitHub cannot be reached, Lodovico stays quiet and shows no banner.
+
 ## Start the screens
 
 The screens run in your usual web browser. Nothing is sent off this
@@ -54,8 +83,17 @@ start. An old bookmark will not get you in.
 
 ## A working session
 
+The menu bar at the top has **File**, **Edit**, **View** and **Help**.
+**File › Open Project…** and **File › New Project…** open a real folder
+dialog. If the project has unsaved changes, a small window asks **Save**,
+**Don't save**, or **Cancel**. Enter chooses Save; Escape chooses Cancel.
+The same window appears before **Close Project** and **Quit**.
+**Pages…** on the facsimile toolbar opens a grid of page pictures.
+PageUp and PageDown turn pages.
+
 1. In the **Project** pane, create a project or open one you already
-   have. Recent projects are listed.
+   have. Recent projects are listed. **Choose folder…** opens a folder
+   dialog; **Type a path instead** is there if the dialog cannot open.
 2. Add pages. **Choose files…** for scans (PNG, JPEG, TIFF or PDF). Or
    paste a IIIF link from a library viewer and say which pages, for
    example `1-4`. A few public sources are under **Demo library**.
@@ -98,7 +136,9 @@ start. An old bookmark will not get you in.
    C3 and cut C 3). Notes sit above the rests of the same value.
    * **E** adds a symbol and brings the Palette to the front, reopening it if it was closed. Pick a sign in the palette. A light-blue
      shadow follows the pointer over a staff and sits on the nearest
-     line or space. Above or below the staff it draws ledger lines.
+     line or space, at the place the sign will land. A G clef sits
+     with its curl on the G line. A rest sits with its hanging or
+     standing line under the click's visual centre. Above or below the staff it draws ledger lines.
      Rests stay within the five staff lines. A semibreve rest hangs
      from a line, and a minim or shorter rest stands on a line. A breve
      rest fills one space between two lines, and a longa rest fills two
@@ -354,8 +394,12 @@ lodovico ly-templates list
 The notes sit in a variable above the `\score` block, for example
 `music = \relative c'' { ... }`. The staff inside the score only calls
 `\music`, so the music is easy to find. The first sounding note’s
-letter and octave set the relative anchor. Rests are plain `r` with
-their printed staff position when that is known. A note on the middle
+letter and octave set the relative anchor. The music is laid out in
+short lines, the way a person would write it. A rest that already sits
+where LilyPond would put it needs no staff-position command. A run of
+rests that share a different height gets one `\override` and a later
+`\revert`. A repeated pitch on the same line is written as just its
+duration. A note on the middle
 staff line gets `\once \stemDown` only when its printed stem points
 down, because the default template draws middle-line stems upward.
 No other note gets a stem command: LilyPond chooses those directions

@@ -229,6 +229,21 @@ for the music symbols and Cormorant Garamond for the words under them. Both are
 kept in `tools/symbols/assets/` and listed under
 [Third-party components](../README.md#third-party-components).
 
+### Proportion figures drawn from Josefin Sans
+
+The figures 2 and 3 on the Palette, Fair copy and score overlay are numeral
+outlines drawn from Josefin Sans (SIL OFL 1.1), upright, weight 600. They
+are not the Josefin Sans font: that name is reserved. The licence text is
+in `web/src/glyphs/JosefinSans-OFL.txt`. The outlines are rebuilt with
+`tools/extract_proportion_figures.py`. The font file itself is not kept
+in the repository.
+
+### Period natural sign
+
+The natural on the Palette, Fair copy and score overlay is a clean engraved
+outline drawn from a period print: two thin stems, a compact box of two
+flat horizontal bars, and a longer lower stem on the right.
+
 ### LilyPond's Emmentaler font (Parmesan glyphs)
 
 The early-notation symbols drawn on the screens (the score overlay, the

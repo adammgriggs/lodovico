@@ -27,6 +27,7 @@ CASES = [
     "inset_click_uses_the_page_not_the_margins",
     "rest_carry_snaps_firmly_to_its_own_lines",
     "rest_capture_is_at_least_as_wide_as_a_note",
+    "placement_anchors",
     "bad_input",
 ]
 

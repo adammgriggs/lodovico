@@ -29,8 +29,12 @@ first voice only:
   with the chord's size); note names in nederlands (default), english, deutsch, italiano,
   francais, espanol;
 * values: `\maxima`, `\longa`, `\breve`, 1 ... 128, dots, `*n/m`, `\tuplet` / `\times`;
-  the default value carries on; `R1*n` gives one measure rest per measure; `s` is read as a rest
+  the default value carries on; a repeated pitch may be written as just its
+  duration (`a2 4 4`); `R1*n` gives one measure rest per measure; `s` is read as a rest
   (and said so);
+* rest height: `\once \override Rest.staff-position`, a plain `\override`
+  that holds until `\revert Rest.staff-position`, and a rest with no
+  override (LilyPond's own default);
 * ties (`~`), `\clef` (modern names and the mensural styles `petrucci-c3`, `mensural-f4`,
   `vaticana-do3` ...), `\time`, `\partial`, bar checks (a failed one is reported), `\key` (with the
   measure's earlier accidentals, which accidentals the edition prints, LilyPond's default style;

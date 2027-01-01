@@ -10,6 +10,7 @@ import { Workspaces } from "../workspace";
 import { openLodovicoFile, LodovicoFileSection } from "../lodovicofile";
 import { ProgressButton } from "../progress";
 import { RightsSection } from "./rights";
+import { nativeDialog } from "../filedialog";
 
 // Export drawn, accepted and corrected symbols (with their provenance) as training data.
 function ExportSection() {
@@ -92,7 +93,17 @@ function TrainingSection() {
     <section data-testid="training">
       <h4>Training data</h4>
       <p class="hint">Exports what you drew, accepted and corrected on the working set (and what you rejected, as “not this” boxes), with each image's licence, to a folder outside the project. Pages left out of the working set are not included.</p>
-      <label>Folder <input value={out} placeholder="/full/path/to/dataset" onInput={(e) => setOut((e.target as HTMLInputElement).value)} data-testid="training-out" /></label>
+      <div class="row">
+        <button type="button" onClick={async () => {
+          try {
+            const d = await nativeDialog("open-folder", "Training output folder");
+            if (d.path) setOut(d.path);
+          } catch (e) { showError(e); }
+        }}>Choose folder…</button>
+      </div>
+      <details class="path-fallback"><summary>Type a path instead</summary>
+        <label>Folder <input value={out} placeholder="/full/path/to/dataset" onInput={(e) => setOut((e.target as HTMLInputElement).value)} data-testid="training-out" /></label>
+      </details>
       <label class="toggle"><input type="checkbox" checked={nc} onChange={() => setNc(!nc)} />Include non-commercial images</label>
       <button disabled={!out.trim()} onClick={() => exportTraining(out.trim(), nc)} data-testid="training-export">Export training data</button>
     </section>
@@ -199,7 +210,17 @@ export function ProjectPanel() {
           <p data-testid="project-title"><b>{project.summary?.title || "(untitled)"}</b><br /><small>{project.summary?.path}</small><br />
             <small>{project.pages.length} page(s), {(project.holdings || []).length} source(s), {(project.books || []).length} book(s), {(project.working || []).length} in the working set</small></p>
         ) : <p class="hint">Type the folder of a project to open, or a new folder name to create one.</p>}
-        <label>Folder <input value={path} onInput={(e) => setPath((e.target as HTMLInputElement).value)} placeholder="C:\Users\me\Lodovico\Petrucci" data-testid="project-path" /></label>
+        <div class="row">
+          <button type="button" data-testid="project-browse" onClick={async () => {
+            try {
+              const d = await nativeDialog("open-folder", "Project folder");
+              if (d.path) setPath(d.path);
+            } catch (e) { showError(e); }
+          }}>Choose folder…</button>
+        </div>
+        <details class="path-fallback"><summary>Type a path instead</summary>
+          <label>Folder <input value={path} onInput={(e) => setPath((e.target as HTMLInputElement).value)} placeholder="C:\Users\me\Lodovico\Petrucci" data-testid="project-path" /></label>
+        </details>
         <label>Title (new projects) <input value={title} onInput={(e) => setTitle((e.target as HTMLInputElement).value)} data-testid="project-title-input" /></label>
         <div class="row">
           <button disabled={!path.trim()} onClick={() => openProject(path.trim())} data-testid="open-project">Open</button>
@@ -228,9 +249,21 @@ export function ProjectPanel() {
               onChange={(e) => { const f = (e.target as HTMLInputElement).files; if (f?.length) uploadFiles(f, pages, importSource || project?.holdings?.[0]?.id || ""); (e.target as HTMLInputElement).value = ""; }} data-testid="file-input" />
             <button onClick={() => fileRef.current?.click()}>Choose files…</button>
           </div>
-          <label>Or files on this computer (one path per line)
-            <textarea rows={2} value={paths} onInput={(e) => setPaths((e.target as HTMLTextAreaElement).value)} /></label>
-          <button disabled={!paths.trim()} onClick={() => api("POST", `/api/p/${h}/import/paths`, { files: paths.split(/\r?\n/).map((x) => x.trim()).filter(Boolean), pages: pages || null, holding: importSource || project?.holdings?.[0]?.id || null }).then(() => toast("Import started; see the Jobs pane.", "", "info")).catch(showError)}>Import these</button>
+          <div class="row">
+            <button type="button" onClick={async () => {
+              try {
+                const d = await nativeDialog("open-files", "Import pages");
+                if (!d.paths.length) return;
+                await api("POST", `/api/p/${h}/import/paths`, { files: d.paths, pages: pages || null, holding: importSource || project?.holdings?.[0]?.id || null });
+                toast("Import started; see the Jobs pane.", "", "info");
+              } catch (e) { showError(e); }
+            }}>Import files from this computer…</button>
+          </div>
+          <details class="path-fallback"><summary>Type a path instead</summary>
+            <label>Or files on this computer (one path per line)
+              <textarea rows={2} value={paths} onInput={(e) => setPaths((e.target as HTMLTextAreaElement).value)} /></label>
+            <button disabled={!paths.trim()} onClick={() => api("POST", `/api/p/${h}/import/paths`, { files: paths.split(/\r?\n/).map((x) => x.trim()).filter(Boolean), pages: pages || null, holding: importSource || project?.holdings?.[0]?.id || null }).then(() => toast("Import started; see the Jobs pane.", "", "info")).catch(showError)}>Import these</button>
+          </details>
           <label>Or a IIIF manifest / image link <input value={iiif} onInput={(e) => setIiif((e.target as HTMLInputElement).value)} placeholder="https://…/manifest.json" data-testid="iiif-url" /></label>
           <button disabled={!iiif.trim()} onClick={() => api("POST", `/api/p/${h}/import/iiif`, { url: iiif.trim(), pages: pages || null, holding: importSource || project?.holdings?.[0]?.id || null }).then(() => toast("IIIF import started; see the Jobs pane.", "", "info")).catch(showError)} data-testid="iiif-import">Import from IIIF</button>
           {!!lib.length && (

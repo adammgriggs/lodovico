@@ -5,6 +5,9 @@ then writes that reading in the owner's mensural house style: original note
 values, relative pitches, Petrucci note heads, and no modern bars unless the
 source printed one.
 
+The writer first decides the music tokens, then a separate layout step
+chooses line breaks so the file reads like a hand-written edition.
+
 The music is never buried inside ``\\score``. It is defined above the score as
 a named variable, for example::
 
@@ -41,6 +44,7 @@ from .. import errors as E
 from ..fsio import check_path_text
 from ..meaning import from_voice
 from ..meaning.score import PieceMetadata, _signature_map
+from .ly_layout import group_rest_overrides, layout_tokens
 from .ly_template import (
     LyTemplate,
     default_template,
@@ -419,7 +423,9 @@ class _MusicWriter:
         self.need_figure = False
         self.need_acc_glyph = False
         self.lines: list[str] = []
+        self.bits: list[dict] = []            # music tokens, laid out after the walk
         self.pending: list[str] = []          # prefixes waiting for the next note or rest
+        self.prev_short = False
         self.stem_clef: tuple = ("G", 2)     # the clef now in force; treble clef if the reading has none
         self.cur_line: list[str] = []
         self.last_dur: str | None = None
@@ -464,23 +470,26 @@ class _MusicWriter:
     def add_token(self, tok: str):
         self.cur_line.append(tok)
 
-    def emit_prefixes_then(self, body: str):
+    def emit_prefixes_then(self, body: str, extra: dict | None = None):
         """Each prefix on its own line, then the note or rest."""
-        self.flush_line()
-        for p in self.pending:
-            self.lines.append("  " + p)
+        prefixes = list(self.pending)
         self.pending = []
-        self.cur_line = [body]
-        self.flush_line()
+        bit = {"kind": (extra or {}).get("kind") or "note", "text": body, "prefixes": prefixes}
+        if extra:
+            bit.update(extra)
+        self.bits.append(bit)
 
-    def emit_plain(self, body: str):
+    def emit_plain(self, body: str, extra: dict | None = None):
         if self.pending:
-            self.emit_prefixes_then(body)
+            self.emit_prefixes_then(body, extra)
             return
-        trial = (" ".join(self.cur_line + [body]))
-        if self.cur_line and len("  " + trial) >= 100:
-            self.flush_line()
-        self.add_token(body)
+        bit = {"kind": (extra or {}).get("kind") or "note", "text": body, "prefixes": []}
+        if extra:
+            bit.update(extra)
+        self.bits.append(bit)
+
+    def emit_command(self, text: str, kind: str):
+        self.bits.append({"kind": kind, "text": text.strip(), "own_line": True, "prefixes": []})
 
     def write(self) -> dict:
         opening_clef_name = None
@@ -537,7 +546,6 @@ class _MusicWriter:
             elif staff != self.staff_n:
                 # New source staff: start a new music line, and remember a break
                 # if timed events exist on both sides.
-                self.flush_line()
                 if timed_before:
                     pending_break_staff = (length, self.lig_open)
                 self.staff_n = staff
@@ -550,13 +558,10 @@ class _MusicWriter:
                 self.stem_clef = now
                 if last_clef is None:
                     last_clef = now
-                    if self.opening_clef == "inside":
-                        continue
                     continue
                 if now != last_clef:
                     name = _clef_name(ev.get("shape"), ev.get("line"))
-                    self.flush_line()
-                    self.lines.append(f'  \\clef "{name}"')
+                    self.emit_command(f'\\clef "{name}"', "clef")
                     last_clef = now
                 continue
             if k in ("keySig", "signature"):
@@ -565,8 +570,7 @@ class _MusicWriter:
                 if not sig:
                     pitch = "c"
                     self.key_letters = {}
-                self.flush_line()
-                self.lines.append(f"  \\key {pitch} \\major")
+                self.emit_command(f"\\key {pitch} \\major", "key")
                 continue
             if k == "mensur":
                 sign = str(ev.get("sign") or "")
@@ -576,18 +580,16 @@ class _MusicWriter:
                 if sign and sign == self.current_mens and not ev.get("proport"):
                     continue
                 cmd = self._mensur_command(ev, opening=False)
-                self.flush_line()
                 for part in cmd.split("\n"):
-                    self.lines.append(part if part.startswith("  ") else "  " + part)
+                    self.emit_command(part.strip(), "mensur")
                 if sign:
                     self.current_mens = sign
                     self.current_time = MENSUR_TIME.get(sign, self.current_time)
                 continue
             if k == "proport":
                 cmd = self._proport_command(ev)
-                self.flush_line()
                 for part in cmd.split("\n"):
-                    self.lines.append(part if part.startswith("  ") else "  " + part)
+                    self.emit_command(part.strip(), "proport")
                 continue
             if k == "custos":
                 continue
@@ -600,12 +602,10 @@ class _MusicWriter:
             if k == "barLine":
                 form = ev.get("form")
                 cmd = BAR_FORM.get(form, r'\bar "|"')
-                self.flush_line()
-                self.lines.append("  " + cmd)
+                self.emit_command(cmd, "bar")
                 continue
             if k == "repeat.sign":
-                self.flush_line()
-                self.lines.append(r'  \bar ":|:"')
+                self.emit_command(r'\bar ":|:"', "bar")
                 continue
             if k == "fermata":
                 self._attach(r"\fermata")
@@ -635,7 +635,7 @@ class _MusicWriter:
             if k and k not in ("accidental",):
                 _warn(self.report, f"A sign Lodovico does not write was left out ({_where(ev)}).")
 
-        self.flush_line()
+        self._finish_music()
         if getattr(self.report, "_lyrics", False):
             _warn(self.report, "Lyric syllables were left out of this LilyPond file.")
         if getattr(self.report, "_fb", False):
@@ -652,8 +652,11 @@ class _MusicWriter:
         }
 
     def _attach(self, mark: str):
-        if self.last_timed and self.lines:
-            self.lines[-1] = self.lines[-1] + " " + mark
+        if self.last_timed and self.bits:
+            self.bits[-1]["text"] = self.bits[-1]["text"] + " " + mark
+            after = list(self.bits[-1].get("after") or [])
+            after.append(mark)
+            self.bits[-1]["after"] = after
         else:
             self.attach_next.append(mark)
 
@@ -700,17 +703,25 @@ class _MusicWriter:
         if ev.get("kind") == "rest":
             self.report.rests += 1
             pos = ev.get("rest_staff_position")
-            if pos is not None:
-                prefixes.append(f"\\once \\override Rest.staff-position = #{int(pos)}")
+            rest_pos = int(pos) if pos is not None else 0
             body = "r" + token
             if self.attach_next:
                 after.extend(self.attach_next)
                 self.attach_next = []
             text = body + ((" " + " ".join(after)) if after else "")
+            extra = {
+                "kind": "rest",
+                "rest_pos": rest_pos,
+                "fast": wholes <= Fr(1, 4),
+                "long": wholes >= Fr(1),
+                "after_short": self.prev_short,
+                "in_lig": False,
+            }
             self.pending.extend(prefixes)
             self.pending = _without_repeats(self.pending)
-            self.emit_prefixes_then(text) if self.pending else self.emit_plain(text)
+            self.emit_prefixes_then(text, extra) if self.pending else self.emit_plain(text, extra)
             self.last_timed = "rest"
+            self.prev_short = wholes <= Fr(1, 2)
             return text, wholes
 
         # note
@@ -725,13 +736,9 @@ class _MusicWriter:
         if self.first_sounding is None:
             self.first_sounding = (letter, octave, alter)
 
-        if self.pitches == "absolute" or self.ref is None:
-            pitch = absolute_pitch(letter, octave, alter) if self.pitches == "absolute" else dutch_name(letter, alter)
-            # First relative note: no octave mark; the \relative anchor carries the octave.
-            if self.pitches != "absolute":
-                pitch = dutch_name(letter, alter)
-        else:
-            pitch = relative_pitch(letter, octave, alter, self.ref[0], self.ref[1])
+        # Pitch spelling is finished after layout, so a line break can force
+        # the pitch to be written again and relative octave marks stay correct.
+        pitch = dutch_name(letter, alter)
         self.ref = (letter, octave)
 
         printed = _printed_sign(ev)
@@ -830,14 +837,131 @@ class _MusicWriter:
             after.extend(self.attach_next)
             self.attach_next = []
         text = core + ((" " + " ".join(after)) if after else "")
+        extra = {
+            "kind": "note",
+            "letter": letter,
+            "octave": octave,
+            "alter": alter,
+            "dur": token if write_dur or bang else "",
+            "token": token,
+            "bang": bang,
+            "sa": sa,
+            "write_dur": write_dur,
+            "after": after,
+            "fast": wholes <= Fr(1, 4),
+            "long": wholes >= Fr(1),
+            "after_short": self.prev_short,
+            "in_lig": self.lig_open,
+        }
         self.pending.extend(prefixes)
         self.pending = _without_repeats(self.pending)
-        if self.pending:
-            self.emit_prefixes_then(text)
-        else:
-            self.emit_plain(text)
+        self.emit_prefixes_then(text, extra) if self.pending else self.emit_plain(text, extra)
         self.last_timed = "note"
+        self.prev_short = wholes <= Fr(1, 2)
         return text, wholes
+
+    def _finish_music(self):
+        """Group rest overrides, spell pitches, lay out lines, then omit repeats."""
+        bits = group_rest_overrides(self.bits)
+        expanded: list[dict] = []
+        for bit in bits:
+            for p in bit.get("prefixes") or []:
+                expanded.append({"kind": "override", "text": p, "own_line": True})
+            clean = dict(bit)
+            clean["prefixes"] = []
+            expanded.append(clean)
+        self._spell_all(expanded)
+        laid_bits = self._layout_bits(expanded)
+        self.lines.extend(laid_bits)
+
+    def _spell_all(self, bits: list[dict]):
+        """Spell every note from the previous sounding note."""
+        ref: tuple[str, int] | None = None
+        last_pitch: tuple[str, int, int] | None = None
+        for bit in bits:
+            if bit.get("kind") != "note":
+                continue
+            letter, octave, alter = bit["letter"], bit["octave"], bit["alter"]
+            if self.pitches == "absolute":
+                pitch = absolute_pitch(letter, octave, alter)
+            elif ref is None:
+                pitch = dutch_name(letter, alter)
+            else:
+                pitch = relative_pitch(letter, octave, alter, ref[0], ref[1])
+            ref = (letter, octave)
+            bit["pitch"] = pitch
+            bit["same_pitch"] = last_pitch == (letter, octave, alter)
+            last_pitch = (letter, octave, alter)
+            self._rewrite_note_text(bit, spell=True)
+
+    def _layout_bits(self, bits: list[dict]) -> list[str]:
+        """Lay out tokens, then omit a repeated pitch inside each line."""
+        # Walk the same packing rules, keeping the bits that land on each line.
+        lines: list[list[dict]] = []
+        cur: list[dict] = []
+
+        def flush():
+            nonlocal cur
+            if cur:
+                lines.append(cur)
+            cur = []
+
+        from .ly_layout import LIMIT, TARGET, break_score, _line_len
+
+        for bit in bits:
+            text = str(bit.get("text") or "").strip()
+            if not text:
+                continue
+            if bit.get("kind") == "override" or bit.get("own_line"):
+                flush()
+                lines.append([bit])
+                continue
+            trial = [b["text"] for b in cur] + [text]
+            length = _line_len(trial)
+            prev = cur[-1] if cur else None
+            if cur and length > TARGET:
+                score = break_score(prev, bit)
+                if length > LIMIT or score >= 5 or (score >= 0 and length > TARGET + 8):
+                    flush()
+            if cur and _line_len([b["text"] for b in cur] + [text]) > LIMIT and not (
+                bit.get("in_lig") and cur and cur[-1].get("in_lig")
+            ):
+                flush()
+            cur.append(bit)
+        flush()
+
+        out = []
+        for group in lines:
+            at_start = True
+            words = []
+            for bit in group:
+                if bit.get("kind") == "note":
+                    self._rewrite_note_text(bit, spell=at_start or not bit.get("same_pitch"))
+                    at_start = False
+                elif bit.get("kind") in ("rest",):
+                    at_start = False
+                words.append(bit["text"])
+            out.append("  " + " ".join(words))
+        return out
+
+    def _rewrite_note_text(self, bit: dict, *, spell: bool):
+        token = bit.get("token") or ""
+        bang = bit.get("bang") or ""
+        after = bit.get("after") or []
+        # Always write the duration. A bare number after a pitch with no
+        # duration would be read as that pitch's duration, not as a repeat.
+        if spell:
+            pitch = bit.get("pitch") or ""
+            if bang:
+                core = pitch + "!" + token
+            else:
+                core = pitch + token
+        else:
+            # A repeated pitch is written as just its duration, as in "a2 4 4".
+            core = token
+            if bang:
+                core = token + "!" if token else "!"
+        bit["text"] = core + ((" " + " ".join(after)) if after else "")
 
     def _breaks(self) -> list[tuple[Fr, bool]]:
         """Internal staff breaks as (length, moved_out_of_ligature)."""

@@ -51,14 +51,13 @@ function defaultLayout(api: DockviewApi) {
   const narrow = s.endsWith("phone");
   api.addPanel({ id: "facsimile", component: "facsimile", title: "Facsimile", renderer: "always" });
   if (narrow) {
-    for (const id of ["staff", "pages", "palette", "regions", "project", "jobs", "shortcuts"])
+    for (const id of ["staff", "palette", "regions", "project", "jobs", "shortcuts"])
       api.addPanel({ id, component: id, title: PANES[id].title, position: { referencePanel: "facsimile", direction: "within" }, inactive: true });
     return;
   }
   api.addPanel({ id: "staff", component: "staff", title: PANES.staff.title, renderer: "always", position: { referencePanel: "facsimile", direction: "below" }, initialHeight: 148 });
-  api.addPanel({ id: "pages", component: "pages", title: "Pages", position: { referencePanel: "facsimile", direction: "left" }, initialWidth: 360 });
-  api.addPanel({ id: "project", component: "project", title: "Project", position: { referencePanel: "pages", direction: "within" }, inactive: true });
-  api.addPanel({ id: "palette", component: "palette", title: "Palette", position: { referencePanel: "pages", direction: "within" }, inactive: true });
+  api.addPanel({ id: "project", component: "project", title: "Project", position: { referencePanel: "facsimile", direction: "left" }, initialWidth: 300 });
+  api.addPanel({ id: "palette", component: "palette", title: "Palette", position: { referencePanel: "project", direction: "within" }, inactive: true });
   api.addPanel({ id: "regions", component: "regions", title: "Regions", position: { referencePanel: "facsimile", direction: "right" }, initialWidth: 300 });
   api.addPanel({ id: "jobs", component: "jobs", title: "Jobs", position: { referencePanel: "regions", direction: "below" }, initialHeight: 200 });
   api.addPanel({ id: "shortcuts", component: "shortcuts", title: "Shortcuts", position: { referencePanel: "jobs", direction: "within" }, inactive: true });
@@ -186,6 +185,11 @@ export const Workspaces = {
       if (other) (other.activePanel || other.panels[0]).api.setActive();
     }
     panel.api.setActive();
+  },
+  showPane(id: string) {
+    if (!dock) return;
+    if (!dock.getPanel(id)) ensureAllPanes(dock, id);
+    dock.getPanel(id)?.api.setActive();
   },
   reset() {
     if (!dock) return;

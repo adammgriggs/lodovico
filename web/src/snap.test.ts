@@ -6,6 +6,7 @@ import { clampMenu } from "./viewer/contextmenu";
 import { fittedPageInInset, insetClickOnPage, staffVerticalTarget } from "./viewer/inset";
 import { noteHead } from "./noteplace";
 import { readingOrder, showSymbol } from "./review";
+import { allSymbolAnchors, symbolAnchor } from "./anchors";
 import { ledgerPositions, moveNoteBox, moveRestBox, nearestRestPos, placeAt, staffAt, staffBandY, staffForRest, stepRestPos, storesPlace, validRestPositions } from "./snap";
 
 const SPACE = 20;
@@ -65,7 +66,9 @@ const tests: Record<string, () => void> = {
       // Sweep across and beyond the staff. Every preview and click must land
       // on one of the listed positions, and every listed position is reachable.
       for (let pos = -4; pos <= 12; pos += 0.25) {
-        const p = placeAt(cls, 220, yOf(pos), layout(), [], { alt: true });
+        // The click is the rest's visual centre, not its hanging line.
+        const clickY = yOf(pos) + symbolAnchor(cls).clickDy * SPACE;
+        const p = placeAt(cls, 220, clickY, layout(), [], { alt: true });
         assert.ok(p.pos != null && allowed.includes(p.pos), cls + " at " + pos + ": " + p.pos);
         assert.equal(p.anchor, p.pos);
         offered.add(p.pos!);
@@ -187,7 +190,7 @@ const tests: Record<string, () => void> = {
     assert.equal(p.pos, 3);
     assert.equal(p.x, 403);
     assert.ok(Math.abs(p.y - yOf(3)) < 1e-6);
-    const rest = placeAt("rest.minima", 403, yOf(4) + 6, layout(), [], { alt: true });
+    const rest = placeAt("rest.minima", 403, yOf(4) + symbolAnchor("rest.minima").clickDy * SPACE, layout(), [], { alt: true });
     assert.equal(rest.pos, 4);
     assert.equal(rest.x, 403);
   },
@@ -340,6 +343,30 @@ const tests: Record<string, () => void> = {
     const moved = moveRestBox("rest.minima", box, 0, 0, 0, layout());
     assert.ok(moved);
     assert.ok(validRestPositions("rest.minima").includes(moved!.pos));
+  },
+  placement_anchors() {
+    const rows = allSymbolAnchors();
+    assert.ok(rows.length >= 50);
+    const byCls = Object.fromEntries(rows.map((r) => [r.cls, r]));
+    assert.equal(byCls["clef.G"].origin, "G-line curl");
+    assert.equal(byCls["clef.G"].clickDy, 0);
+    assert.equal(byCls["note.semibrevis"].origin, "head centre");
+    assert.equal(byCls["note.minima.colored"].origin, "head centre");
+    assert.equal(byCls["rest.semiminima"].origin, "standing line");
+    assert.ok(byCls["rest.semiminima"].clickDy < 0);
+    assert.equal(byCls["rest.brevis"].origin, "hanging line");
+    assert.equal(byCls["accid.natural"].origin, "staff step");
+    assert.equal(byCls["proport.3"].origin, "middle of the staff");
+    // Clicking the visual centre of a semiminim rest on the middle line lands
+    // that rest on the middle line, with the drawing origin on that line.
+    const clickY = yOf(4) + byCls["rest.semiminima"].clickDy * SPACE;
+    const placed = placeAt("rest.semiminima", 200, clickY, layout(), [], {});
+    assert.equal(placed.pos, 4);
+    assert.ok(Math.abs(placed.y - yOf(4)) < 1e-6);
+    const g = placeAt("clef.G", 200, yOf(2), layout(), [], {});
+    assert.equal(g.pos, 2);
+    const head = placeAt("note.minima", 200, yOf(5), layout(), [], {});
+    assert.equal(head.pos, 5);
   },
   bad_input() {
     assert.doesNotThrow(() => placeAt("note.minima", Number.NaN, Number.NaN, null, null));

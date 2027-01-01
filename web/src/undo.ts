@@ -1,4 +1,5 @@
 // Undo / redo of edits. Each command knows how to do and undo itself through the API.
+import { markDirty } from "./dirty";
 import { setState } from "./store";
 
 export type Command = { label: string; redo: () => Promise<void>; undo: () => Promise<void> };
@@ -53,6 +54,7 @@ export function perform(cmd: Command, alreadyDone = false): Promise<void> {
       return;
     }
     push(cmd);
+    markDirty();
   });
 }
 
@@ -70,6 +72,7 @@ export function grouped(label: string, fn: () => Promise<void>): Promise<void> {
     if (!cmds.length) return;
     if (cmds.length === 1) {
       push(cmds[0]);
+      markDirty();
       return;
     }
     push({
@@ -81,6 +84,7 @@ export function grouped(label: string, fn: () => Promise<void>): Promise<void> {
         for (const c of [...cmds].reverse()) await c.undo();
       },
     });
+    markDirty();
   });
 }
 

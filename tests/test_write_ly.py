@@ -326,7 +326,8 @@ def test_diplomatic_project_corrections_and_staff_selection(project):
     assert rest.get("rest_staff_position") == 0
     text, _ = write_ly_text(diplomatic, title="Demo", label="Canto")
     assert "\\stemDown" in text
-    assert "Rest.staff-position" in text
+    # A minim rest on the middle line is LilyPond's own default, so no override is written.
+    assert "Rest.staff-position" not in text
     # Default MuseScore assembly stays unchanged: no diplomatic rest height.
     plain_rest = next((e for s in ordinary["staves"] for e in s["events"] if e.get("kind") == "rest"), None)
     if plain_rest is not None:
@@ -421,7 +422,11 @@ def test_rest_line_written_and_read_back(cls, line):
     dur, minims = _REST_DUR[base]
     voice = _voice([_clef("C", 3), _rest(dur, minims, rest_staff_position=written)])
     text, _ = write_ly_text(voice)
-    assert f"Rest.staff-position = #{written}" in text
+    if written == 0:
+        # LilyPond already draws this rest on the middle line, so no override is written.
+        assert "Rest.staff-position" not in text
+    else:
+        assert f"Rest.staff-position = #{written}" in text
     ed = read_ly(text.encode("utf-8"))
     rest = next(e for st in ed.staves.values() for e in st["events"] if e.kind == "rest")
     assert rest.rest_staff_position == line - 4
