@@ -9,6 +9,7 @@ import base64
 import json
 import os
 import subprocess
+import time
 import urllib.error
 import urllib.request
 
@@ -98,9 +99,19 @@ def commit_files(repo: str, files: dict[str, bytes | None], message: str, *, dry
             "encoding": "base64",
         })
         tree.append({"path": path, "mode": "100644", "type": "blob", "sha": blob["sha"]})
-    new_tree = json_request("POST", f"{repo_api(repo)}/git/trees", body={
-        "base_tree": base_tree, "tree": tree,
-    })
+    # Creating a file list does not change the branch, so it is safe to retry
+    # if GitHub has a temporary server error.
+    for attempt in range(3):
+        try:
+            new_tree = json_request("POST", f"{repo_api(repo)}/git/trees", body={
+                "base_tree": base_tree, "tree": tree,
+            })
+            break
+        except RuntimeError as e:
+            temporary = any(str(e).startswith(f"GitHub returned {code} ") for code in (502, 503, 504))
+            if not temporary or attempt == 2:
+                raise
+            time.sleep(2 ** (attempt + 1))
     new_commit = json_request("POST", f"{repo_api(repo)}/git/commits", body={
         "message": message, "tree": new_tree["sha"], "parents": [head],
     })

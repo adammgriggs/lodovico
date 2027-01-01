@@ -123,3 +123,29 @@ def test_detailed_source_descriptions_find_the_documented_book():
     assert source_table.find_source(
         table, "https://www.digitale-sammlungen.de/view/bsb99999999",
         "Petrucci, Frottole libro primo, Petrucci, Venice, 1504") is None
+
+
+def test_publish_saves_large_runs_in_smaller_commits(tmp_path, monkeypatch):
+    crops = tmp_path / "crops"
+    crops.mkdir()
+    lines = ["line_name	print	source	why_chosen"]
+    for i in range(5):
+        _crop(crops / f"staff-{i}.png", i)
+        lines.append(f"staff-{i}	Arcadelt	Arcadelt	clear staff")
+    notes = tmp_path / "NOTES.tsv"
+    notes.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    batches = []
+
+    def fake_commit(repo, files, message, dry_run=False):
+        batches.append(dict(files))
+
+    monkeypatch.setattr(publish, "BATCH_SIZE", 2)
+    monkeypatch.setattr(github_api, "commit_files", fake_commit)
+    monkeypatch.setattr(github_api, "list_dir", lambda repo, path: [])
+    monkeypatch.setattr(github_api, "get_raw", lambda repo, path: github_api.README.encode())
+    monkeypatch.setattr(publish, "suggestions_for", lambda png: [])
+    report = publish.publish(crops, notes, dry_run=False)
+    assert [len(batch) for batch in batches] == [4, 4, 2]
+    expected = {f"queue/{row['id']}/{name}" for row in report["published"]
+                for name in ("item.png", "item.json")}
+    assert {path for batch in batches for path in batch} == expected

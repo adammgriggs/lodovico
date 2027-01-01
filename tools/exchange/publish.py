@@ -3,7 +3,7 @@
 
 Each crop file is named after a line in NOTES.tsv. The tool looks the print
 up in docs/SOURCES.md, refuses anything that is not PDM-1.0 or CC0-1.0, runs
-the base staff reader, and writes queue/<id>/ in one commit per batch.
+the base staff reader, and writes queue/<id>/ in groups of up to 20 staves.
 
     python tools/exchange/publish.py CROPS_DIR --notes NOTES.tsv [--limit N] [--dry-run]
 """
@@ -33,6 +33,9 @@ import sources as source_table  # noqa: E402
 
 DEFAULT_REPO = "adammgriggs/lodovico-exchange"
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".tif", ".tiff"}
+# Native-size staff images are large. Saving a small group at a time keeps each
+# GitHub commit manageable and preserves finished groups if a later one fails.
+BATCH_SIZE = 20
 
 
 def read_notes(path: Path) -> dict[str, dict]:
@@ -125,6 +128,15 @@ def publish(crops_dir: Path, notes_path: Path, *, repo: str = DEFAULT_REPO, limi
     refused = []
     published = []
     files: dict[str, bytes] = {}
+
+    def save_batch() -> None:
+        """Save the current group to GitHub and release its images from memory."""
+        count = len(files) // 2  # Each staff has one image and one description.
+        github_api.commit_files(repo, files, f"Publish {count} exchange staves")
+        files.clear()
+
+    if not dry_run:
+        ensure_readme(repo, dry_run=False)
     for path in crops:
         stem = path.stem
         note = notes.get(stem)
@@ -165,10 +177,10 @@ def publish(crops_dir: Path, notes_path: Path, *, repo: str = DEFAULT_REPO, limi
         files[f"queue/{ident}/item.json"] = json.dumps(rec, indent=1, ensure_ascii=False).encode("utf-8")
         published.append({"id": ident, "file": path.name})
         known.add(ident)
-    if not dry_run:
-        ensure_readme(repo, dry_run=False)
-        if files:
-            github_api.commit_files(repo, files, f"Publish {len(published)} exchange staves")
+        if not dry_run and len(files) >= 2 * BATCH_SIZE:
+            save_batch()
+    if not dry_run and files:
+        save_batch()
     return {"published": published, "refused": refused, "dry_run": dry_run}
 
 
