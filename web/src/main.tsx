@@ -19,6 +19,7 @@ import { PalettePanel } from "./paletteui";
 import { StaffPanel } from "./staffpane";
 import { ProgressDrawer } from "./progress";
 import { LilypondTemplateWindow } from "./panels/lilypond-template";
+import { ExchangeDialog, nextExchangeStaff, sendExchangeNow } from "./exchange";
 import { forgetLayout, loadVocabulary, openProject, refresh } from "./project";
 import { getSettings, loadSettings } from "./settings";
 import { getState, setState, toast, useStore } from "./store";
@@ -62,6 +63,10 @@ function onEvent(ev: any) {
     setState((s) => ({ jobs: { ...s.jobs, [ev.job.id]: ev.job } }));
     if (ev.job.status === "failed" && before?.status !== "failed" && ev.job.kind !== "tiles" && ev.job.kind !== "save-lodovico" && ev.job.kind !== "open-lodovico")
       toast(ev.job.error?.message || "A task failed.", ev.job.error?.hint || "");
+    if (ev.job.status === "done" && ev.job.kind === "exchange-send" && ev.job.result?.sent)
+      toast(`Sent ${ev.job.result.sent} staves.`, "", "info");
+    if (ev.job.status === "failed" && ev.job.kind === "exchange-send")
+      toast(ev.job.error?.message || "The staves could not be sent.", ev.job.error?.hint || "");
   } else if (ev.type === "layout" && ev.handle === getState().project?.handle) {
     forgetLayout(String(ev.page || ""));
     setState((s) => ({ layoutVersion: s.layoutVersion + 1 }));
@@ -133,6 +138,13 @@ async function start() {
     document.body.appendChild(unsavedHost);
   }
   render(<UnsavedDialog />, unsavedHost);
+  let exchangeHost = document.getElementById("exchange-dialog");
+  if (!exchangeHost) {
+    exchangeHost = document.createElement("div");
+    exchangeHost.id = "exchange-dialog";
+    document.body.appendChild(exchangeHost);
+  }
+  render(<ExchangeDialog />, exchangeHost);
   loadVocabulary().catch(() => undefined); // symbol classes and licences, for the pickers
   createWorkspace(document.getElementById("dock")!, {
     pages: PagesPanel,

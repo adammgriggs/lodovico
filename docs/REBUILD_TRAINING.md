@@ -208,20 +208,26 @@ labels, copy the approved `tokens` into the corresponding record and into
 The comparison picture is optional: `--no-render` writes only the label and
 does not need LilyPond. `--no-copy` leaves the transcription where it is.
 
-## 7. Intake of staves exported from Lodovico
+## 7. Intake of staves from the staff exchange
 
-When a staff has been checked in Lodovico, the project can export it as a
-training strip without a LilyPond transcription. **File › Export verified
-staves…**, or `lodovico export-staves PROJECT --out FILE`, writes one zip of
-the open project. Only pages whose source licence is PDM-1.0 or CC0-1.0 are
-included. The zip holds `INDEX.json`, `staves/<id>.png`, `staves/<id>.json`,
-`LICENCES.md` and `CHECKSUMS.sha256`. Reader profiles and earlier learning
-are not included.
+When a staff has been checked in Lodovico through the staff exchange, the
+maintainer collects the uploaded zip. The zip uses format
+`lodovico-exchange` version 1. It holds `INDEX.json`, `strips/<id>.png`,
+`images/<id>.png` and `CHECKSUMS.sha256`. Reader profiles and earlier
+learning are not included. The older `lodovico-staves` zip is no longer
+read.
 
 Add that zip to the real-strip folder:
 
 ```bash
-python tools/symbols/intake_staves.py "$DATA/export/Demo-staves.zip" --real-dir "$DATA/real"
+python tools/symbols/intake_staves.py "$DATA/exchange/bundle.zip" --real-dir "$DATA/real"
+```
+
+The collect tool does the same intake after it downloads each zip from
+`incoming/`:
+
+```bash
+python tools/exchange/collect.py --real-dir "$DATA/real"
 ```
 
 `--dry-run` prints the report and writes nothing. The tool opens the zip

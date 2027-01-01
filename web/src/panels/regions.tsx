@@ -352,7 +352,7 @@ export function RegionsPanel() {
       if ((project.staff_checks || []).some((c) => c.page_id === pageId && c.staff === staff - 1 && c.checked)) continue;
       const right = [...list].sort((a, b) => (a.x + a.w) - (b.x + b.w) || a.id.localeCompare(b.id)).at(-1);
       const cls = right?.cls || "";
-      if (cls === "custos" || cls === "barLine" || cls === "barLine.double") {
+      if (cls === "custos" || cls === "barLine" || cls === "barLine.double" || cls === "repeat.sign") {
         setCheckPrompt(staff);
         return;
       }

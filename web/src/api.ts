@@ -101,6 +101,8 @@ export type ProjectState = {
   reader?: ReaderState; staff_checks?: { page_id: string; staff: number; checked: string }[];
   underlay?: UnderlaySyllable[];
   profile_id?: string;           // the recognition profile this project is using
+  exchange?: boolean;
+  exchange_sent?: string[];
 };
 export type Staff = { lines: [number, number][][]; x0: number; x1: number; spacing: number; confidence: number };
 export type Layout = { version: string; width: number; height: number; skew_deg: number; staff_space: number | null; staves: Staff[]; systems: number[][]; warnings: string[]; orientation?: { suggest?: number | null } };

@@ -364,7 +364,9 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
                 "reader": reader_status(proj),
                 "profile_id": getattr(d, "profile_id", BASE_ID),
                 "staff_checks": [c.model_dump() for c in d.staff_checks],
-                "underlay": [s.model_dump() for s in getattr(d, "underlay", [])]}
+                "underlay": [s.model_dump() for s in getattr(d, "underlay", [])],
+                "exchange": any(p.exchange_id for p in d.pages) or (d.title or "") == "Staff exchange",
+                "exchange_sent": list(getattr(d, "exchange_sent", []) or [])}
 
     def _queue_thumbs(h: str, proj: Project) -> None:
         """Small pictures of the pages, in the background, one page at a time."""
@@ -485,6 +487,7 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
     from .routes.desktop import register_desktop
     from .routes.session import register_session
     from .routes.symbols import register_symbols
+    from .routes.exchange import register_exchange
 
     ctx = ServiceContext(
         app=app, jobs=jobs, token=token, fetcher_factory=fetcher_factory,
@@ -500,6 +503,7 @@ def create_app(token: str | None = None, *, fetcher_factory=None, workers: int =
     register_regions(app, ctx)
     register_symbols(app, ctx)
     register_editions(app, ctx)
+    register_exchange(app, ctx)
 
     # Compress large JSON answers (the project state lists every region).
     app.add_middleware(GZipMiddleware, minimum_size=500)
@@ -532,7 +536,8 @@ def serve(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = False)
                            detail=repr(e)) from None
     app = create_app()
     try:
-        from .dev_updater import update_available
+        from .dev_updater import cleanup_old_scripts, update_available
+        cleanup_old_scripts()  # leftover Windows launchers from an earlier update
         update_available()  # TEMPORARY: warm the check; a failure stays quiet
     except Exception:
         pass

@@ -167,6 +167,8 @@ class Page(_Strict):
     dpi: float | None = None
     notes: list[str] = Field(default_factory=list)
     iiif: IIIFOrigin | None = None
+    # The exchange item this page was fetched from, or empty on an ordinary page.
+    exchange_id: str = Field(default="", max_length=16)
 
     @field_validator("label")
     @classmethod
@@ -185,6 +187,14 @@ class Page(_Strict):
     def _dpi_ok(cls, v):
         if v is not None and (not math.isfinite(v) or v <= 0 or v > 100_000):
             raise ValueError("impossible resolution")
+        return v
+
+    @field_validator("exchange_id")
+    @classmethod
+    def _exchange_id(cls, v: str) -> str:
+        v = (v or "").strip()
+        if v and not re.fullmatch(r"[0-9a-f]{16}", v):
+            raise ValueError("bad exchange id")
         return v
 
 
@@ -725,6 +735,23 @@ class ProjectData(_Strict):
     profile_id: str = Field(default_factory=_default_profile, max_length=20)
     # Printed lyric syllables, each linked to a note when alignment has run.
     underlay: list[UnderlaySyllable] = Field(default_factory=list)
+    # Exchange item ids already uploaded from this project.
+    exchange_sent: list[str] = Field(default_factory=list)
+
+    @field_validator("exchange_sent")
+    @classmethod
+    def _exchange_sent(cls, v):
+        if v is None:
+            return []
+        if not isinstance(v, list):
+            raise ValueError("sent exchange ids must be a list")
+        out = []
+        for item in v:
+            if not isinstance(item, str) or not re.fullmatch(r"[0-9a-f]{16}", item):
+                raise ValueError("bad sent exchange id")
+            if item not in out:
+                out.append(item)
+        return out
 
     @field_validator("recogniser", mode="before")
     @classmethod

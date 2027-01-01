@@ -248,6 +248,44 @@ const tests: Record<string, () => void> = {
     );
     assert.equal(better.x, 41);
   },
+  rest_placed_off_the_ink_snaps_on() {
+    const img = blank(140, 140);
+    paintStaff(img, LINES);
+    // A short rest stroke in the third space, then a click 0.9 spaces to the right.
+    paintRect(img, 68, 66, 72, 78);
+    const fit = fitBlob(img, 70 + 0.9 * SPACE, 72, 0.4 * SPACE, 0.4 * SPACE, 1.0 * SPACE, 0.15 * SPACE, { lineYs: LINES, space: SPACE });
+    assert.equal(fit.found, true);
+    assert.ok(Math.abs(fit.x - 70) <= 3);
+    assert.ok(Math.abs(fit.y - 72) <= 4);
+  },
+  stemmed_note_placed_off_the_ink_snaps_on() {
+    const img = blank(140, 140);
+    paintStaff(img, LINES);
+    paintEllipse(img, 70, 70, 12, 9);
+    paintRect(img, 80, 20, 82, 70);
+    const fit = fitNotehead(img, 70 + 0.9 * SPACE, 70, SPACE, { lineYs: LINES });
+    assert.equal(fit.found, true);
+    assert.ok(Math.abs(fit.x - 70) <= 2);
+    assert.ok(Math.abs(fit.y - 70) <= 2);
+  },
+  rest_moved_off_the_ink_snaps_on() {
+    const img = blank(140, 140);
+    paintStaff(img, LINES);
+    paintRect(img, 68, 66, 72, 78);
+    const fit = fitBlob(img, 70 - 0.9 * SPACE, 72, 0.4 * SPACE, 0.4 * SPACE, 1.0 * SPACE, 0.15 * SPACE, { lineYs: LINES, space: SPACE });
+    assert.equal(fit.found, true);
+    assert.ok(Math.abs(fit.x - 70) <= 3);
+  },
+  stemmed_note_moved_off_the_ink_snaps_on() {
+    const img = blank(140, 140);
+    paintStaff(img, LINES);
+    paintEllipse(img, 70, 70, 12, 9);
+    paintRect(img, 80, 20, 82, 70);
+    const fit = fitNotehead(img, 70, 70 + 0.9 * SPACE, SPACE, { lineYs: LINES });
+    assert.equal(fit.found, true);
+    assert.ok(Math.abs(fit.x - 70) <= 2);
+    assert.ok(Math.abs(fit.y - 70) <= 2);
+  },
 };
 
 const name = process.argv[2];

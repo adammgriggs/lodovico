@@ -268,7 +268,9 @@ def read_strip(sess, strip: np.ndarray, *, floor: float = 0.15) -> list[dict]:
         raise ModelError("The staff reader returned something unexpected.")
     spans = decode_two_heads(outputs[0], outputs[1], floor=floor)
     spans = _separate_breve_and_sharp(spans, strip)
-    return symbols_from_spans(spans, strip.shape[1], stride=WIDTH_STRIDE)
+    found = symbols_from_spans(spans, strip.shape[1], stride=WIDTH_STRIDE)
+    from .inksnap import snap_boxes
+    return snap_boxes(found, strip)
 
 
 def _separate_breve_and_sharp(spans: list[dict], strip: np.ndarray) -> list[dict]:

@@ -200,7 +200,7 @@ export function isConfirmed(r: { status?: string } | null | undefined): boolean 
 }
 
 export function isBarLine(cls: string | undefined): boolean {
-  return !!cls && (cls === "barLine" || cls.startsWith("barLine."));
+  return !!cls && (cls === "barLine" || cls.startsWith("barLine.") || cls === "repeat.sign");
 }
 
 /** A custos is the direct at the end of a staff. Fair copy does not draw it. */

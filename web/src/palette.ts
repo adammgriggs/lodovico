@@ -59,6 +59,7 @@ export const PALETTE: PaletteItem[] = [
   { cls: "ligature.obliqua", short: "⟋", label: "Ligature (oblique)", group: "Clefs" },
   { cls: "barLine", short: "|", label: "Bar line", group: "Signs" },
   { cls: "barLine.double", short: "||", label: "Double bar / final", group: "Signs" },
+  { cls: "repeat.sign", short: ":‖:", label: "Repeat sign", group: "Signs" },
 ];
 
 export const NOTE_VALUES = ["note.maxima", "note.longa", "note.brevis", "note.semibrevis", "note.minima", "note.semiminima", "note.fusa", "note.semifusa"];
@@ -157,6 +158,7 @@ export function boxExtents(cls: string, opts?: { stemUp?: boolean; pos?: number 
   if (base.startsWith("proport.")) return { left: 0.55, right: 0.55, above: 0.8, below: 0.8 };
   if (base.startsWith("ligature")) return { left: 1.5, right: 1.5, above: 1.0, below: 1.0 };
   if (base === "barLine" || base.startsWith("barLine.")) return { left: 0.2, right: 0.2, above: 2.2, below: 2.2 };
+  if (base === "repeat.sign") return { left: 0.5, right: 0.5, above: 2.2, below: 2.2 };
   return { left: 0.65, right: 0.65, above: 0.55, below: 0.55 };
 }
 

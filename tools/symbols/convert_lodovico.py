@@ -149,9 +149,19 @@ def convert_one(path: Path, limits: Limits | None = None) -> dict:
         elif leftover:
             groups.setdefault(0, []).extend(leftover)
         staff_ids = sorted(groups) or [0]
+        gray = None
+        raw = images.get(page.id)
+        if raw:
+            try:
+                from PIL import Image
+                import numpy as np
+                with Image.open(io.BytesIO(raw)) as im:
+                    gray = np.asarray(im.convert("L"))
+            except Exception:  # noqa: BLE001 - a missing picture still labels from stored positions
+                gray = None
         for si in staff_ids:
             staff = staves[si] if staves and 0 <= si < len(staves) else None
-            tokens, more = tokens_for_staff(groups.get(si, []), staff)
+            tokens, more = tokens_for_staff(groups.get(si, []), staff, gray)
             warnings.extend(f"{path.name}: {w}" for w in more)
             label_id = key if len(staff_ids) == 1 else f"{key}-s{si + 1:02d}"
             labels.append({

@@ -128,6 +128,7 @@ const tests: Record<string, () => void> = {
     assert.equal(isConfirmed({ status: "confirmed" }), true);
     assert.equal(isConfirmed({ status: "suggested" }), false);
     assert.equal(isBarLine("barLine"), true);
+    assert.equal(isBarLine("repeat.sign"), true);
     assert.equal(isBarLine("note.minima"), false);
     assert.equal(isCustos("custos"), true);
     assert.equal(isCustos("note.minima"), false);

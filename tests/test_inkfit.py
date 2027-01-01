@@ -23,6 +23,10 @@ CASES = [
     "crop_near_a_tile_edge_matches_the_full_page",
     "crop_asks_only_for_nearby_tiles",
     "hover_keeps_the_last_head_until_the_cursor_moves",
+    "rest_placed_off_the_ink_snaps_on",
+    "stemmed_note_placed_off_the_ink_snaps_on",
+    "rest_moved_off_the_ink_snaps_on",
+    "stemmed_note_moved_off_the_ink_snaps_on",
 ]
 
 

@@ -54,10 +54,14 @@ def detect_symbols(project, page_id: str, *, replace: bool = True, threshold: fl
     if which not in ("detector", "staff-ctc"):
         raise E.UsageError("The reader must be 'detector' (symbol boxes) or 'staff-ctc' (the whole staff).")
     rec = read_layout(project, page_id)
-    if rec is None:
+    staves = ((rec or {}).get("layout") or {}).get("staves") or []
+    if not staves:
+        from ..detect import ensure_staves_for_music
+        staves = ensure_staves_for_music(project, page_id)
+        rec = read_layout(project, page_id)
+    if not staves:
         raise E.UsageError(f"Page {pg.label[:60]} has no staves found yet.",
                            "Find the staves first ('lodovico detect', or Find staves in the screens).")
-    staves = rec["layout"].get("staves") or []
     from ..fsio import require_page_image
     src = require_page_image(project, pg)
     lim = project.limits
@@ -111,8 +115,12 @@ def detect_symbols(project, page_id: str, *, replace: bool = True, threshold: fl
             origin = "staff-ctc-adapted" if "adapted" in str(res.get("model") or "") else "staff-ctc-2"
         else:
             origin = ORIGIN
-        sugg = [{"kind": "symbol", "cls": s["cls"], "box": s["box"], "confidence": s["score"]}
-                for s in res["symbols"]]
+        sugg = []
+        for s in res["symbols"]:
+            row = {"kind": "symbol", "cls": s["cls"], "box": s["box"], "confidence": s["score"]}
+            if s.get("pos") is not None:
+                row["pos"] = s["pos"]
+            sugg.append(row)
         zones = _protect_zones(staves, set(skip))
         suggested = ops.replace_suggestions(project, page_id, sugg, origin=origin, protect=zones)
         from ..clefs import inherit_reader_opening_clefs

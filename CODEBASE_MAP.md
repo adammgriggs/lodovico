@@ -12,7 +12,7 @@ choirbooks. Handwritten manuscripts are out of scope for now.
 | `CODEBASE_MAP.md` | This index |
 | `NOTICE-RIGHTS.md` | All rights reserved |
 | `pyproject.toml` | Package name `lodovico`, CLI `lodovico`, optional `onnx` extra |
-| `docs/` | Manual, editions, staff reader, default-style training and rules, and the code tour |
+| `docs/` | Manual, editions, staff reader, staff exchange, default-style training and rules, and the code tour |
 | `docs/SOURCES.md` | The printed books, scans and fonts Lodovico uses, with their libraries and licences |
 | `.github/workflows/install.yml` | Linux CI: install check and the default tests |
 
@@ -21,7 +21,7 @@ choirbooks. Handwritten manuscripts are out of scope for now.
 | Path | Job |
 | --- | --- |
 | `__init__.py` | Version and project-format number |
-| `cli.py` | Command line (`lodovico serve`, `detect`, `export-mscz`, `export-ly`, `export-staves`, `update`, …) |
+| `cli.py` | Command line (`lodovico serve`, `detect`, `export-mscz`, `export-ly`, `update`, …) |
 | `dev_updater.py` | TEMPORARY development updater: check GitHub main, install the zip, stamp the commit |
 | `filedialogs.py` | Native open/save dialogs through tkinter, topmost so they sit above the browser |
 | `project.py` | Create, open, save and repair a project folder |
@@ -33,7 +33,8 @@ choirbooks. Handwritten manuscripts are out of scope for now.
 | `model.py` | Checked project data: pages, regions, piece metadata, underlay syllables, figured-bass slots. Optional yes/no symbol marks (`heeded`, `key_signature`, `stem_up`) share one list of allowed classes, MEI tokens, and error texts |
 | `mei.py` | Read and write the project's MEI file |
 | `archive.py` | Pack and unpack a `.lodovico` project file |
-| `staves.py` | Turn confirmed staff symbols into reader tokens; export verified public-domain staves; drop duplicate strips |
+| `staves.py` | Turn confirmed staff symbols into reader tokens; drop duplicate strips |
+| `exchange.py` | Fetch published exchange staves, keep the access key in the user settings folder, pack and upload checked batches |
 | `importer.py`, `iiif.py`, `library.py` | Bring page images in |
 | `detect.py`, `layout.py` | Find staves and suggest layout regions |
 | `clefs.py` | Keep opening clefs of one voice in step, inherit reader clefs, flag a person-entered mismatch |
@@ -44,6 +45,7 @@ choirbooks. Handwritten manuscripts are out of scope for now.
 | `symbols/numpy_onnx.py` | Built-in CPU runner used when ONNX Runtime is missing |
 | `symbols/run.py` | Find symbols on a project page and store suggestions: whole-staff reader by default, symbol-box reader as the second choice |
 | `symbols/ctc.py` | Run the single included whole-staff reader, `staff-ctc-2`, and identify saved copies of removed readers |
+| `symbols/inksnap.py` | Slide each reader box sideways onto nearby ink of a plausible size |
 | `symbols/profiles.py` | Named recognition profiles: read-only `base-mensural`, branch, blank, rename; move saved profiles to the current whole-staff reader |
 | `symbols/learn.py` | Continuous learning on the active mutable profile |
 | `symbols/metrics.py` | Recognition counts, confused pairs, and timestamped snapshots |
@@ -65,7 +67,7 @@ choirbooks. Handwritten manuscripts are out of scope for now.
 | `editions/ly_layout.py` | Choose LilyPond music line breaks after the tokens are known; the writer then omits a repeated pitch on each line |
 | `service.py` | Starts the local web API: safety checks, shared tools, and `create_app()` |
 | `service_models.py` | Request bodies for the local web API |
-| `routes/` | Route groups: pages, regions, symbols, editions, desktop dialogs and updates, and session/import/jobs. Symbols also serve verified-staff export |
+| `routes/` | Route groups: pages, regions, symbols, editions, desktop dialogs and updates, staff exchange, and session/import/jobs |
 | `fsio.py` | Crash-safe writes, the user settings folder, and the check that a page image is unchanged |
 | `web/static/` | Built screens (from `web/`) |
 
@@ -76,7 +78,8 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | Path | Job |
 | --- | --- |
 | `main.tsx` | Start the screens, the menu bar, the page dialog, and the temporary update banner |
-| `menubar.tsx` | File, Edit, View and Help menus, with native file dialogs. File › Export verified staves writes checked public-domain staves. View › Panes lists every pane; Facsimile and Fair copy stay open |
+| `menubar.tsx` | File, Edit, View and Help menus, with native file dialogs. File › Staff exchange stores the repository and key. View › Panes lists every pane; Facsimile and Fair copy stay open |
+| `exchange.tsx` | Staff-exchange dialog, next-staff fetch, and sending a checked batch |
 | `pagedialog.tsx` | Compact page control and the Pages pop-up |
 | `updatebanner.tsx` | TEMPORARY banner when a newer Lodovico is on GitHub |
 | `anchors.ts` | Intuitive click anchors for every placeable symbol |
@@ -109,7 +112,7 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `noteinput.ts` | Keyboard note entry, including a semifusa rest |
 | `lodovicofile.tsx` | Save and open a `.lodovico` file |
 | `snap.ts` | Staff snap up and down; `validRestPositions`, `nearestRestPos`, `stepRestPos` and `moveRestBox` limit rests to allowed lines inside the staff; `moveNoteBox` snaps a note by its head; sideways placement comes from inkfit.ts, Alt places exactly at the pointer |
-| `inkfit.ts` | Best-fit of a click onto nearby page ink |
+| `inkfit.ts` | Best-fit of a click or a move onto nearby page ink |
 
 ## Tests and tools
 
@@ -126,7 +129,9 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `tools/symbols/check_metre.py`, `check_melodies.py`, `check_dataset.py` | Check metre, melody, overlapping signs and missing files in generated strips |
 | `tools/symbols/convert_transcription.py` | Turn a LilyPond transcription of one real staff into labels |
 | `tools/symbols/convert_lodovico.py` | Turn a Lodovico `.lodovico` transcription of one real staff into labels |
-| `tools/symbols/intake_staves.py` | Add a zip of exported verified staves to the real-strip training folder |
+| `tools/symbols/intake_staves.py` | Add a zip of checked exchange staves to the real-strip training folder |
+| `tools/exchange/publish.py` | Publish licence-checked staff crops to the exchange queue |
+| `tools/exchange/collect.py` | Collect uploaded exchange bundles into the real-strip folder |
 | `tools/symbols/train_ctc.py` | Train `staff-ctc-2` (separate shape and position answers) with step and time caps and early stopping |
 | `tools/symbols/score_ctc.py` | Score saved readers on labelled strips |
 | `tools/symbols/real_strips.py` | Image helpers for stored prints; automatic labelling disabled |

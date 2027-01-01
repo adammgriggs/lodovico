@@ -46,9 +46,9 @@ const BREVE_RY = 0.78;
 const RING_RX = 1.0;
 const RING_RY = 0.75;
 const STEM_STRIP = 0.12;
-const SEARCH_X = 0.6;
-const SEARCH_Y = 0.5;
-const SCORE_MIN = 0.35;
+const SEARCH_X = 1.0;
+const SEARCH_Y = 0.8;
+const SCORE_MIN = 0.25;
 const STABLE_MOVE = 0.3;
 const STABLE_GAIN = 1.15;
 
@@ -166,8 +166,8 @@ export function noteheadScore(img: InkImage, cx: number, cy: number, space: numb
 
 /**
  * Search near the click for the note-head place with the best centre-surround
- * score. Horizontal reach is 0.6 staff spaces; vertical reach is 0.5.
- * Steps are one image pixel. A score of 0.35 or less keeps the click.
+ * score. Horizontal reach is 1.0 staff spaces; vertical reach is 0.8.
+ * Steps are one image pixel. A score of 0.25 or less keeps the click.
  */
 export function fitNotehead(img: InkImage, clickX: number, clickY: number, space: number, opts?: NoteFitOpts): FitResult {
   if (!(space > 1) || !Number.isFinite(clickX) || !Number.isFinite(clickY)) {
@@ -261,7 +261,17 @@ export function fitBlob(
   right: number,
   above: number,
   below: number,
+  opts?: { lineYs?: number[]; space?: number; lineThickness?: number },
 ): FitResult {
+  const prepared = opts?.lineYs?.length && opts.space && opts.space > 1
+    ? suppressStaffLines(img, opts.lineYs, opts.space, opts.lineThickness ?? 0.12)
+    : img;
+  if (opts?.space && opts.space > 1) {
+    left = Math.max(left, SEARCH_X * opts.space);
+    right = Math.max(right, SEARCH_X * opts.space);
+    above = Math.max(above, SEARCH_Y * opts.space);
+    below = Math.max(below, SEARCH_Y * opts.space);
+  }
   const x0 = Math.floor(clickX - left);
   const x1 = Math.ceil(clickX + right);
   const y0 = Math.floor(clickY - above);
@@ -269,7 +279,7 @@ export function fitBlob(
   let mass = 0, sx = 0, sy = 0;
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
-      const v = at(img, x, y);
+      const v = at(prepared, x, y);
       if (v < 0.35) continue;
       mass += v;
       sx += x * v;

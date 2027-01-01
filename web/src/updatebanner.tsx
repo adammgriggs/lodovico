@@ -9,6 +9,8 @@ export function UpdateBanner() {
   const [later, setLater] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [detail, setDetail] = useState("");
+  const [showDetail, setShowDetail] = useState(false);
 
   useEffect(() => {
     api<Status>("GET", "/api/update").then(setStatus).catch(() => setStatus({ quiet: true }));
@@ -19,10 +21,12 @@ export function UpdateBanner() {
   const install = async () => {
     setBusy("Downloading and installing the new version…");
     setError("");
+    setDetail("");
     try {
-      const r = await api<{ ok: boolean; error?: string; restart?: boolean }>("POST", "/api/update", {}, { timeout: 300000 });
+      const r = await api<{ ok: boolean; error?: string; detail?: string; restart?: boolean }>("POST", "/api/update", {}, { timeout: 300000 });
       if (!r.ok) {
         setError(r.error || "The update did not finish.");
+        setDetail(r.detail || "");
         setBusy("");
         return;
       }
@@ -31,6 +35,7 @@ export function UpdateBanner() {
       window.setTimeout(() => window.location.reload(), 1500);
     } catch (e: any) {
       setError(e?.message || "The update did not finish.");
+      setDetail(e?.hint || "");
       setBusy("");
     }
   };
@@ -45,6 +50,14 @@ export function UpdateBanner() {
         </>
       )}
       {error && <span class="err">{error}</span>}
+      {detail && (
+        <button type="button" class="ghost" onClick={() => setShowDetail((v) => !v)} data-testid="update-details">
+          {showDetail ? "Hide details" : "Details"}
+        </button>
+      )}
+      {showDetail && detail && (
+        <pre class="update-detail" data-testid="update-detail">{detail}</pre>
+      )}
     </div>
   );
 }

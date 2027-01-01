@@ -51,7 +51,7 @@ export function paletteClefNudge(cls: string): number {
  * the drawing is not cut off.
  */
 function paletteGlyphIsTall(cls: string): boolean {
-  return cls.startsWith("clef.") || cls.startsWith("barLine") || cls.startsWith("ligature") || cls === "accid.natural";
+  return cls.startsWith("clef.") || cls.startsWith("barLine") || cls === "repeat.sign" || cls.startsWith("ligature") || cls === "accid.natural";
 }
 
 /** The palette square for one symbol. F needs a little extra height so the glyph can sit with a margin. */
