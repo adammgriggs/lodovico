@@ -17,7 +17,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; font: 14px/1.4 system-ui
 .menubar-sub { padding-left: 12px; }
 .dv-tab.always-on .dv-default-tab-action { display: none; }
 .menubar-reopen { margin-left: auto; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
-.update-banner { position: fixed; top: 32px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: #fff8e0; border: 1px solid #e0c060; border-radius: 6px; }
+.update-banner { position: fixed; top: 32px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 10px; background: #fff8e0; border: 1px solid #e0c060; border-radius: 6px; max-width: min(720px, 96vw); }
+.update-detail { flex: 1 1 100%; margin: 0; padding: 6px 8px; background: #fff; border: 1px solid #e0c060; border-radius: 4px; white-space: pre-wrap; user-select: text; max-height: 180px; overflow: auto; font: 12px/1.35 ui-monospace, Consolas, monospace; }
 .page-control { display: inline-flex; align-items: center; gap: 4px; }
 .page-control .page-number { width: 3.2em; }
 .pages-layer { position: fixed; inset: 0; z-index: 65; display: flex; align-items: stretch; justify-content: center; padding: 24px; }

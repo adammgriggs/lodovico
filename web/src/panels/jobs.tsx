@@ -16,6 +16,9 @@ export function JobsPanel() {
           {j.status === "running" && j.total > 0 && <progress max={j.total} value={j.done} />}
           {j.message && j.status === "running" && <small>{j.message}</small>}
           {j.error && <p class="err">{j.error.message}{j.error.hint ? ` ${j.error.hint}` : ""}</p>}
+          {Array.isArray(j.result?.pages) && j.result.pages.filter((p: { error?: string }) => p && p.error).map((p: { page?: string; error?: string }) => (
+            <p class="err" key={p.page || p.error}>{p.page ? `${p.page}: ` : ""}{p.error}</p>
+          ))}
           {j.status === "done" && j.result?.summary && <small>{j.result.summary}</small>}
           {(j.status === "running" || j.status === "queued") && (
             <button onClick={() => api("POST", `/api/jobs/${j.id}/cancel`).catch(showError)}>Cancel</button>

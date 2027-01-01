@@ -75,11 +75,72 @@ def update_available(latest: str | None = None) -> dict:
     return {"ok": True, "available": available, "current": current, "latest": remote, "quiet": False}
 
 
+def scripts_dir() -> Path:
+    """The folder that holds lodovico.exe on this install."""
+    import sysconfig
+    return Path(sysconfig.get_path("scripts"))
+
+
+def rename_running_scripts(folder: Path | None = None, *, stamp: str | None = None) -> list[tuple[Path, Path]]:
+    """On Windows, rename lodovico*.exe so pip can write a new copy.
+
+    Windows lets a running program rename its own .exe. pip cannot replace
+    that file while it is open. Each renamed file is remembered so a failed
+    install can put the old names back.
+    """
+    if sys.platform != "win32":
+        return []
+    folder = Path(folder) if folder is not None else scripts_dir()
+    stamp = stamp or str(int(__import__("time").time()))
+    moved: list[tuple[Path, Path]] = []
+    try:
+        names = sorted(folder.glob("lodovico*.exe"))
+    except OSError:
+        return []
+    for src in names:
+        if ".old-" in src.name:
+            continue
+        dst = src.with_name(f"{src.name}.old-{stamp}")
+        try:
+            src.rename(dst)
+            moved.append((src, dst))
+        except OSError as e:
+            log.info("could not rename %s: %s", src.name, e)
+            restore_running_scripts(moved)
+            raise
+    return moved
+
+
+def restore_running_scripts(moved: list[tuple[Path, Path]]) -> None:
+    """Put renamed Windows launchers back after a failed install."""
+    for src, dst in moved:
+        try:
+            if dst.exists() and not src.exists():
+                dst.rename(src)
+        except OSError as e:
+            log.info("could not restore %s: %s", src.name, e)
+
+
+def cleanup_old_scripts(folder: Path | None = None) -> None:
+    """Delete leftover lodovico*.exe.old-* files from an earlier update."""
+    folder = Path(folder) if folder is not None else scripts_dir()
+    try:
+        leftovers = list(folder.glob("*.old-*"))
+    except OSError:
+        return
+    for path in leftovers:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+
+
 def install_latest(latest: str | None = None) -> dict:
     """Download main.zip and install it into this Python. Stamp on success."""
     remote = latest or latest_commit()
     if not remote:
         return {"ok": False, "error": "Lodovico could not reach GitHub to download the update."}
+    moved: list[tuple[Path, Path]] = []
     try:
         with tempfile.TemporaryDirectory(prefix="lodovico-update-") as tmp:
             zip_path = Path(tmp) / "lodovico-main.zip"
@@ -90,14 +151,20 @@ def install_latest(latest: str | None = None) -> dict:
                     if not chunk:
                         break
                     out.write(chunk)
+            try:
+                moved = rename_running_scripts()
+            except OSError as e:
+                return {"ok": False, "error": "The update did not finish.", "detail": str(e)}
             cmd = [sys.executable, "-m", "pip", "install", "--upgrade", str(zip_path)]
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
             if proc.returncode != 0:
+                restore_running_scripts(moved)
                 err = (proc.stderr or proc.stdout or "pip install failed").strip()
                 return {"ok": False, "error": "The update did not finish.", "detail": err[-800:]}
         write_stamp(remote)
         return {"ok": True, "latest": remote}
     except Exception as e:  # noqa: BLE001 - the screens need a plain failure
+        restore_running_scripts(moved)
         log.info("update install failed: %s", e)
         return {"ok": False, "error": "The update did not finish.", "detail": str(e)}
 

@@ -35,7 +35,7 @@ def _kind(cls: str) -> str:
         return "clef"
     if cls.startswith("accid."):
         return "accid"
-    if cls.startswith("barLine"):
+    if cls.startswith("barLine") or cls == "repeat.sign":
         return "bar"
     if cls.startswith("mensur."):
         return "mensur"

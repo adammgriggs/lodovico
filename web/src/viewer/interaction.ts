@@ -5,7 +5,7 @@
 // handles to pick it up, move the mouse, click again to set it down. Escape
 // or a right-click cancels a carry and puts the box back.
 import type { Layout, Region } from "../api";
-import { moveNoteBox, moveRestBox, placeAt, storesPlace } from "../snap";
+import { moveNoteBox, moveRestBox, placeAt, staffAt, storesPlace } from "../snap";
 
 export type Box = { x: number; y: number; w: number; h: number };
 
@@ -115,10 +115,16 @@ export function moveSymbol(
   let cx = origin.x + origin.w / 2 + dx;
   let cy = origin.y + origin.h / 2 + dy;
   if (!alt && ink) {
+    // The ink fit already sat the sign on the printed ink. Keep that height
+    // rather than pulling it back onto the nearest staff step.
     cx = ink.x;
     cy = ink.y;
-    dx = cx - (origin.x + origin.w / 2);
-    dy = cy - (origin.y + origin.h / 2);
+    const st = staffAt(layout, cx, cy);
+    return {
+      box: { x: cx - origin.w / 2, y: cy - origin.h / 2, w: origin.w, h: origin.h },
+      setPos: !!st,
+      placePos: st ? st.pos : null,
+    };
   }
   const restMove = !alt && cls.startsWith("rest.") ? moveRestBox(cls, origin, restPos, dx, dy, layout) : null;
   const noteMove = !restMove && !alt && cls.startsWith("note.")

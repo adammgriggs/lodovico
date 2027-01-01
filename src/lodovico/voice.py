@@ -361,8 +361,9 @@ def assemble(staves: list[dict], *, gray=None, profile="late16", rhythm_settings
                 ev.update(kind="dot")
             elif c == "custos" and pi.get("custos"):
                 ev.update(kind="custos", pname=pi["custos"][0], oct=int(pi["custos"][1:]))
-            elif c in ("barLine", "barLine.double"):
-                ev.update(kind="barLine", form="dbl" if c.endswith("double") else None)
+            elif c in ("barLine", "barLine.double", "repeat.sign"):
+                form = "rptboth" if c == "repeat.sign" else ("dbl" if c.endswith("double") else None)
+                ev.update(kind="barLine", form=form)
             elif c.startswith("accid."):
                 continue                                # carried by the note (or the signature)
             elif diplomatic and c in _KEEP_SIGNS:

@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from .. import errors as E
 from .. import ops
+from ..jobs import Job
 from ..service_models import RegionCreate, RegionUpdate, StaffCheckRequest, Suggestions
 from .common import PAGE_RE, REGION_RE
 
@@ -42,6 +43,9 @@ def register_regions(app: FastAPI, ctx: ServiceContext) -> None:
                            confidence=req.confidence, origin=req.origin, pos=req.pos, heeded=req.heeded,
                            edited=req.edited, was=req.was, intent=req.intent or "", clef_change=req.clef_change,
                            key_signature=req.key_signature, stem_up=req.stem_up, ligature=req.ligature)
+        if r.kind in ("music", "staff"):
+            from ..detect import ensure_staves_in_region
+            ensure_staves_in_region(proj, r)
         _changed(h, proj)
         return r.model_dump()
 
@@ -143,6 +147,19 @@ def register_regions(app: FastAPI, ctx: ServiceContext) -> None:
         if req.checked and proj.data.learn_recogniser and proj.data.recogniser == "staff-ctc":
             from ..collation import holding_of_page
             _queue_adapt(h, holding_of_page(proj.data, req.page))
+        if req.checked:
+            from ..exchange import maybe_auto_send, ticked_unsent_pages, SEND_AT
+            current = _project(h)
+            if len(ticked_unsent_pages(current)) >= SEND_AT:
+                def run(job: Job):
+                    from ..project import Project
+                    jobs.progress(job, 0, 1, "Sending checked exchange staves")
+                    out = maybe_auto_send(Project.open(current.path))
+                    _changed(h, Project.open(current.path))
+                    jobs.progress(job, 1, 1, "Done")
+                    return out or {"sent": 0}
+                jobs.submit("exchange-send", "Sending checked exchange staves", run,
+                            handle=h, key=f"exchange-send:{h}")
         return st
 
     @app.delete("/api/p/{h}/regions/{rid}")

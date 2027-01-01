@@ -42,7 +42,7 @@ function originOf(cls: string): string {
   if (base.startsWith("rest.")) return REST_CLICK[base]?.origin || "rest line";
   if (base.startsWith("accid.") || base === "custos" || base === "dot") return "staff step";
   if (base.startsWith("mensur.") || base.startsWith("proport.")) return "middle of the staff";
-  if (base.startsWith("barLine")) return "staff middle";
+  if (base.startsWith("barLine") || base === "repeat.sign") return "staff middle";
   if (base.startsWith("ligature")) return "click";
   return "visual centre";
 }

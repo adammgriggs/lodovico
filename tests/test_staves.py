@@ -1,20 +1,15 @@
-"""Verified-staff export, duplicate filtering, and intake of a tiny bundle."""
+"""Staff tokens, duplicate filtering, and intake of a tiny exchange bundle."""
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import sys
 import zipfile
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
 
-from lodovico import ops
-from lodovico.importer import import_files
-from lodovico.project import Project
-from lodovico.staves import png_of, unique, write_bundle
+from lodovico.staves import png_of, unique
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "symbols"))
@@ -77,7 +72,6 @@ def test_unique_near_duplicate_recrop_and_brightness():
 def test_unique_label_conflict_keeps_first():
     img = _strip(3)
     first = _rec(img, ["note.semibrevis@4"])
-    # Same staff, slightly brighter, labelled differently: a conflict to review.
     other = np.clip(img.astype(np.int16) + 6, 0, 255).astype(np.uint8)
     second = _rec(other, ["note.minima@4"])
     kept, dropped = unique([first, second])
@@ -105,98 +99,22 @@ def test_unique_against_existing_pool():
     assert any(d.get("drop_reason") for d in dropped)
 
 
-def _staff_png() -> bytes:
-    im = Image.new("L", (480, 160), 255)
-    draw = ImageDraw.Draw(im)
-    for i in range(5):
-        y = 40 + i * 16
-        draw.line([(20, y), (460, y)], fill=0, width=2)
-    buf = io.BytesIO()
-    im.save(buf, format="PNG")
-    return buf.getvalue()
-
-
-def _project(tmp_path, licence="PDM-1.0", extra=None):
-    proj = Project.create(tmp_path / "proj", title="Demo book")
-    png = tmp_path / "page.png"
-    png.write_bytes(_staff_png())
-    import_files(proj, [png])
-    proj = Project.open(proj.path)
-    page = proj.data.pages[0]
-    symbols = [
-        {"box": (30, 50, 18, 40), "cls": "clef.C", "pos": 4},
-        {"box": (80, 70, 16, 16), "cls": "note.semibrevis", "pos": 4},
-        {"box": (120, 70, 16, 16), "cls": "note.minima", "pos": 5},
-    ]
-    if extra:
-        symbols.extend(extra)
-    for spec in symbols:
-        ops.add_region(proj, page.id, spec["box"], kind="symbol", cls=spec["cls"],
-                       status=spec.get("status", "confirmed"), origin=spec.get("origin", "user-click"),
-                       pos=spec.get("pos"))
-    if licence:
-        ops.set_rights(proj, None, {"licence": licence})
-    return Project.open(proj.path)
-
-
-def test_export_writes_zip_of_verified_public_domain_staves(tmp_path):
-    proj = _project(tmp_path)
-    out = tmp_path / "Demo-staves.zip"
-    summary = write_bundle(proj, out)
-    assert summary["exported"] >= 1
-    assert out.is_file()
-    with zipfile.ZipFile(out) as z:
-        names = set(z.namelist())
-        assert "INDEX.json" in names
-        assert "LICENCES.md" in names
-        assert "CHECKSUMS.sha256" in names
-        index = json.loads(z.read("INDEX.json"))
-        assert index["format"] == "lodovico-staves"
-        assert index["format_version"] == 1
-        assert index["items"]
-        item = index["items"][0]
-        assert item["tokens"][:2] == ["clef.C@4", "note.semibrevis@4"]
-        assert item["source"]["licence"] == "PDM-1.0"
-        assert "split" not in item
-        png = z.read(item["file"])
-        assert hashlib.sha256(png).hexdigest()[:16] == item["id"]
-        rec = json.loads(z.read(f"staves/{item['id']}.json"))
-        assert rec["tokens"] == item["tokens"]
-
-
-def test_export_skips_other_licences_and_leftover_suggestions(tmp_path):
-    proj = _project(tmp_path, licence="CC-BY-4.0")
-    out = tmp_path / "by.zip"
-    summary = write_bundle(proj, out)
-    assert summary["exported"] == 0
-    assert summary["excluded"]
-    assert "public domain" in summary["excluded"][0]["reason"]
-    assert "licence" in summary["excluded"][0]["hint"].lower() or "licence" in summary["excluded"][0]["reason"]
-
-    proj2 = _project(tmp_path / "b", extra=[
-        {"box": (200, 70, 16, 16), "cls": "note.brevis", "pos": 3, "status": "suggested",
-         "origin": "staff-ctc-2"},
-    ])
-    summary2 = write_bundle(proj2, tmp_path / "sug.zip")
-    assert summary2["exported"] == 0
-    assert summary2["skipped"].get("unconfirmed suggestions")
-
-
-def _write_bundle(path: Path, items: list[dict], pngs: dict[str, bytes]) -> None:
+def _write_bundle(path: Path, items: list[dict], images: dict[str, bytes], strips: dict[str, bytes]) -> None:
     staging = path.parent / (path.stem + "-stage")
-    (staging / "staves").mkdir(parents=True)
+    (staging / "strips").mkdir(parents=True)
+    (staging / "images").mkdir(parents=True)
     public = []
     for rec in items:
         ident = rec["id"]
-        (staging / "staves" / f"{ident}.png").write_bytes(pngs[ident])
-        body = {k: v for k, v in rec.items() if k != "png"}
-        body["file"] = f"staves/{ident}.png"
-        (staging / "staves" / f"{ident}.json").write_text(json.dumps(body), encoding="utf-8")
+        (staging / "images" / f"{ident}.png").write_bytes(images[ident])
+        (staging / "strips" / f"{ident}.png").write_bytes(strips[ident])
+        body = {k: v for k, v in rec.items() if k not in ("png", "_png")}
+        body["strip"] = f"strips/{ident}.png"
+        body["image"] = f"images/{ident}.png"
         public.append(body)
     (staging / "INDEX.json").write_text(json.dumps({
-        "format": "lodovico-staves", "format_version": 1, "items": public,
+        "format": "lodovico-exchange", "format_version": 1, "items": public,
     }), encoding="utf-8")
-    (staging / "LICENCES.md").write_text("# Licences\n", encoding="utf-8")
     lines = []
     for f in sorted(staging.rglob("*")):
         if f.is_file():
@@ -210,33 +128,32 @@ def _write_bundle(path: Path, items: list[dict], pngs: dict[str, bytes]) -> None
 
 def test_intake_adds_rejects_and_drops_duplicates(tmp_path):
     img = _strip(8)
-    png = png_of(img)
-    ident = hashlib.sha256(png).hexdigest()[:16]
+    image_png = png_of(img)
+    ident = hashlib.sha256(image_png).hexdigest()[:16]
+    strip_png = png_of(_strip(18))
     good = {
-        "id": ident, "file": f"staves/{ident}.png",
+        "id": ident,
         "tokens": ["clef.C@4", "note.semibrevis@4"],
         "source": {"title": "Demo", "holding_library": "Lib", "shelfmark": "A1",
                    "url": "", "licence": "PDM-1.0", "licence_url": ""},
-        "page": "1", "staff_index": 0, "project_id": "a" * 32,
-        "lodovico_version": "0", "exported": "2027-01-01T00:00:00+00:00",
+        "staff_index": 0,
     }
     bad_img = _strip(9)
-    bad_png = png_of(bad_img)
-    bad_id = hashlib.sha256(bad_png).hexdigest()[:16]
+    bad_image = png_of(bad_img)
+    bad_id = hashlib.sha256(bad_image).hexdigest()[:16]
     bad = dict(good)
     bad["id"] = bad_id
-    bad["file"] = f"staves/{bad_id}.png"
     bad["source"] = dict(good["source"], licence="CC-BY-4.0")
     bundle = tmp_path / "bundle.zip"
-    _write_bundle(bundle, [good, bad], {ident: png, bad_id: bad_png})
+    _write_bundle(bundle, [good, bad],
+                  {ident: image_png, bad_id: bad_image},
+                  {ident: strip_png, bad_id: png_of(_strip(19))})
     real = tmp_path / "real"
     report = intake.intake(bundle, real)
     assert len(report["added"]) == 1
     assert report["rejected"]
-    assert (real / "INDEX.json").is_file()
     items = json.loads((real / "INDEX.json").read_text(encoding="utf-8"))["items"]
     assert items[0]["split"] in ("train", "val")
-    assert (real / items[0]["file"]).is_file()
     again = intake.intake(bundle, real)
     assert again["added"] == []
     assert again["duplicates"]
@@ -244,37 +161,21 @@ def test_intake_adds_rejects_and_drops_duplicates(tmp_path):
 
 def test_intake_dry_run_writes_nothing(tmp_path):
     img = _strip(10)
-    png = png_of(img)
-    ident = hashlib.sha256(png).hexdigest()[:16]
+    image_png = png_of(img)
+    ident = hashlib.sha256(image_png).hexdigest()[:16]
     rec = {
-        "id": ident, "file": f"staves/{ident}.png",
+        "id": ident,
         "tokens": ["note.minima@4"],
         "source": {"title": "Other", "holding_library": "", "shelfmark": "",
                    "url": "", "licence": "CC0-1.0", "licence_url": ""},
-        "page": "2", "staff_index": 0, "project_id": "b" * 32,
-        "lodovico_version": "0", "exported": "2027-01-01T00:00:00+00:00",
+        "staff_index": 0,
     }
     bundle = tmp_path / "dry.zip"
-    _write_bundle(bundle, [rec], {ident: png})
+    _write_bundle(bundle, [rec], {ident: image_png}, {ident: png_of(_strip(20))})
     real = tmp_path / "real-dry"
     report = intake.intake(bundle, real, dry_run=True)
     assert report["added"]
     assert not real.exists()
-
-
-def test_cli_export_staves(tmp_path):
-    import os
-    import subprocess
-    import sys
-    proj = _project(tmp_path)
-    out = tmp_path / "cli-staves.zip"
-    env = dict(os.environ)
-    r = subprocess.run(
-        [sys.executable, "-m", "lodovico", "export-staves", str(proj.path), "--out", str(out)],
-        capture_output=True, text=True, env=env, timeout=60)
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert out.is_file()
-    assert "Exported" in r.stdout
 
 
 def test_intake_refuses_path_escape(tmp_path):
@@ -288,3 +189,17 @@ def test_intake_refuses_path_escape(tmp_path):
         assert "unexpected" in str(e).lower() or "not a" in str(e).lower() or "damaged" in str(e).lower()
     else:
         raise AssertionError("a hostile zip should be refused")
+
+
+def test_intake_refuses_old_staves_format(tmp_path):
+    path = tmp_path / "old.zip"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("INDEX.json", json.dumps({"format": "lodovico-staves", "format_version": 1, "items": []}))
+        z.writestr("CHECKSUMS.sha256", "")
+    try:
+        intake.read_bundle(path)
+    except Exception as e:
+        text = str(e).lower()
+        assert "exchange" in text or "not a" in text or "checksum" in text or "unexpected" in text
+    else:
+        raise AssertionError("the old lodovico-staves format should be refused")

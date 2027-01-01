@@ -313,11 +313,17 @@ def write_mscx(voice: dict, *, title: str = "", label: str = "Voice", composer: 
         if k == "custos":
             continue
         if k == "barLine":
-            kind = "double" if ev.get("form") in ("dbl", "double") or ev.get("double") else "normal"
+            form = ev.get("form")
+            if form in ("rptboth", "repeat"):
+                kind = "repeat"
+            elif form in ("dbl", "double") or ev.get("double"):
+                kind = "double"
+            else:
+                kind = "normal"
             if cur:
-                flush(kind if kind == "double" else None)
-            elif kind == "double":
-                pending_bar = "double"
+                flush(kind if kind != "normal" else None)
+            elif kind != "normal":
+                pending_bar = kind
             continue
         if k == "dot":
             continue
@@ -500,10 +506,13 @@ def write_mscx(voice: dict, *, title: str = "", label: str = "Voice", composer: 
             )
             if fb:
                 parts.append(fb)
-        if bar_kind in ("double", "end"):
-            subtype = "end" if bar_kind == "end" and mi == len(measures) - 1 else "double"
-            if bar_kind == "double":
-                subtype = "double"
+        if bar_kind in ("double", "end", "repeat"):
+            if bar_kind == "repeat":
+                subtype = "end-start-repeat"
+            else:
+                subtype = "end" if bar_kind == "end" and mi == len(measures) - 1 else "double"
+                if bar_kind == "double":
+                    subtype = "double"
             parts.append(
                 f"          <BarLine>\n"
                 f"            <subtype>{subtype}</subtype>\n"

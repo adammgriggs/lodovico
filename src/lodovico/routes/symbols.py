@@ -9,7 +9,7 @@ from fastapi import FastAPI
 
 from .. import errors as E
 from ..service_models import (
-    ExportStaves, ProfileCreate, ProfileRename, ProfileSelect, ReaderUpdate,
+    ProfileCreate, ProfileRename, ProfileSelect, ReaderUpdate,
     SymbolsRequest, TrainingExport, TuneRequest,
 )
 from .common import HOLDING_RE, PROFILE_RE
@@ -37,34 +37,6 @@ def register_symbols(app: FastAPI, ctx: ServiceContext) -> None:
     ws_clients = ctx.ws_clients
     token = ctx.token
     fetcher_factory = ctx.fetcher_factory
-    @app.post("/api/p/{h}/export/staves")
-    def export_staves(h: str, req: ExportStaves) -> dict:
-        """Export verified public-domain staves of the open project as one zip to download."""
-        import secrets
-        import shutil
-        from ..fsio import sanitize_filename
-        from ..service import clean_transfers, transfer_dir
-        from ..staves import default_bundle_name, write_bundle
-        proj = _project(h)
-        title = proj.data.title or proj.path.name
-        name = sanitize_filename(req.name.strip(), 100) if req.name.strip() else ""
-        name = name or default_bundle_name(title)
-        if not name.lower().endswith(".zip"):
-            name += ".zip"
-        clean_transfers("exports")
-        uid = secrets.token_hex(8)
-        d = transfer_dir("exports") / uid
-        try:
-            d.mkdir(parents=True)
-            summary = write_bundle(proj, d / name)
-            return {"download": uid, "name": name, "size": (d / name).stat().st_size, **summary}
-        except OSError as e:
-            shutil.rmtree(d, ignore_errors=True)
-            raise E.storage_error_from_oserror(e, "prepare the staff bundle") from None
-        except BaseException:
-            shutil.rmtree(d, ignore_errors=True)
-            raise
-
     @app.post("/api/p/{h}/export/training")
     def export_training(h: str, req: TrainingExport) -> dict:
         from ..dataset import export

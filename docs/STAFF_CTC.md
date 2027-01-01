@@ -18,6 +18,9 @@ or how long the note is in the mensural count. A second step does that, using
 the same pitch rules and the same duration rules of the `late16` profile
 that Lodovico already uses for every print.
 
+After the reader names each sign, Lodovico slides the box sideways onto nearby
+ink of a plausible size, and keeps the staff position the reader named.
+
 That split — first the ink, then the musical meaning — is the one described in
 the published work of Jorge Calvo-Zaragoza and colleagues (a recurrent network
 trained with CTC on a line of music) and in the agnostic / semantic distinction

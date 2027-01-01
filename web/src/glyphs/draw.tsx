@@ -431,6 +431,20 @@ export function SignGlyph({ cls, sp, pos, glyphs = PARMESAN, fitClefToBox = fals
       </g>
     );
   }
+  if (cls === "repeat.sign") {
+    // Two thin lines with dots in the 2nd and 3rd spaces on both sides,
+    // matching the training glyph.
+    return (
+      <g>
+        <line class="shadow-ink" x1={-sp * 0.12} y1={-sp * 2} x2={-sp * 0.12} y2={sp * 2} />
+        <line class="shadow-ink" x1={sp * 0.12} y1={-sp * 2} x2={sp * 0.12} y2={sp * 2} />
+        <circle class="shadow-head" cx={-sp * 0.32} cy={-sp} r={sp * 0.12} />
+        <circle class="shadow-head" cx={-sp * 0.32} cy={sp} r={sp * 0.12} />
+        <circle class="shadow-head" cx={sp * 0.32} cy={-sp} r={sp * 0.12} />
+        <circle class="shadow-head" cx={sp * 0.32} cy={sp} r={sp * 0.12} />
+      </g>
+    );
+  }
   if (cls === "clef.C" || (fitClefToBox && cls.startsWith("clef.C"))) {
     const name = cClefGlyph(pos);
     if (fitClefToBox && glyphs[name]) return <FittedClefGlyph cls={cls} name={name} sp={sp} glyphs={glyphs} />;

@@ -731,15 +731,6 @@ def cmd_export_mscz(args) -> int:
     return E.ExitCode.PARTIAL if rep.warnings else 0
 
 
-def cmd_export_staves(args) -> int:
-    from .staves import summary_text, write_bundle
-    proj = _open(args.project)
-    out = Path(args.out)
-    summary = write_bundle(proj, out)
-    _out(args, summary, summary_text(summary) + f"\nWrote {out}")
-    return 0
-
-
 def cmd_export_ly(args) -> int:
     from .collation import pages_for_export
     from .editions.write_ly import write_ly
@@ -1060,15 +1051,6 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--no-breaks", action="store_true", help="leave out the separate line-break variable")
     sp.add_argument("--template", help="saved template name or id (default: the active preset)")
     sp.set_defaults(func=cmd_export_ly)
-
-    sp = common(sub.add_parser("export-staves",
-                               help="export verified public-domain staves as a training zip",
-                               description="Write the checked staves of one project as strip pictures "
-                                           "and labels the whole-staff reader can train on. Only pages "
-                                           "whose source licence is PDM-1.0 or CC0-1.0 are included."))
-    sp.add_argument("project")
-    sp.add_argument("--out", required=True, help="the zip file to write (never overwritten)")
-    sp.set_defaults(func=cmd_export_staves)
 
     sp = common(sub.add_parser("ly-templates", help="list saved LilyPond export templates"))
     sp.add_argument("action", nargs="?", default="list", choices=["list"], help="list the saved templates")

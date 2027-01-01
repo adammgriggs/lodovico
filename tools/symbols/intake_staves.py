@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Add exported verified staves to the real-strip training folder.
+"""Add checked exchange staves to the real-strip training folder.
 
-A person exports checked staves from Lodovico as a zip. This tool opens that
-zip carefully, keeps only public-domain items with known tokens, drops copies
-already in the pool, and files each new staff as train or val.
+Lodovico sends checked staves as a zip in the lodovico-exchange format.
+This tool opens that zip carefully, keeps only public-domain items with
+known tokens, drops copies already in the pool, and files each new staff
+as train or val.
 
     python tools/symbols/intake_staves.py BUNDLE.zip --real-dir DIR [--dry-run]
 
@@ -30,11 +31,14 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from lodovico import errors as E  # noqa: E402
 from lodovico.limits import Limits  # noqa: E402
-from lodovico.staves import FORMAT_NAME, FORMAT_VERSION, OPEN_LICENCES, unique  # noqa: E402
+from lodovico.staves import OPEN_LICENCES, unique  # noqa: E402
+
+FORMAT_NAME = "lodovico-exchange"
+FORMAT_VERSION = 1
 from lodovico.symbols.agnostic import VOCAB  # noqa: E402
 
 _ALLOWED = re.compile(
-    r"^(INDEX\.json|LICENCES\.md|CHECKSUMS\.sha256|staves/[0-9a-f]{16}\.(png|json))$")
+    r"^(INDEX\.json|CHECKSUMS\.sha256|strips/[0-9a-f]{16}\.png|images/[0-9a-f]{16}\.png)$")
 _BAD_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 _VOCAB = set(VOCAB)
 VAL_FRACTION = 0.2
@@ -48,7 +52,7 @@ def _open_zip(path: Path) -> zipfile.ZipFile:
     except OSError as e:
         raise E.InputRejected(f"The file '{path.name}' could not be read.", detail=repr(e)) from None
     if head != b"PK\x03\x04":
-        raise E.UnsupportedFile(f"'{path.name}' is not a zip of exported staves.")
+        raise E.UnsupportedFile(f"'{path.name}' is not a zip of exchange staves.")
     try:
         return zipfile.ZipFile(path)
     except (zipfile.BadZipFile, OSError, ValueError, EOFError) as e:
@@ -81,7 +85,7 @@ def scan_bundle(z: zipfile.ZipFile, name: str, limits: Limits) -> list[zipfile.Z
         fn = info.filename
         raw = info.orig_filename or fn
         if info.is_dir():
-            if fn.rstrip("/") in ("staves",) or fn in ("staves/",):
+            if fn.rstrip("/") in ("staves", "strips", "images") or fn in ("staves/", "strips/", "images/"):
                 continue
             raise E.InputRejected(f"The file contains an unexpected folder ({fn[:80]!r}).")
         if any(not _ALLOWED.match(n) or n.rsplit("/", 1)[-1] in (".", "..") or _BAD_CHARS.search(n)
@@ -161,7 +165,7 @@ def read_bundle(path: Path, limits: Limits | None = None) -> tuple[dict, dict[st
     except (ValueError, UnicodeDecodeError, RecursionError):
         raise E.DamagedFile("INDEX.json cannot be read.") from None
     if not isinstance(index, dict) or index.get("format") != FORMAT_NAME:
-        raise E.InputRejected("INDEX.json is not a lodovico-staves index.")
+        raise E.InputRejected("INDEX.json is not a lodovico-exchange index.")
     version = index.get("format_version")
     if version != FORMAT_VERSION:
         raise E.NewerFormat(
@@ -243,16 +247,16 @@ def _reject_item(rec: dict, blobs: dict[str, bytes]) -> str | None:
     if unknown:
         return f"token not in the reader vocabulary: {unknown[0]}"
     ident = rec.get("id")
-    png_name = rec.get("file") or (f"staves/{ident}.png" if ident else "")
-    json_name = f"staves/{ident}.json" if ident else ""
+    png_name = rec.get("strip") or rec.get("file") or (f"strips/{ident}.png" if ident else "")
+    image_name = rec.get("image") or (f"images/{ident}.png" if ident else "")
     if png_name not in blobs:
         return "picture missing from the bundle"
-    if json_name and json_name not in blobs:
-        return "record missing from the bundle"
-    png = blobs[png_name]
-    sha = hashlib.sha256(png).hexdigest()
-    if ident and ident != sha[:16]:
-        return "id does not match the picture"
+    if image_name and image_name not in blobs:
+        return "original picture missing from the bundle"
+    if ident and image_name in blobs:
+        sha = hashlib.sha256(blobs[image_name]).hexdigest()
+        if ident != sha[:16]:
+            return "id does not match the picture"
     return None
 
 
@@ -272,7 +276,7 @@ def intake(bundle: Path, real_dir: Path, *, dry_run: bool = False, limits: Limit
             rejected.append({"id": rec.get("id"), "reason": why})
             continue
         ident = rec["id"]
-        png = blobs[rec.get("file") or f"staves/{ident}.png"]
+        png = blobs[rec.get("strip") or rec.get("file") or f"strips/{ident}.png"]
         row = dict(rec)
         row["_png"] = png
         incoming.append(row)
@@ -380,7 +384,7 @@ def report_text(report: dict) -> str:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Add exported verified staves to the real-strip folder")
-    ap.add_argument("bundle", type=Path, help="zip written by Export verified staves")
+    ap.add_argument("bundle", type=Path, help="zip of checked exchange staves")
     ap.add_argument("--real-dir", type=Path, required=True, help="real-strip folder (INDEX.json, train/, val/)")
     ap.add_argument("--dry-run", action="store_true", help="report what would be added; write nothing")
     args = ap.parse_args()

@@ -27,6 +27,7 @@ import { redo, undo } from "../undo";
 import { applyResize, clampBox, cycleStack, HANDLES, machineRead, moveSymbol, norm, nudgeBox, NUDGE, NUDGE_FAR, stackAtPoint, type Box, type Carry, type Drag, type UnderlayLink } from "./interaction";
 import { boxesLayer, overlayLayers, ShadowMark } from "./overlays";
 import { updateSettings } from "../settings";
+import { nextExchangeStaff } from "../exchange";
 import { clampZoom, clientPoint, FOLLOW_SECONDS, jumpFromInset, osdOptions, panByWheel, pointInElement, recenterHorizontal, staffCentreY, staffFullyVisible, staffVerticalTarget, wheelPixels, zoomAtPixel, type Xf } from "./viewport";
 
 import { ContextMenu, emptyMenuEntries, symbolMenuEntries, type ContextMenuState } from "./contextmenu";
@@ -513,7 +514,8 @@ export function FacsimilePanel() {
           }
         } else {
           const e = boxExtents(cls, { pos: st0?.pos });
-          const fit = fitBlob(sampled.img, lx, ly, e.left * space, e.right * space, e.above * space, e.below * space);
+          const fit = fitBlob(sampled.img, lx, ly, e.left * space, e.right * space, e.above * space, e.below * space,
+            { lineYs: staffLineYs(layoutNow, st0?.index, x, sampled.oy), space });
           if (fit.found) {
             px = fit.x + sampled.ox;
             py = fit.y + sampled.oy;
@@ -748,10 +750,34 @@ export function FacsimilePanel() {
     saveBoxEdit(c.region, c.box, c.handle === "body", c.setPos, c.placePos, c.origin, true);
   };
 
-  const inkForMove = (cls: string, x: number, y: number, alt: boolean) => {
+  const inkForMove = (region: Region, cls: string, x: number, y: number, alt: boolean) => {
     if (alt || !cls) return null;
-    const { place } = placeWithInk(cls, x, y, false);
-    return { x: place.x, y: place.y };
+    const layoutNow = layoutRef.current;
+    let searchX = x, searchY = y;
+    const st = staffAt(layoutNow, x, y);
+    if (typeof region.pos === "number" && st) {
+      searchY = yForPos(st, region.pos);
+    } else if (isStemmedNote(cls)) {
+      const stemUp = typeof region.stem_up === "boolean" ? region.stem_up : true;
+      const space = st?.space ?? 20;
+      const e = boxExtents(cls, { stemUp, pos: region.pos });
+      const top = y - region.h / 2, bottom = y + region.h / 2;
+      searchY = stemUp ? bottom - e.below * space : top + e.above * space;
+    }
+    const space = st?.space ?? 20;
+    const sampled = sampleInk(searchX, searchY, Math.max(12, space * 4));
+    if (!sampled) return null;
+    const lx = searchX - sampled.ox, ly = searchY - sampled.oy;
+    if (cls.startsWith("note.")) {
+      const rawFit = fitNotehead(sampled.img, lx, ly, space, { lineYs: staffLineYs(layoutNow, st?.index, searchX, sampled.oy), ...noteFitWindow(cls) });
+      if (!rawFit.found) return null;
+      return { x: rawFit.x + sampled.ox, y: rawFit.y + sampled.oy };
+    }
+    const e = boxExtents(cls, { pos: st?.pos ?? region.pos });
+    const fit = fitBlob(sampled.img, lx, ly, e.left * space, e.right * space, e.above * space, e.below * space,
+      { lineYs: staffLineYs(layoutNow, st?.index, searchX, sampled.oy), space });
+    if (!fit.found) return null;
+    return { x: fit.x + sampled.ox, y: fit.y + sampled.oy };
   };
   const startDraw = (e: PointerEvent) => {
     if (!xf || !page) return;
@@ -837,7 +863,7 @@ export function FacsimilePanel() {
       const free = e.altKey || altRef.current;
       const cx = c.origin.x + c.origin.w / 2 + dx, cy = c.origin.y + c.origin.h / 2 + dy;
       const moved = moveSymbol(c.region, c.origin, dx, dy, free, layoutRef.current, regionsRef.current,
-        drawnRestPos(c.region, layoutRef.current), inkForMove(cls, cx, cy, free));
+        drawnRestPos(c.region, layoutRef.current), inkForMove(c.region, cls, cx, cy, free));
       setCarry({ ...c, box: clampBox(moved.box, pg), setPos: moved.setPos, placePos: moved.placePos });
     } else {
       // A resize follows the pointer. No ink fit and no staff snap move this edge.
@@ -883,7 +909,7 @@ export function FacsimilePanel() {
         const origin = { x: r.x, y: r.y, w: r.w, h: r.h };
         const cx = r.x + r.w / 2 + dx, cy = r.y + r.h / 2 + dy;
         const moved = moveSymbol(r, origin, dx, dy, free, layoutRef.current, regionsRef.current,
-          drawnRestPos(r, layoutRef.current), inkForMove(cls, cx, cy, free));
+          drawnRestPos(r, layoutRef.current), inkForMove(r, cls, cx, cy, free));
         x = moved.box.x; y = moved.box.y; w = moved.box.w; h = moved.box.h;
         setPos = moved.setPos;
         placePos = moved.placePos;
@@ -1005,6 +1031,9 @@ export function FacsimilePanel() {
         <span class="sep" />
         <button disabled={!page} onClick={() => page && detectLayout([page.id])} title="Find staves and suggest regions on this page (Shift+D)" data-testid="detect">Find staves</button>
         <button disabled={!page} onClick={() => page && detectSymbols([page.id])} title="Suggest notation symbols along the staves found (a first, rough model: check each one)" data-testid="detect-symbols">Find symbols</button>
+        {project?.exchange && (
+          <button onClick={() => void nextExchangeStaff()} title="Fetch a random unused staff from the exchange queue" data-testid="next-exchange">Next staff</button>
+        )}
         <label class="toggle" title="Show the staff lines that were found (L)">
           <input type="checkbox" checked={showStaves} onChange={() => setState((s) => ({ showStaves: !s.showStaves }))} data-testid="show-staves" />Lines
         </label>

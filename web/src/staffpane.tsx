@@ -361,8 +361,17 @@ export function StaffPanel() {
                   setState({ regionId: m.id, pageId: m.pageId, follow: "click" });
                 }}
               >
-                {m.cls === "barLine" || m.cls === "barLine.double" ? (
-                  m.cls === "barLine.double" ? (
+                {m.cls === "barLine" || m.cls === "barLine.double" || m.cls === "repeat.sign" ? (
+                  m.cls === "repeat.sign" ? (
+                    <>
+                      <line class="staff-pane-bar" data-testid="fair-copy-bar" x1={m.x - 0.12 * STAFF_PANE_SP} x2={m.x - 0.12 * STAFF_PANE_SP} y1={topY} y2={botY} />
+                      <line class="staff-pane-bar" x1={m.x + 0.12 * STAFF_PANE_SP} x2={m.x + 0.12 * STAFF_PANE_SP} y1={topY} y2={botY} />
+                      <circle class="staff-pane-bar" cx={m.x - 0.32 * STAFF_PANE_SP} cy={(topY + botY) / 2 - STAFF_PANE_SP} r={0.12 * STAFF_PANE_SP} />
+                      <circle class="staff-pane-bar" cx={m.x - 0.32 * STAFF_PANE_SP} cy={(topY + botY) / 2 + STAFF_PANE_SP} r={0.12 * STAFF_PANE_SP} />
+                      <circle class="staff-pane-bar" cx={m.x + 0.32 * STAFF_PANE_SP} cy={(topY + botY) / 2 - STAFF_PANE_SP} r={0.12 * STAFF_PANE_SP} />
+                      <circle class="staff-pane-bar" cx={m.x + 0.32 * STAFF_PANE_SP} cy={(topY + botY) / 2 + STAFF_PANE_SP} r={0.12 * STAFF_PANE_SP} />
+                    </>
+                  ) : m.cls === "barLine.double" ? (
                     <>
                       <line class="staff-pane-bar" data-testid="fair-copy-bar" x1={m.x - 0.15 * STAFF_PANE_SP} x2={m.x - 0.15 * STAFF_PANE_SP} y1={topY} y2={botY} />
                       <line class="staff-pane-bar" x1={m.x + 0.15 * STAFF_PANE_SP} x2={m.x + 0.15 * STAFF_PANE_SP} y1={topY} y2={botY} />

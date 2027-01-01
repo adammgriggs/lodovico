@@ -7,13 +7,14 @@ import { useEffect, useState } from "preact/hooks";
 import { api } from "./api";
 import { nativeDialog } from "./filedialog";
 import { isDirty, markClean, titleFor } from "./dirty";
-import { exportLy, exportMscz, exportStaves, openProject } from "./project";
+import { exportLy, exportMscz, openProject } from "./project";
 import { getSettings, updateSettings } from "./settings";
 import { getState, setState, showError, toast, useStore } from "./store";
 import { redo, undo } from "./undo";
 import { bindings } from "./keymap";
 import { ALWAYS_ON, PANES, Workspaces } from "./workspace";
 import { openLilypondTemplate } from "./panels/lilypond-template";
+import { nextExchangeStaff, sendExchangeNow, showExchangeDialog } from "./exchange";
 import { askUnsaved } from "./unsaved";
 
 type Item = { label: string; keys?: string; run?: () => void; disabled?: boolean; children?: Item[] };
@@ -110,7 +111,9 @@ export function MenuBar() {
       { label: "MEI…", run: () => toast("The MEI file is already kept in the project folder as project.mei.", "", "info") },
       { label: "MuseScore…", run: () => void exportMscz(null) },
     ] },
-    { label: "Export verified staves…", disabled: !project, run: () => void exportStaves() },
+    { label: "Staff exchange…", run: () => showExchangeDialog() },
+    { label: "Next exchange staff", run: () => void nextExchangeStaff() },
+    { label: "Send checked exchange staves now", disabled: !project, run: () => void sendExchangeNow() },
     { label: "Close Project", disabled: !project, run: () => void closeProject() },
     { label: "Quit", keys: "Ctrl+Q", run: () => void (async () => {
       if (!(await closeProject())) return;

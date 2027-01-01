@@ -59,8 +59,10 @@ and **Later**. **Update now** downloads the new copy, installs it, and
 restarts. You can also run `lodovico update`, or `lodovico update --check`
 to look without installing.
 
-If an update fails, the banner shows a plain error. Your project is not
-changed. To try again by hand:
+If an update fails, the banner shows a plain error. **Details** opens the
+technical text so it can be copied and reported. Your project is not
+changed. On Windows, close Lodovico and run `python -m lodovico update`.
+To try again by hand:
 
 ```powershell
 & "$HOME\Documents\lodovico-env\Scripts\Activate.ps1"
@@ -450,7 +452,6 @@ pitches, and the printed signs.
 ```text
 lodovico export-ly "Arcadelt" canto.ly --page p-0001
 lodovico export-ly "Arcadelt" canto.ly --template "My house style"
-lodovico export-staves "Arcadelt" --out "Arcadelt-staves.zip"
 lodovico ly-templates list
 ```
 
@@ -580,34 +581,18 @@ Existing projects and personal profiles are carried over automatically.
 See [STAFF_CTC.md](STAFF_CTC.md#upgrading-from-an-earlier-reader) for what happens
 to saved readers.
 
-## Export verified staves
+## Staff exchange
 
-After you have checked the symbols on a staff, you can export those staves
-from the project that is open, as training pictures for the whole-staff
-reader. The zip holds the straightened staff pictures and their labels, in
-the same form the reader already trains on. Nothing from a recognition
-profile, and nothing from earlier learning, is included.
+The maintainer publishes licence-checked staves, with reader suggestions,
+in a private GitHub repository. You fetch one staff at a time, correct it,
+and tick it. After ten ticked staves Lodovico zips them and uploads the
+bundle. The full procedure is in [STAFF_EXCHANGE.md](STAFF_EXCHANGE.md).
 
-**File › Export verified staves…** writes `<project-title>-staves.zip`.
-The same job on the command line is:
-
-```text
-lodovico export-staves "Arcadelt" --out "Arcadelt-staves.zip"
-```
-
-A page is included only when its source licence is **PDM-1.0** or
-**CC0-1.0** (public domain). Any other value, including unknown, custom,
-or a Creative Commons BY licence, is left out. The summary names those
-pages and suggests setting the source's licence if the page really is
-public domain.
-
-A staff is included when it has at least one confirmed symbol, no leftover
-reader suggestions, and every labelled sign has a known class and a staff
-position. Other staves are skipped and counted by reason. Copies of the
-same staff are dropped.
-
-The zip is for adding to the reader's training pool. It is not an edition,
-and it is not uploaded anywhere from Lodovico.
+**File › Staff exchange…** stores the repository name and the access key
+on this computer only. **File › Next exchange staff**, or **Next staff**
+in the Facsimile toolbar when that project is open, fetches a random
+unused staff. **File › Send checked exchange staves now** sends a batch
+smaller than ten.
 
 ## Training the whole-staff reader
 
@@ -628,9 +613,9 @@ and convert those files with `tools/symbols/convert_lodovico.py`. That tool
 uses only symbols you entered or accepted, writes the same kind of label, and
 lists skipped suggestions and warnings.
 
-When the staves have been checked in Lodovico, **File › Export verified
-staves…** writes the strips and labels directly. That route does not need a
-LilyPond transcription. The LilyPond route above stays available.
+When the staves have been checked through the staff exchange, the
+maintainer collects the uploaded bundles into the training folder. The
+LilyPond route above stays available.
 
 The complete procedure is in [REBUILD_TRAINING.md](REBUILD_TRAINING.md).
 Training does not replace the installed reader unless you pass `--install`.
@@ -647,6 +632,7 @@ Training does not replace the installed reader unless you pass `--install`.
 | [RHYTHM_LATE16.md](RHYTHM_LATE16.md) | How note values are read with the `late16` profile |
 | [SYMBOL_MODEL.md](SYMBOL_MODEL.md) | How the symbol model is doing, in figures |
 | [STAFF_CTC.md](STAFF_CTC.md) | The whole-staff reader, and adapting a project |
+| [STAFF_EXCHANGE.md](STAFF_EXCHANGE.md) | Fetch published staves, correct them, and send checked batches |
 | [REBUILD_TRAINING.md](REBUILD_TRAINING.md) | Make default-style training strips, train the reader, and score it |
 | [DEFAULT_STYLE_MELODY.md](DEFAULT_STYLE_MELODY.md) | Melodic and metrical rules of the default style |
 | [PRINTING_CONVENTIONS.md](PRINTING_CONVENTIONS.md) | Printed conventions imitated by the default style |

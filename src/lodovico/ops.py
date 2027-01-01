@@ -836,10 +836,18 @@ def replace_suggestions(project: Project, page_id: str, suggestions: list[dict],
                 if _rejected(d, page_id, sgg.get("kind", "music"), (x, y, w, h)):
                     continue
                 kind = _check_kind(sgg.get("kind", "music"))
+                cls = _check_cls(kind, sgg.get("cls")) if kind == "symbol" else ""
+                pos = None
+                if kind == "symbol" and sgg.get("pos") is not None:
+                    try:
+                        pos = _check_pos(kind, cls, int(sgg.get("pos")))
+                    except (E.LodovicoError, TypeError, ValueError):
+                        pos = None
                 reg = Region(id=d.next_id("region"), page_id=page_id, x=x, y=y, w=w, h=h,
                              rotate=parse_rotation(sgg.get("rotate", 0)), label=clean_text(sgg.get("label", ""), 200),
-                             kind=kind, cls=_check_cls(kind, sgg.get("cls")) if kind == "symbol" else "",
-                             status="suggested", confidence=_check_conf(sgg.get("confidence")), origin=origin)
+                             kind=kind, cls=cls,
+                             status="suggested", confidence=_check_conf(sgg.get("confidence")), origin=origin,
+                             pos=pos)
             except (E.LodovicoError, KeyError, TypeError, ValueError):
                 continue
             d.regions.append(reg)
