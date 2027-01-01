@@ -219,7 +219,7 @@ export function ProjectPanel() {
           }}>Choose folder…</button>
         </div>
         <details class="path-fallback"><summary>Type a path instead</summary>
-          <label>Folder <input value={path} onInput={(e) => setPath((e.target as HTMLInputElement).value)} placeholder="C:\Users\me\Lodovico\Petrucci" data-testid="project-path" /></label>
+          <label>Folder <input value={path} onInput={(e) => setPath((e.target as HTMLInputElement).value)} placeholder="C:\Lodovico\Petrucci" data-testid="project-path" /></label>
         </details>
         <label>Title (new projects) <input value={title} onInput={(e) => setTitle((e.target as HTMLInputElement).value)} data-testid="project-title-input" /></label>
         <div class="row">
@@ -310,7 +310,7 @@ function AboutSection() {
     <section class="about" data-testid="about">
       <details>
         <summary>About Lodovico</summary>
-        <p>Lodovico reads early printed and manuscript music. Private project; all rights reserved by its owner.</p>
+        <p>Lodovico reads printed white mensural partbooks and choirbooks. Handwritten manuscripts are out of scope for now. Private project; all rights reserved by the project author.</p>
         <h5>Acknowledgements</h5>
         <p>
           Heartfelt thanks to <a href="https://imslp.org" target="_blank" rel="noopener noreferrer">IMSLP, the Petrucci Music Library</a>,

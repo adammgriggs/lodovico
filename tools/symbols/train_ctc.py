@@ -433,7 +433,7 @@ def main() -> None:
     rng = np.random.default_rng(args.seed)
 
     real_train, real_val, real_records = _load_real(args.real_dir)
-    # LilyPond strips: rendered from the owner's mensural template, so every
+    # LilyPond strips: rendered from the house-style mensural template, so every
     # symbol is labelled exactly. They join training only; any 'val' items are
     # folded into training so the real-print score stays purely real.
     lily_a, lily_b, _ = _load_real(args.lily_dir)
@@ -800,7 +800,7 @@ def main() -> None:
     card["lily_fraction"] = args.lily_fraction if lily_train else 0.0
     card["lily_seen"] = lily_seen
     if lily_train:
-        card["trained_on"] += (f"; {len(lily_train)} staff strips rendered by LilyPond from the owner's "
+        card["trained_on"] += (f"; {len(lily_train)} staff strips rendered by LilyPond from the house-style "
                                "mensural template (labels exact, generated music)")
     (out / f"{MODEL_NAME}.json").write_text(json.dumps(card, indent=1), encoding="utf-8")
     print(json.dumps(card, indent=1), flush=True)

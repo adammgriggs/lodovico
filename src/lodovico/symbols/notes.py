@@ -2,7 +2,7 @@
 
 In white mensural print the three differ only by the head (hollow for the minim, filled for
 the semiminim and fusa) and the stem's end (a flag for the fusa). The symbol model confuses
-them on worn or low-resolution pages (owner's Iubilemus partbooks, 1597, at ~18 px a staff
+them on worn or low-resolution pages (the Iubilemus partbooks, 1597, at ~18 px a staff
 space). This measures both on the page:
 
 * ``fill``: in the middle rows of the head, the share of the head's width (leftmost to
@@ -24,7 +24,7 @@ HOLLOW_MAX = 0.72          # fill at most this, or a light centre: a hollow head
 LIGHT_MIN = 0.45
 FLAG_MIN = 0.37            # a row at the stem's end this much wider than the stem (spaces): a flag
 PLAIN_MAX = 0.26           # at most this: a plain stem end
-# Measured on the owner's Iubilemus partbooks (8 voices, 1 441 small notes aligned with the
+# Measured on the Iubilemus partbooks (8 voices, 1 441 small notes aligned with the
 # edition): fill M 0.56-0.76 (5-95 %), Sm/F 0.94-1.0; centre lightness M 0.49-0.87, Sm/F
 # 0.02-0.33; stem-end reach Sm 0.0-0.34, F 0.20-0.50 (the flag is the weak measure).
 

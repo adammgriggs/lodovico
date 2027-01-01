@@ -1,6 +1,6 @@
 # Symbol model `symbols-1` (first, rough model)
 
-Private, all rights reserved by the project owner. Clean-room: written from scratch; no
+Private, all rights reserved by the project author. Clean-room: written from scratch; no
 code, models or data from Audiveris or Aruspix (or their forks).
 
 ## What it is
@@ -25,7 +25,7 @@ code, models or data from Audiveris or Aruspix (or their forks).
   faded symbols (removed from the labels too), woodcut-like blobs, paper texture and
   grain, show-through of a back page, specks, skew, curvature, low resolution,
   binarisation, JPEG, contrast. Deterministic from a seed.
-* No real page was used for training: no IMSLP page, no owner file, no eval page.
+* No real page was used for training: no IMSLP page, no private file, no eval page.
 * 7,000 steps of 16 strips 512 px wide, AdamW with a one-cycle learning rate (2e-3),
   seed 0, about an hour on 8 CPU cores (`tools/symbols/train.py`). Exact library versions
   are in `requirements-train-lock.txt` (`pip install -e ".[train]"`).
@@ -77,7 +77,7 @@ The false detections: note.brevis, note.minima.colored, rest.brevis, a rest on t
 (now read as a minim rest) and repeat.sign, 1 each. The class mistakes: fusae read as
 minims (2), minims read as fusae (2), and a semiminim read as a coloured minim (1).
 
-**Corrections to the eval tags (2026-12-01, owner review).** On the Gabrieli page, two fusae
+**Corrections to the eval tags (2026-12-01, hand check).** On the Gabrieli page, two fusae
 on staff 1 had been tagged as semiminims, and two semiminim rests on staff 9 as minim rests.
 Both are fixed, with entries in SPLIT.json CHANGES. symbols-1 had been scored before the
 fix; it was rescored, not changed or re-chosen. The overall figures did not move. Per class,
@@ -103,8 +103,8 @@ stem's far end is plain or flagged (how much wider than the stem a row there is)
 head is a minim; a filled head with a plain stem a semiminim (a coloured minim stays one, the
 same shape); a filled head with a flag a fusa. Anything in between keeps the model's class,
 marked unsure; the model's class is kept in `cls_model` and the reason in `note_check`.
-The thresholds come from the owner's Iubilemus partbooks (1 441 small notes aligned with the
-owner's edition; the pages are not stored and were not used for training), at about 18 px a
+The thresholds come from the Iubilemus partbooks (1 441 small notes aligned with the
+hand-checked edition; the pages are not stored and were not used for training), at about 18 px a
 space. On the frozen eval pages class accuracy on matched symbols went from 0.907 to 0.944
 (all pages 0.903 to 0.931); fusa 0/2 to 1/2, minima 32/34 to 33/34, semiminima 7/10 to 6/10
 (one now read as a coloured minim, the same shape; one as a fusa: a stem touching a smudged
@@ -128,7 +128,7 @@ figures for notes are encouraging for a model that has seen no real page. Everyt
 is weak: dots, accidentals, bar lines, custodes, mensuration signs. The figures for those
 classes rest on one to four examples each. On real pages the model also makes false
 detections on library stamps and on initials (see the screenshot of Frottole 2r). The
-next steps are real training pages (BSB PDM pages, owner pages) and a larger tagged set.
+next steps are real training pages (BSB PDM pages, private pages) and a larger tagged set.
 
 ## Files
 

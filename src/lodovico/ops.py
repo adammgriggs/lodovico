@@ -350,12 +350,12 @@ def _check_heeded(kind: str, cls: str, heeded):
 
 
 def _check_key_signature(kind: str, cls: str, key_signature):
-    """The owner's choice: True = key signature, False = not, None = follow the reading."""
+    """The user's choice: True = key signature, False = not, None = follow the reading."""
     return _check_bool_attr(kind, cls, key_signature, BOOL_SYMBOL_ATTR["key_signature"])
 
 
 def _check_stem_up(kind: str, cls: str, stem_up):
-    """The owner's stem direction: True = up, False = down, None = follow the print."""
+    """The user's stem direction: True = up, False = down, None = follow the print."""
     return _check_bool_attr(kind, cls, stem_up, BOOL_SYMBOL_ATTR["stem_up"])
 
 

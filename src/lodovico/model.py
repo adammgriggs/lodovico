@@ -289,11 +289,11 @@ class Region(_Strict):
     # Corrections by the person (kind "symbol" only; see docs/CORRECTIONS.md):
     pos: int | None = Field(default=None, ge=POS_MIN, le=POS_MAX)  # staff position set by hand (0 = bottom line)
     heeded: bool | None = None                       # accidental heeded / unheeded, set by hand (None = default)
-    # The owner's say on whether this accidental belongs to the key signature.
+    # The user's say on whether this accidental belongs to the key signature.
     # None = follow Lodovico's reading. True = it is part of the signature.
     # False = it is not; it is a source accidental on the note that follows.
     key_signature: bool | None = None
-    # The owner's say on which way a stemmed note's stem goes.
+    # The user's say on which way a stemmed note's stem goes.
     # None = follow the printed box (or the usual rule). True = stem up.
     # False = stem down. Only minima, semiminima, fusa and semifusa keep this.
     stem_up: bool | None = None
@@ -698,7 +698,7 @@ class ProjectData(_Strict):
     project_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     title: str = Field(default="", max_length=300)
     piece: PieceInfo = Field(default_factory=PieceInfo)
-    rights: str = "All rights reserved by the project owner. Private and unpublished."
+    rights: str = "All rights reserved by the project author. Private and unpublished."
     created: str
     modified: str
     generation: int = Field(ge=0, default=0)
@@ -780,7 +780,7 @@ class ProjectData(_Strict):
     def _consistent(self) -> "ProjectData":
         assigned = self._migrate_collation()
         # Pages that had never been filed (an older project, or one rebuilt from
-        # its MEI) were all being read. A working set the owner has already
+        # its MEI) were all being read. A working set the user has already
         # narrowed is left as it is.
         if assigned and not self.working:
             self.working = [p.id for p in self.pages]

@@ -4675,7 +4675,7 @@
      "1/2"
     ]
    },
-   "note": "S M . Sm Sm Sm literally gives 5 M (values shown) but context requires 6 M (Apel: an 'emergency' writing of a rhythm mensural notes cannot express). Expected: keep the literal values and flag 'perfection short by one M'; the owner decides any regularisation.",
+   "note": "S M . Sm Sm Sm literally gives 5 M (values shown) but context requires 6 M (Apel: an 'emergency' writing of a rhythm mensural notes cannot express). Expected: keep the literal values and flag 'perfection short by one M'; the editor decides any regularisation.",
    "ambiguous": true,
    "expected_flags": [
     "perfection_total_mismatch"

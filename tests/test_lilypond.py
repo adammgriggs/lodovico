@@ -1,4 +1,4 @@
-"""LilyPond import (lodovico.editions.lilypond): pitch modes, values, ties, the owner's tags,
+"""LilyPond import (lodovico.editions.lilypond): pitch modes, values, ties, the editor's tags,
 staves, printed accidentals, measures, and hostile input (no Scheme evaluated, limits, fuzz)."""
 from __future__ import annotations
 
@@ -89,7 +89,7 @@ def test_tags_from_their_definitions():
     ed = read_ly("{ cis''4\\sa d'' }")
     assert evs(ed)[0].tags == ["\\sa"]
     assert any(w.startswith("TAG_PLACEMENT_ASSUMED: \\sa") for w in ed.warnings)
-    # the owner can say where they go
+    # the user can say where they go
     ed = read_ly("{ c''4 \\sa cis'' }", tag_position={"\\sa": "before"})
     assert [x.tags for x in evs(ed)] == [[], ["\\sa"]]
     # a tag after a direction mark goes with the note before whatever its definition
@@ -99,7 +99,7 @@ def test_tags_from_their_definitions():
         read_ly("{ c4 }", tag_position={"\\foo": "before"})
 
 
-def test_ligature_brackets_and_owner_ligature_tags_reach_the_voice():
+def test_ligature_brackets_and_editor_ligature_tags_reach_the_voice():
     for src in ("{ \\time 2/2 c''1\\[ d''1 e''1\\] f''1 }",
                 "ligOn = \\[\nligOff = \\]\n{ \\time 2/2 c''1\\ligOn d''1 e''1\\ligOff f''1 }"):
         ed = read_ly(src)
@@ -172,7 +172,7 @@ def test_scheme_is_never_evaluated_and_includes_not_followed(tmp_path):
     marker = tmp_path / "evaluated"
     src = (f'#(system "touch {marker}")\n'
            f'$(system "touch {marker}")\n'
-           '\\include "owner-macros.ily"\n'
+           '\\include "edition-macros.ily"\n'
            '#(define (f x) "a ) string with ( parens" ; a comment )\n  #\\( x)\n'
            'm = #{ c\'4 #}\n'
            f'{{ c\'4 \\override NoteHead.color = #(begin (system "touch {marker}") red) d\'4 }}')
@@ -258,8 +258,8 @@ def test_fuzz_bytes_never_crash(data):
         pass
 
 
-def test_no_owner_file_needed():
-    """The owner's own .ly files are not in git (private fixtures); this suite runs without them."""
+def test_no_private_file_needed():
+    """The project author's own .ly files are not in git; this suite runs without them."""
     assert not list(Path(__file__).parent.glob("**/*.ly"))
 
 

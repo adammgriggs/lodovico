@@ -2,7 +2,7 @@
 training data, and known image licences.
 
 A class listed here can be stored on a project even when the reader has not
-been trained to find it. The owner can still add that symbol by hand.
+been trained to find it. The user can still add that symbol by hand.
 
 The symbol classes follow the MEI mensural module (MEI 5): each class names
 the MEI element and attributes it corresponds to, so tagged symbols can later
@@ -126,7 +126,7 @@ LICENCES: dict[str, dict] = {
             "commercial": False, "attribution": True},
     "InC-EDU": {"name": "In Copyright - Educational Use Permitted",
                 "url": "http://rightsstatements.org/vocab/InC-EDU/1.0/", "commercial": False, "attribution": True},
-    "owner": {"name": "Owner's own material", "url": "", "commercial": True, "attribution": False},
+    "owner": {"name": "Private material", "url": "", "commercial": True, "attribution": False},
     "unknown": {"name": "Unknown", "url": "", "commercial": None, "attribution": True},
 }
 

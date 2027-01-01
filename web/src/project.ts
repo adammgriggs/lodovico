@@ -658,7 +658,7 @@ export async function useProfile(profileId: string) {
 }
 
 /**
- * Copy the profile this project uses, under the name the owner typed, and
+ * Copy the profile this project uses, under the name the user typed, and
  * point the project at the copy. Later adaptation writes only to that copy.
  */
 export async function copyAndUseProfile(name: string): Promise<boolean> {

@@ -1,4 +1,4 @@
-# Importing editions (owner transcriptions)
+# Importing editions (private transcriptions)
 
 `lodovico.editions` reads a modern edition and turns it back into a mensural voice. It is used
 as training data and as a check on our readings. An edition is evidence, never ground truth:
@@ -7,7 +7,7 @@ it can contain editorial choices and slips, and the alignment keeps the two apar
 ## Formats
 
 MuseScore `.mscx` (uncompressed) and `.mscz` (zipped), in the MuseScore 3 and 4 formats, and
-LilyPond `.ly` (the owner's authoritative editions; MuseScore is only data entry). MusicXML will
+LilyPond `.ly` (the project author's authoritative editions; MuseScore is only data entry). MusicXML will
 follow.
 
 The input is untrusted:
@@ -41,7 +41,7 @@ first voice only:
   `!` and `?` force one);
 * `\header` title and composer (strings and markups).
 
-**The owner's tags.** `\sa`, `\rpt`, `\ligOn`, `\ligOff` are the owner's own definitions, so
+**The editor's tags.** `\sa`, `\rpt`, `\ligOn`, `\ligOff` are the editor's own definitions, so
 where each belongs is read from its definition when the file has one:
 
 | definition | the tag goes with |
@@ -66,10 +66,10 @@ limits: 5 MB, 1 000 000 tokens, nesting 100 deep (also stops a variable that use
 `LimitExceeded`, never another exception; the reader is fuzzed with LilyPond fragments and with
 random bytes (`tests/test_lilypond.py`).
 
-Check on real music: the owner's 8-voice Iubilemus edition written out as LilyPond (relative
+Check on real music: the 8-voice Iubilemus edition written out as LilyPond (relative
 mode, tags as post-events) and read back gives all 2363 events exactly (measure, onset, value,
 pitch spelling, ties, tags), and the same alignment with the 1597 partbooks as the `.mscz`.
-The file stays with the owner's material, not in git.
+The file stays with the private material, not in git.
 
 ## From modern to mensural values
 
@@ -85,14 +85,14 @@ The file stays with the owner's material, not in git.
   * Rests inside one measure are kept as they are.
   * MuseScore's `measure` rests are read at their written length. Its multi-measure rest
     boxes are skipped, because they only display measures that are also in the file.
-* **The owner's accidental tags** (staff text on the note):
+* **The editor's accidental tags** (staff text on the note):
   * `\sa` means printed in the source. MEI: `<accid accid="s" accid.ges="s"/>`, the
     diplomatic accidental.
   * `\rpt` means implied by repetition. MEI: `<accid accid.ges="s" func="edit" type="repetition"/>`,
     editorial and sounding only.
   * No tag means editorial or uncertain. MEI: `<accid accid.ges="…" func="edit" type="untagged"/>`,
     and the note is flagged `ACCIDENTAL_UNTAGGED`.
-  * **Restatements.** MuseScore is the owner's data entry only (their LilyPond files are the
+  * **Restatements.** MuseScore is data entry only (their LilyPond files are the
     real editions), and it writes an accidental again in every bar. So an untagged accidental
     whose note restates a `\sa` or `\rpt` one is no claim about the source: it is neither a
     source nor an editorial accidental. MEI: `type="restatement"`, flagged
@@ -164,8 +164,8 @@ and `score.mscx`, with `<museScore version="3.02">`. It is one staff, with:
 * a time signature taken from the mensuration (C and cut-C become 2/1, one breve to a bar;
   O becomes 3/1);
 * a key signature taken from the reading's signature flats or sharps;
-* the notes and rests. A minim is a half note (the usual 1:2 reduction for late-16th-century
-  music). **Breves, longs and maximas are written as MuseScore's own `breve`, `long` and
+* the notes and rests. A minim is a half note (the usual 1:2 reduction for these printed
+  mensural parts). **Breves, longs and maximas are written as MuseScore's own `breve`, `long` and
   `maxima` values**, not as tied whole notes, so a breve stays one note. MuseScore 3.6.2
   opens these and displays them. A note longer than a bar is given a longer bar rather than
   being split.

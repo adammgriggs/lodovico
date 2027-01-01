@@ -15,8 +15,8 @@ line, and writes down a sequence of signs. Each sign is named only by what it
 looks like and where it sits on the staff: a minim on the middle line, a C clef
 on the second line, a barline. It does not, by itself, decide the sounding pitch
 or how long the note is in the mensural count. A second step does that, using
-the same pitch rules and the same late-16th-century duration rules Lodovico
-already uses for everything else.
+the same pitch rules and the same duration rules of the `late16` profile
+that Lodovico already uses for every print.
 
 That split — first the ink, then the musical meaning — is the one described in
 the published work of Jorge Calvo-Zaragoza and colleagues (a recurrent network
@@ -97,7 +97,10 @@ run. About one quarter of each batch in this second stage came from 12 real
 printed strips labelled by hand. The other three quarters came from 7,200
 synthetic strips in the default style. Four real strips were kept aside for
 checking, and three more from other prints were added as a further check.
-None of these seven real strips was used for training. The real scans and their
+None of these seven real strips was used for training. The training and
+checking staves come from printed partbooks of 1539 to 1616. The three
+further test strips come from Morales 1546, Marenzio 1584 and Mussi 1620.
+The books are listed in [SOURCES.md](SOURCES.md). The real scans and their
 labels are held privately and are not distributed with Lodovico.
 
 Training tools can also draw new synthetic staves with `tools/symbols/synth.py`

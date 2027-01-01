@@ -9,7 +9,17 @@ musician check and correct that reading, then export it for MuseScore.
 The present scope is printed partbooks and choirbooks in white mensural
 notation. Handwritten manuscripts are out of scope for now.
 
-**Rights:** private and unpublished. All rights reserved by the project owner.
+The whole-staff reader was trained and checked on real printed staves from
+1539 to 1616: Arcadelt 1539, Gombert 1541, Susato 1544, Buus 1547, Bendusi
+1553, Lasso 1570, Lechner 1576, Phalèse's *Chorearum molliorum collectanea*
+1583, Phalèse's *Musica divina* 1583, Regnart 1590, Hassler 1599, Haussmann
+1602, Raverii 1608 and Praetorius 1616. Three further test strips come from
+Morales 1546, Marenzio 1584 and Mussi 1620. The symbol-box reader was trained
+on synthetic staves and tested on the Gabrieli 1597 page and Petrucci 1504
+pages. Staff finding is measured on Gabrieli 1597 and Petrucci 1504 pages.
+The books, with printers and libraries, are listed in [docs/SOURCES.md](docs/SOURCES.md).
+
+**Rights:** private and unpublished. All rights reserved by the project author.
 No licence has been chosen yet, so none is granted. See [NOTICE-RIGHTS.md](NOTICE-RIGHTS.md).
 
 A plain-language map of the code is in [CODEBASE_MAP.md](CODEBASE_MAP.md). A
@@ -382,10 +392,29 @@ activate the environment and run `lodovico serve --open`.
 Lodovico is still changing quickly. After one last manual install from
 GitHub, the screens can offer a newer copy.
 
-On Windows, in PowerShell, with the environment `$HOME\Documents\lodovico-env`:
+These are the folders the install steps create. If you put the environment
+somewhere else, use your own folder.
+
+On Windows, in PowerShell:
 
 ```powershell
-$HOME\Documents\lodovico-env\Scripts\Activate.ps1
+& "$HOME\Documents\lodovico-env\Scripts\Activate.ps1"
+pip install --upgrade https://github.com/adammgriggs/lodovico/archive/refs/heads/main.zip
+lodovico serve --open
+```
+
+On a Mac, in Terminal:
+
+```bash
+source ~/Documents/lodovico-env/bin/activate
+pip install --upgrade https://github.com/adammgriggs/lodovico/archive/refs/heads/main.zip
+lodovico serve --open
+```
+
+On Linux, in Terminal:
+
+```bash
+source ~/lodovico-env/bin/activate
 pip install --upgrade https://github.com/adammgriggs/lodovico/archive/refs/heads/main.zip
 lodovico serve --open
 ```
@@ -563,14 +592,23 @@ checked against the MEI 5.1 schema. `lodovico.editions` imports MuseScore editio
 source (`docs/EDITIONS.md`). The tools are `tools/pitch_page.py`, `tools/voice_page.py` and
 `tools/align_edition.py`; there is no command or screen for them yet.
 
-### Durations (late-16th-century profile)
+### Durations (`late16` profile)
 
 `lodovico.rhythm.read_voice(tokens, mensuration, profile="late16", settings={...})` turns a
 voice's symbols into exact durations in minims. Use `lodovico.rhythm.from_symbols` to turn the
-recognised symbols of a staff into tokens. Only the late-16th-century profile (c. 1570-1615:
-Gabrieli, Gardano) is built. Anything outside it gets no value and a flag for review; nothing
-is guessed. Contested points (B S S B, minor colour, a bare 3, cut C) are settings per source,
-and Lodovico flags each spot where the setting changes the values.
+recognised symbols of a staff into tokens.
+
+The rhythm engine has one built profile. Its id is `late16`, and it is written from
+late-16th-century practice (the rules in Apel). Lodovico uses that profile for every
+print, including the mid-century prints above: they use the same signs and note values.
+Where practice differs (B S S B, minor colour, a bare 3, cut C), the choice is a setting
+for each source, and Lodovico flags each spot where the setting changes the values.
+
+Signs and practices the profile does not cover get no value and a flag for review.
+Nothing is guessed. That includes perfect prolation, cut O, a reversed C, perfect modus
+or maximodus, half-coloration, maxima rests, and the other cases listed in
+`docs/RHYTHM_LATE16.md`. The names `mid16`, `late15` and `early15` are placeholders:
+they read nothing yet.
 
 The rules with their Apel page references are in `docs/RHYTHM_LATE16.md`. Run
 `python tools/rhythm_page.py` to read the 1597 Gabrieli eval page. There is no command or
@@ -599,7 +637,7 @@ photograph from the Austrian National Library of Giovanni Gabrieli's *Sacrae
 Symphoniae* (1597). Credit the Austrian National Library; commercial use is
 unconfirmed (treated as non-commercial in datasets).
 `onb/gabrieli_ss1597_c32.SOURCE.json` records the source, the checksums and how
-the page was made. See `docs/CROSS_COPY_GABRIELI_1597.md`.
+the page was made.
 
 The Frottole pages in `tests/fixtures/bsb/` come from the Bayerische
 Staatsbibliothek's IIIF manifest
@@ -622,8 +660,14 @@ python tools/eval_staff.py      # staff detection against the hand-marked pages
 python tools/symbols/eval_symbols.py src/lodovico/symbols/models/symbols-1.onnx   # symbol model on the eval pages
 pip install -e ".[train]" && python tools/symbols/train.py RUN_DIR   # re-train the symbol model (docs/SYMBOL_MODEL.md)
 python tools/symbols/make_default_strips.py --out ../lodovico-data/default-v1 --n 1800 --seed 5001   # default style; LilyPond 2.26
-python tools/cross_copy.py PDF MANIFEST --pairs 27:32   # is one scan derived from another?
+python tools/cross_copy.py PDF MANIFEST --pairs 1:1   # is one scan derived from another?
 ```
+
+Some checks use private files that are not in the repository. Set these only when you have those files:
+
+* `LODOVICO_PRIVATE_FIXTURES`: folder of private editions, scans and rhythm cases. Tests that need them skip when it is unset or the file is missing.
+* `LILYPOND`: path to LilyPond 2.26, if it is not on the command path.
+* `LODOVICO_SCREENSHOTS`: folder for optional browser-test screenshots. If unset, they go to a temporary folder.
 
 Code layout (`src/lodovico/`): `sniff` (file types by content), `limits`,
 `worker` (helper processes), `imaging` (decoding, runs in the helper),

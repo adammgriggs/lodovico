@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn one of the owner's LilyPond facsimile transcriptions into a label.
+"""Turn one hand-checked LilyPond facsimile transcription into a label.
 
     python tools/symbols/convert_transcription.py FILE.ly [--strip ID] [--strips-dir DIR]
            [--out DIR] [--no-copy] [--no-render] [--lilypond lilypond]
@@ -20,19 +20,19 @@ What it does, step by step
      - the key signature gets no token, and the custos is not labelled;
      - the clef token names the clef and its line as printed;
      - a printed barline or double bar is labelled, as in the other strips;
-     - an accidental is labelled only when it is actually printed: the owner
+     - an accidental is labelled only when it is actually printed: the transcription
        forces it with ! or marks it with \\sa, or LilyPond itself prints it.
        A flat or sharp supplied by the key signature gets no token, nor does a
        repeat of a flat or sharp already in force on the same staff position.
    Signs the reader's vocabulary has no class for (such as a signum
    congruentiae) are reported and left out.
-4. Writes the label as <strip>.owner.json next to the strip's own .json,
+4. Writes the hand-checked label as <strip>.owner.json next to the strip's own .json,
    in the same format, and never touches the original .json.
 5. Lists every difference between the new label and the existing one.
 6. Renders the .ly with LilyPond and makes <name>-check.png in the output folder: the scan
    strip on top, the render below, scaled so the staves are the same size.
 
-A manual \\break is only a layout break in the owner's LilyPond render.
+A manual \\break is only a layout break in the LilyPond render.
 It is ignored for labelling: the whole file becomes one strip and one label.
 
 The converter reads the LilyPond music itself, so a label can be written without
@@ -332,7 +332,7 @@ def parse(text: str) -> dict:
             word = m.group(0)
             j = i + len(word)
             if word == "\\sa":
-                # The owner marks a printed source accidental with \\sa before the note.
+                # The transcription marks a printed source accidental with \\sa before the note.
                 pending_sa = True
                 i = j
                 continue
@@ -509,7 +509,7 @@ def tokens_for(parsed: dict) -> tuple[list[str], list[str]]:
         if parsed.get("mensural"):
             current = supplied
         printed = None
-        # Mark an accidental only when the owner forces it (! or \sa), or when
+        # Mark an accidental only when the transcription forces it (! or \sa), or when
         # LilyPond would print it. Under \cadenzaOn an accidental lasts for
         # the rest of the staff on that letter and octave.
         if ev["force"] in ("!", "?") or ev.get("sa"):
@@ -517,7 +517,7 @@ def tokens_for(parsed: dict) -> tuple[list[str], list[str]]:
         elif ev["acc"] != current:
             printed = ev["acc"]
         # Suggested accidentals never represent a printed sign, unless the
-        # owner explicitly marks this same note with ! or \sa.
+        # the transcription explicitly marks this same note with ! or \sa.
         if ev.get("suggested") and ev["force"] != "!" and not ev.get("sa"):
             printed = None
         if printed is not None:
@@ -543,7 +543,7 @@ def render(ly: Path, work: Path) -> Path | None:
     clean = strip_comments(text)
     source = ly
     if re.search(r"\\break\b", clean):
-        # The owner's \break only wraps his render. Render a temporary copy
+        # A manual \break only wraps the render. Render a temporary copy
         # as one long line, because the whole transcription is one strip.
         text = re.sub(r"%\{.*?%\}|%[^\n]*|\\break\b",
                       lambda m: " " if m.group(0) == r"\break" else m.group(0),
@@ -552,7 +552,7 @@ def render(ly: Path, work: Path) -> Path | None:
         source = work / "single-line.ly"
         source.write_text(text, encoding="utf-8")
     if re.search(r"\\sa\b", clean) and not re.search(r"\bsa\s*=", clean):
-        # Define the owner's source-accidental marker only in the temporary
+        # Define the source-accidental marker only in the temporary
         # render copy, leaving the stored transcription as he wrote it.
         definition = "sa = #(define-music-function (music) (ly:music?) music)\n"
         text = definition + text

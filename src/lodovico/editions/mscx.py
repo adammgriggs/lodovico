@@ -2,7 +2,7 @@
 
 Only what a single mensural voice needs is read: per measure, the notes and rests of the
 first voice of each staff, with their written duration, pitch (MIDI number and tonal pitch
-class), printed accidental, ties, and the staff texts placed on them (the owner's tags
+class), printed accidental, ties, and the staff texts placed on them (the editor's tags
 ``\\sa`` and ``\\rpt``). Everything else is ignored; anything unexpected is reported in
 ``warnings``, never guessed.
 

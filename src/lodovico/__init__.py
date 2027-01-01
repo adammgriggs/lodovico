@@ -1,6 +1,6 @@
 """Lodovico: optical music recognition for early printed white mensural music.
 
-Copyright (c) 2026 the Lodovico project owner. All rights reserved.
+Copyright (c) 2026 the Lodovico project author. All rights reserved.
 Private and unpublished. No licence is granted yet.
 """
 

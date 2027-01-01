@@ -1,7 +1,7 @@
-"""Orientation scorecard: the fixture pages (and, if given, every page of an owner PDF) at 100, 85,
+"""Orientation scorecard: the fixture pages (and, if given, every page of a private PDF) at 100, 85,
 70 and 50 % size, upright and turned. Counts right / unsure / wrong; 'wrong' must stay 0.
 
-Usage: python tools/eval_orientation.py [OWNER_PDF]
+Usage: python tools/eval_orientation.py [PDF]
 """
 import sys, subprocess, tempfile, glob
 from pathlib import Path

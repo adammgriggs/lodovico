@@ -32,7 +32,7 @@ def test_every_tagged_rest_is_recognised_by_shape():
 
 
 def test_semiminim_rest_is_not_a_minim_rest():
-    # the model says minim rest; the flag says semiminim (owner review t72u)
+    # the model says minim rest; the flag says semiminim (hand check)
     for s, sh in _rests():
         if s["cls"] == "rest.semiminima":
             assert classify(sh, "rest.minima")[0] == "rest.semiminima"

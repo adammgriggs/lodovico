@@ -123,12 +123,12 @@ def run(edition, parts, out, marks_path=None, title="Untitled", scale=1.6, notes
     out.mkdir(parents=True, exist_ok=True)
     marks = json.loads(Path(marks_path).read_text()) if marks_path else []
     voices = voices or list(spec)
-    reads, owner_of = {}, {}
+    reads, voices_on = {}, {}
     for v in voices:
         for page, staves in spec[v]:
             if page not in reads:
                 reads[page] = read_page(base / page, sess, card, title, v)
-            owner_of.setdefault(page, []).append((v, staves))
+            voices_on.setdefault(page, []).append((v, staves))
     spots = {p: [] for p in reads}            # page -> [(si, box or None, x, style, text, mark n)]
     found = []
     summary = {}
@@ -214,7 +214,7 @@ def run(edition, parts, out, marks_path=None, title="Untitled", scale=1.6, notes
             ys = st["line_ys_at"](x_mid)
             geo.append((ys[0], ys[4], st["space"]))
         used = {}
-        for v, staves in owner_of[page]:
+        for v, staves in voices_on[page]:
             for i, st in enumerate(r["voice"]["staves"]):
                 if staves == "all" or st["n"] in staves:
                     used[i] = v
@@ -309,7 +309,7 @@ def run(edition, parts, out, marks_path=None, title="Untitled", scale=1.6, notes
         img = Image.alpha_composite(img.convert("RGBA"), over).convert("RGB")
         # header: title, legend, numbered spots on this page
         vs = ", ".join(f"{v} ({'staff ' + ','.join(map(str, s)) if s != 'all' else 'all staves'}; agreement {summary[v]:.3f})"
-                       for v, s in owner_of[page])
+                       for v, s in voices_on[page])
         lines = [f"{page}: {vs}"]
         if notes and page in notes:
             lines.append(notes[page])

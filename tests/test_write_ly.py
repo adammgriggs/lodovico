@@ -50,15 +50,12 @@ def _clef(shape="G", line=2):
 
 
 def _lilypond_bin():
-    env = os.environ.get("LODOVICO_LILYPOND") or ""
+    env = os.environ.get("LILYPOND") or os.environ.get("LODOVICO_LILYPOND") or ""
     if env and Path(env).exists():
         return env
     found = shutil.which("lilypond")
     if found:
         return found
-    fallback = Path("lilypond")
-    if fallback.exists():
-        return str(fallback)
     tmp = Path("/tmp/lilypond-bin/lilypond-2.26.0/bin/lilypond")
     if tmp.exists():
         return str(tmp)

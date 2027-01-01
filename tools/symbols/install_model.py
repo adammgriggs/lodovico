@@ -54,7 +54,7 @@ def main(argv=None):
         "classes": CLASSES, "threshold": a.threshold,
         "training": {
             "data": "synthetic strips only (tools/symbols/synth.py: Bravura glyphs, OFL; Cormorant Garamond lyrics, "
-                    "OFL; our own drawing code and degradations). No real page, no IMSLP page and no owner file "
+                    "OFL; our own drawing code and degradations). No real page, no IMSLP page and no private file "
                     "was used for training.",
             "synth_sha256": hashlib.sha256(synth_src).hexdigest(),
             "steps": step, "batch": 16, "strip_width": 512, "optimizer": "AdamW, one-cycle lr 2e-3",

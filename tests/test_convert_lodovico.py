@@ -1,4 +1,4 @@
-"""Labels from a tiny synthetic .lodovico transcription. No owner scans."""
+"""Labels from a tiny synthetic .lodovico transcription. No private scans."""
 from __future__ import annotations
 
 import io

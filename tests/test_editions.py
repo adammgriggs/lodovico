@@ -1,9 +1,10 @@
-"""Edition import (MuseScore): ties, rests across barlines, the owner's accidental tags,
+"""Edition import (MuseScore): ties, rests across barlines, the editor's accidental tags,
 hostile input, MEI output and the alignment with a reading of the source."""
 from __future__ import annotations
 
 import io
 import json
+import os
 import sys
 import zipfile
 from fractions import Fraction as Fr
@@ -18,7 +19,16 @@ from lodovico.editions.align import align
 from lodovico.editions.mensural import rest_parts, spell
 
 ROOT = Path(__file__).resolve().parents[1]
-OWNER = Path("$LODOVICO_PRIVATE_FIXTURES/editions/70f2b296802a2982c21f38db537fb5a2ed21dce103e77ea2d143f5711557ce2a.mscx")
+
+
+def _private_file(*parts: str) -> Path:
+    root = os.environ.get("LODOVICO_PRIVATE_FIXTURES")
+    if not root:
+        return Path()
+    return Path(root).joinpath(*parts)
+
+
+EDITION = _private_file("editions", "70f2b296802a2982c21f38db537fb5a2ed21dce103e77ea2d143f5711557ce2a.mscx")
 
 TPC = {("c", 0): 14, ("d", 0): 16, ("e", 0): 18, ("f", 0): 13, ("g", 0): 15, ("a", 0): 17, ("b", 0): 19,
        ("f", 1): 20, ("c", 1): 21, ("b", -1): 12}
@@ -114,7 +124,7 @@ def test_rest_parts():
     assert rest_parts(Fr(1), Fr(3)) == [Fr(1), Fr(2)]
 
 
-def test_owner_accidental_tags_and_mei():
+def test_editor_accidental_tags_and_mei():
     v = to_voice(read_mscx(score([
         note("f", "half", alter=1, text="\\sa", printed="accidentalSharp") + note("f", "half", alter=1, text="\\rpt"),
         note("c", "half", octave=5, alter=1, printed="accidentalSharp") + note("b", "half", alter=-1, text="\\sa"),
@@ -251,9 +261,9 @@ def test_rests_regrouped_count_with_the_agreements():
     assert "rests_regrouped" not in [p["class"] for p in a2["pairs"]] and a2["agreement"] < 1.0
 
 
-@pytest.mark.skipif(not OWNER.is_file(), reason="the owner's edition is not on this machine")
-def test_owner_edition_iubilemus_against_gabrieli():
-    ed = read_edition(OWNER)
+@pytest.mark.skipif(not EDITION.is_file(), reason="the hand-checked edition is not on this machine")
+def test_private_edition_iubilemus_against_gabrieli():
+    ed = read_edition(EDITION)
     v = to_voice(ed, title="Iubilemus singuli")
     s = v["stats"]
     assert (s["notes_in"], s["rests_in"], s["measures"]) == (240, 51, 157)
@@ -262,7 +272,7 @@ def test_owner_edition_iubilemus_against_gabrieli():
     assert mei.schema_errors(voice.to_mei(v, title=v["title"])) == []
     sys.path.insert(0, str(ROOT / "tools"))
     import align_edition
-    rep, *_ = align_edition.run(OWNER)
+    rep, *_ = align_edition.run(EDITION)
     s1, s9 = rep["staves"]
     assert s1["agreement"] == 1.0 and s1["edition_span"][0] == 1
     assert s9["agreement"] == 1.0 and s9["counts"].get("final_long_shortened") == 1
@@ -363,11 +373,11 @@ def test_ligature_membership_in_the_alignment():
     assert align(rd2, ed)["ligatures"][0]["result"] == "differ"
 
 
-IUB = Path("$LODOVICO_PRIVATE_FIXTURES/editions/iubilemus/iubilemus_score.mscz")
+IUB = _private_file("editions", "iubilemus", "iubilemus_score.mscz")
 
 
-@pytest.mark.skipif(not IUB.is_file(), reason="the owner's Iubilemus score is not on this machine")
-def test_owner_iubilemus_accidentals_and_ligatures():
+@pytest.mark.skipif(not IUB.is_file(), reason="the private Iubilemus score is not on this machine")
+def test_private_iubilemus_accidentals_and_ligatures():
     ed = read_edition(IUB)
     names = {s["name"]: sid for sid, s in ed.staves.items()}
     want = {"Cantus": (6, 7, 3, 0), "Altus": (7, 7, 2, 1), "Bassus": (2, 2, 0, 1), "Sextus": (3, 0, 0, 0)}

@@ -1,7 +1,7 @@
 """Write a LilyPond file from a voice reading.
 
 This module is a translator. It asks ``meaning.from_voice`` what the signs say,
-then writes that reading in the owner's mensural house style: original note
+then writes that reading in the mensural house style: original note
 values, relative pitches, Petrucci note heads, and no modern bars unless the
 source printed one.
 

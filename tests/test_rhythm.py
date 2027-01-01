@@ -235,7 +235,7 @@ def test_gabrieli_page_tool(tmp_path):
 
 
 def test_gabrieli_corrections_regression():
-    """Owner reviews t71u/t72u: two fusae on staff 1, two semiminim rests on staff 9."""
+    """Hand checks: two fusae on staff 1, two semiminim rests on staff 9."""
     syms = json.loads((ROOT / "tests/fixtures/symbols/symbols.json").read_text(encoding="utf-8"))[
         "pages"]["onb/gabrieli_ss1597_c32.jpg"]["symbols"]
     by_x = {(round(s["box"][0]), s["box"][1] < 300): s["cls"] for s in syms}
@@ -249,8 +249,8 @@ def test_gabrieli_corrections_regression():
     assert s1["total_minims"] == "26" and s9["total_minims"] == "40"
 
 
-def test_gabrieli_owner_verified_reading():
-    """Owner t75u: staff 1 = 26 minims, staff 9 = 40 minims; the syncopations are written, not errors."""
+def test_gabrieli_hand_checked_reading():
+    """Hand check: staff 1 = 26 minims, staff 9 = 40 minims; the syncopations are written, not errors."""
     sys.path.insert(0, str(ROOT / "tools"))
     import rhythm_page as rp
     path = ROOT / "tests/fixtures/rhythm/gabrieli_c32_verified.json"
@@ -285,7 +285,7 @@ def test_unreadable_then_breve_and_semibreve_rest_still_imperfects():
 
 def test_black_minim_read_as_semiminim_in_late16_but_not_in_minor_colour():
     """Iubilemus partbooks: the model's 'coloured minim' is the semiminim's shape (filled head, no
-    flag); every one of the 40 aligned with the owner's edition is a semiminim there."""
+    flag); every one of the 40 aligned with the hand-checked edition is a semiminim there."""
     def s(cls, x):
         return {"cls": cls, "box": [x, 0, 8, 30]}
     syms = [s("note.minima.colored", 10), s("note.minima.colored", 20), s("note.minima", 30)]

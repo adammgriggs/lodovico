@@ -3,7 +3,7 @@
 **Status (2026-12-01):** steps 1 to 3 are done, except the classical baseline. The first
 model and its figures are in `docs/SYMBOL_MODEL.md`.
 
-Private, all rights reserved by the project owner. Clean-room: no code, models or data
+Private, all rights reserved by the project author. Clean-room: no code, models or data
 from Audiveris or Aruspix (including the DDMAL and jeschkies forks) are looked at or used.
 
 ## 1. What it has to do
@@ -28,12 +28,12 @@ silently.
 |---|---|---|
 | BSB Frottole pages (IIIF, PDM-1.0) | train and eval | allowed; 4 fixture pages |
 | IMSLP | none; link only | not used |
-| Owner-private files (e.g. the canzon partbooks) | none; tests only, kept outside git | never |
+| Private files (e.g. the canzon partbooks) | none; tests only, kept outside git | never |
 | A page of unknown licence | none | removed from the fixtures |
 | JRP, SEILS (non-commercial) | none | not used |
 | MODE | none | deferred |
 
-There are no large tagged sets. The owner can tag some himself later, in the existing UI
+There are no large tagged sets. A user can tag some later, in the existing UI
 (region kind *symbol* plus a class). `lodovico dataset` exports only drawn or accepted
 regions with a recorded licence. It splits by source and freezes the split in `SPLIT.json`.
 
@@ -53,7 +53,7 @@ regions with a recorded licence. It splits by source and freezes the split in `S
   without a note.
 
 This set is for **evaluation**. It is far too small to train on. Training data will come
-from synthetic pages (section 5) and, later, the owner's tagging.
+from synthetic pages (section 5) and, later, hand tagging.
 
 ## 4. The detector
 
@@ -105,11 +105,11 @@ small.
     flags, clefs, signs;
   * spacing and stem rules like those of the prints;
   * line breaks, ink spread and thinning, broken lines, curvature, tilt, paper texture,
-    show-through, blur, JPEG artefacts and binarisation like the BSB scans.
+    show-through, blur, JPEG artefacts and binarisation like the BSB scans and other online scans.
 * **Default style.** `tools/symbols/make_default_strips.py` engraves modal melodies
   with LilyPond 2.26, and `tools/symbols/degrade_strips.py` ages them. See
   [REBUILD_TRAINING.md](REBUILD_TRAINING.md).
-* **Real pages.** The allowed sources above. The detector suggests symbols, the owner
+* **Real pages.** The allowed sources above. The detector suggests symbols, the user
   accepts them, and accepted symbols are added to training. The frozen eval pages are
   never used to train.
 * **Check against overfitting.** Results are reported per print. The Gabrieli eval page
@@ -144,12 +144,12 @@ form as `tools/eval_staff.py`.
    against the baseline. *(Done, without the baseline: `symbols-1`.)*
 4. Pitch from line positions; the MEI output of notes, rests and clefs (still
    diplomatic).
-5. Fine-tuning on owner-tagged pages, and the rules for mensural reading.
+5. Fine-tuning on hand-tagged pages, and the rules for mensural reading.
 
-## 8. Owner's answers (2026-12-01)
+## 8. Project decisions
 
-1. Start with BSB public-domain pages, synthetic data and the owner pages that are allowed.
+1. Start with BSB public-domain pages, synthetic data and the private pages that are allowed.
 2. Priority sources are pending; Petrucci and Gardano prints are assumed first.
-3. Model files may go in the private repo when small (under 20 MB); otherwise Git LFS or
-   outside the repo, after asking. `symbols-1` is 1.2 MB.
+3. Model files may go in the repository when small (under 20 MB); otherwise Git LFS or
+   outside the repository. `symbols-1` is 1.2 MB.
 4. Unsure rests stay unsure in the eval set.

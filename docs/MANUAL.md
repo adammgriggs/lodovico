@@ -29,10 +29,27 @@ file you can copy or back up, save the project as a `.lodovico` file.
 Lodovico is still changing quickly. A temporary updater can fetch a newer
 copy from GitHub. You only need one last manual install.
 
+These are the folders the install steps create. If you put the environment
+somewhere else, use your own folder.
+
 On Windows, in PowerShell:
 
 ```powershell
-.\lodovico-env\Scripts\Activate.ps1
+& "$HOME\Documents\lodovico-env\Scripts\Activate.ps1"
+pip install --upgrade https://github.com/adammgriggs/lodovico/archive/refs/heads/main.zip
+```
+
+On a Mac, in Terminal:
+
+```bash
+source ~/Documents/lodovico-env/bin/activate
+pip install --upgrade https://github.com/adammgriggs/lodovico/archive/refs/heads/main.zip
+```
+
+On Linux, in Terminal:
+
+```bash
+source ~/lodovico-env/bin/activate
 pip install --upgrade https://github.com/adammgriggs/lodovico/archive/refs/heads/main.zip
 ```
 
@@ -46,7 +63,23 @@ If an update fails, the banner shows a plain error. Your project is not
 changed. To try again by hand:
 
 ```powershell
-.\lodovico-env\Scripts\Activate.ps1
+& "$HOME\Documents\lodovico-env\Scripts\Activate.ps1"
+pip install --upgrade https://github.com/adammgriggs/lodovico/archive/refs/heads/main.zip
+lodovico serve --open
+```
+
+On a Mac:
+
+```bash
+source ~/Documents/lodovico-env/bin/activate
+pip install --upgrade https://github.com/adammgriggs/lodovico/archive/refs/heads/main.zip
+lodovico serve --open
+```
+
+On Linux:
+
+```bash
+source ~/lodovico-env/bin/activate
 pip install --upgrade https://github.com/adammgriggs/lodovico/archive/refs/heads/main.zip
 lodovico serve --open
 ```
@@ -59,22 +92,31 @@ The screens run in your usual web browser. Nothing is sent off this
 computer. A small program stays running in a window, and only this
 computer can talk to it.
 
+These are the folders the install steps create. If you put the environment
+somewhere else, use your own folder.
+
 On Windows, in PowerShell:
 
 ```powershell
-.\lodovico-env\Scripts\Activate.ps1
+& "$HOME\Documents\lodovico-env\Scripts\Activate.ps1"
 lodovico serve --open
 ```
 
 On a Mac, in Terminal:
 
 ```bash
-source lodovico-env/bin/activate
+source ~/Documents/lodovico-env/bin/activate
 lodovico serve --open
 ```
 
-Run that from the folder where you created `lodovico-env` (see the
-README). Leave the window open while you work. To stop, click the
+On Linux, in Terminal:
+
+```bash
+source ~/lodovico-env/bin/activate
+lodovico serve --open
+```
+
+Leave the window open while you work. To stop, click the
 window and press Ctrl+C.
 
 If the browser does not open, copy the link that was printed. It looks
@@ -548,7 +590,7 @@ Training does not replace the installed reader unless you pass `--install`.
 | [CORRECTIONS.md](CORRECTIONS.md) | Correcting a symbol, and what is stored |
 | [PROJECT_FILE.md](PROJECT_FILE.md) | What is inside a `.lodovico` file |
 | [EDITIONS.md](EDITIONS.md) | Bringing in a MuseScore or LilyPond edition |
-| [RHYTHM_LATE16.md](RHYTHM_LATE16.md) | How late-16th-century note values are read |
+| [RHYTHM_LATE16.md](RHYTHM_LATE16.md) | How note values are read with the `late16` profile |
 | [SYMBOL_MODEL.md](SYMBOL_MODEL.md) | How the symbol model is doing, in figures |
 | [STAFF_CTC.md](STAFF_CTC.md) | The whole-staff reader, and adapting a project |
 | [REBUILD_TRAINING.md](REBUILD_TRAINING.md) | Make default-style training strips, train the reader, and score it |

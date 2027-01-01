@@ -26,7 +26,7 @@
   per accidental (`unheeded`: a set of accidental ids) or for all (`heed_accidentals`), and
   the person's own choice on one accidental (`user_heeded` on the symbol, F in the screens)
   wins over both.
-* The owner can also say whether one accidental is part of the key signature
+* The user can also say whether one accidental is part of the key signature
   (`user_key_signature` on the symbol). True: it enters the signature for its letter, even
   when the automatic rules would not. False: it is never part of the signature, and it acts
   as a source accidental on the note that follows, even when it stands before the first
@@ -201,13 +201,13 @@ def read_staff_pitches(symbols: list[dict], line_ys_at, space: float, gray=None,
                 it["user_heeded"] = s["user_heeded"]
             if s.get("intent") == "emendation":
                 it["editorial"] = True
-            # The owner's choice for this one accidental. True means "this is a
+            # The user's choice for this one accidental. True means "this is a
             # key signature". False means "this is not". Anything else means
             # follow the automatic reading below.
-            owner_sig = s.get("user_key_signature")
-            if isinstance(owner_sig, bool):
-                it["user_key_signature"] = owner_sig
-            if owner_sig is True and cur_clef is not None and c != "accid.natural":
+            user_sig = s.get("user_key_signature")
+            if isinstance(user_sig, bool):
+                it["user_key_signature"] = user_sig
+            if user_sig is True and cur_clef is not None and c != "accid.natural":
                 # Put this accidental into the signature for its letter, even if
                 # the automatic rules would have refused it (wrong order, a sharp
                 # sitting on the next note, or a sign after the first note).
@@ -219,7 +219,7 @@ def read_staff_pitches(symbols: list[dict], line_ys_at, space: float, gray=None,
                         sig_flats.append(letter)
                 it["role"] = "signature"
                 it["pitch"] = "".join(map(str, name(d)))
-            elif owner_sig is False:
+            elif user_sig is False:
                 # Never treat it as a signature. It belongs to the note that
                 # follows, even when it stands before the first note of the staff.
                 it["role"] = "source"
@@ -236,7 +236,7 @@ def read_staff_pitches(symbols: list[dict], line_ys_at, space: float, gray=None,
                 # A flat between the clef and the first note is a signature
                 # candidate. If it is not a signature, it must not flatten the
                 # next note as though it were a local accidental. The flag from
-                # the order check stays, so the owner can see the problem.
+                # the order check stays, so the user can see the problem.
                 it["role"] = "unlikely"
             else:
                 it["role"] = "source"

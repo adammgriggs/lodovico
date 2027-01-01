@@ -58,7 +58,7 @@ def _rates(counts: dict) -> dict:
     }
 
 
-def _is_owner_drawn(region) -> bool:
+def _is_user_drawn(region) -> bool:
     origin = region.origin or ""
     return origin == "user" or origin.startswith("user-") or origin == ""
 
@@ -95,7 +95,7 @@ def tally_project(project) -> dict:
                 class_ok[r.cls] += 1
                 class_seen[r.cls] += 1
             continue
-        if _is_owner_drawn(r) and r.status == "confirmed":
+        if _is_user_drawn(r) and r.status == "confirmed":
             counts["missed"] += 1
             if r.cls:
                 class_seen[r.cls] += 1

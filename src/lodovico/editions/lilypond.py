@@ -1,4 +1,4 @@
-"""Read LilyPond files (.ly), the owner's authoritative editions, into the same `Edition` as the
+"""Read LilyPond files (.ly), the project author's authoritative editions, into the same `Edition` as the
 MuseScore reader, so `mensural.to_voice` and the alignment work on them unchanged.
 
 What is read, per staff (first voice only, like the MuseScore reader): notes, rests and chords
@@ -8,9 +8,9 @@ note-name languages nederlands, english, deutsch, italiano/francais, espanol), t
 (modern and mensural styles), time signatures, ``\\partial``, ``\\key`` (for which accidentals the
 edition prints), variables, ``\\new Staff`` with its name, and the header's title and composer.
 
-The owner's tags, read as the MuseScore staff texts are: ``\\sa`` (source accidental), ``\\rpt``
+The editor's tags, read as the MuseScore staff texts are: ``\\sa`` (source accidental), ``\\rpt``
 (implied by repetition), ``\\ligOn`` / ``\\ligOff`` (a ligature bracket; LilyPond's own ``\\[`` and
-``\\]`` mean the same). They are owner-defined, so where each one belongs is taken from its
+``\\]`` mean the same). They are defined by the edition, so where each one belongs is taken from its
 definition when the file has one: a music function (``\\sa cis4``) or a property change
 (``\\once \\override ...``) goes with the next note; a post-event (``-\\markup``, ``-\\tweak``, an
 event function, ``\\[``), and any tag written after ``-``, ``^`` or ``_``, with the note before.
@@ -682,7 +682,7 @@ class Reader:
 
     @staticmethod
     def classify(toks: list[Tok]) -> str:
-        """How an owner tag is defined -> 'next' (goes with the note after it), 'post' (with the
+        """How an edition tag is defined -> 'next' (goes with the note after it), 'post' (with the
         note before) or 'unknown'."""
         if not toks:
             return "unknown"
@@ -993,7 +993,7 @@ class Reader:
             self.tag(v, t)
             return
         if v in ("[", "]"):
-            # Owner files with a MensuralVoice put \[ before the first note of the ligature.
+            # Edition files with a MensuralVoice put \[ before the first note of the ligature.
             if self.mensural_file and v == "[":
                 self.staff().pre_tags.append("\\ligOn")
             elif self.mensural_file and v == "]":
@@ -1688,7 +1688,7 @@ class Reader:
 
 def read_ly(data, *, tag_position: dict | None = None) -> Edition:
     """A LilyPond file (bytes or str) -> Edition. tag_position: {"\\\\sa": "before" | "after", ...}
-    says where an owner tag that the file does not define belongs."""
+    says where an edition tag that the file does not define belongs."""
     note = None
     if isinstance(data, (bytes, bytearray)):
         if len(data) > MAX_BYTES:

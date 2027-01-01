@@ -95,7 +95,9 @@ installed in a very long Windows folder path.
    ```
 
 4. Next time, activate the same environment before you use `lodovico`.
-   Opening a new PowerShell does not keep it activated.
+   Opening a new PowerShell does not keep it activated. `lodovico-env` is
+   the environment folder created during installation. If you created it
+   somewhere else, use your own folder.
 5. If a library fails to load and the folder path is very long, move the
    project somewhere short (for example `C:\Lodovico`) and install again.
 
@@ -119,7 +121,8 @@ installed in a very long Windows folder path.
    If `install-check` says a library did not load, install again from
    this folder rather than mixing in a copy of Python from somewhere else.
 4. Next time, run `source lodovico-env/bin/activate` in a terminal before
-   you use `lodovico`.
+   you use `lodovico`. That folder is the environment created during
+   installation. If you created it somewhere else, use your own folder.
 
 ## Optional tools for training the reader
 

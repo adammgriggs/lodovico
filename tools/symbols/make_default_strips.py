@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Make labelled synthetic staff strips in the default style by rendering mensural lines with LilyPond.
 
-The owner's LilyPond template (mensural staff and voice, Petrucci note heads,
+The house-style LilyPond template (mensural staff and voice, Petrucci note heads,
 facsimile-like spacing) is copied for every line. Each line
 is written as its own \\book so one LilyPond run produces many cropped PNGs.
-Every PNG is then cut into a strip exactly the way the owner's real strips are
+Every PNG is then cut into a strip exactly the way the hand-checked real strips are
 cut (real_strips._gray, real_strips._staves, lodovico.symbols.strips.extract),
 and the label is the list of signs that were drawn, in reading order.
 
@@ -18,7 +18,7 @@ settings give every note roughly the same room.
 After composing a line, vary_stems chooses its stem directions to reflect the
 different habits of old printers. Stem directions are not part of the labels.
 
-Labels follow the rules used for the owner's real strips:
+Labels follow the rules used for the hand-checked real strips:
 * only signs that are drawn are labelled;
 * flats of a key signature at the start are not labelled;
 * an inline accidental is labelled at its own staff position, before its note;
@@ -422,7 +422,7 @@ def rhythm_plan(rng: random.Random, n: int, begins: bool, ends_cadence: bool) ->
             # fusas come in pairs; the second is filled in below
             pass
         choices = [("note.minima", 38), ("note.semiminima", 30), ("note.semibrevis", 18),
-                   ("note.fusa", 16), ("note.brevis", 4)]  # owner asked for more fusae
+                   ("note.fusa", 16), ("note.brevis", 4)]  # more fusae were requested
         if prev == "note.semibrevis":
             # Zarlino: not two or more semiminims straight after a plain semibreve.
             choices = [("note.minima", 45), ("note.semibrevis", 25), ("note.semiminima", 12),
@@ -1244,7 +1244,7 @@ def estimate_width(line: dict) -> float:
 
 
 def make_line(rng: random.Random, idx: int, ligatures: bool = False) -> dict:
-    """Invent a staff line whose width resembles the owner's real strips.
+    """Invent a staff line whose width resembles the hand-checked real strips.
 
     First choose a desired width. One line in ten is a short fragment, one in
     twenty is an especially long line, and the rest are ordinary full lines.
@@ -1296,7 +1296,7 @@ def make_line(rng: random.Random, idx: int, ligatures: bool = False) -> dict:
     return vary_stems(line, idx, ligatures)
 
 
-# Spacing after the owner's template. Every note and rest is written with a
+# Spacing after the house-style template. Every note and rest is written with a
 # duration multiplier, so that its written length becomes one quarter note
 # (a crotchet). LilyPond's proportional notation then gives every sign about
 # the same room, and LilyPond itself still leaves room for accidentals, dots
@@ -1855,7 +1855,7 @@ def main():
         w, h = res
         items.append({"id": sid, "split": "train", "file": f"train/{sid}.png", "tokens": c["tokens"],
                       "width": w, "height": h, "heaviness": c["meta"]["heaviness"]})
-    note = ("LilyPond 2.26.0 synthetic strips in the owner's mensural template. "
+    note = ("LilyPond 2.26.0 synthetic strips in the house-style mensural template. "
             "Strips and labels stay outside git.")
     if a.ligatures:
         note += " Ligatures are wrapped in the bare tokens lig.open and lig.close."

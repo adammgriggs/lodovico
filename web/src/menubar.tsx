@@ -136,7 +136,7 @@ export function MenuBar() {
     { id: "help", label: "Help", items: [
       { label: "Manual", run: () => window.open("/static/manual-placeholder", "_blank") },
       { label: "Shortcuts", run: () => Workspaces.showPane("shortcuts") },
-      { label: "About", run: () => toast("Lodovico reads early printed white mensural music.", "Private project; all rights reserved.", "info") },
+      { label: "About", run: () => toast("Lodovico reads printed white mensural partbooks and choirbooks.", "Handwritten manuscripts are out of scope for now. Private project; all rights reserved.", "info") },
     ] },
   ];
 

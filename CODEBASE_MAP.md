@@ -1,7 +1,8 @@
 # Lodovico codebase map
 
 A one-page index of where things live. Lodovico is a work in progress
-(usable around February 2027). Scope: early printed white mensural music.
+(usable around February 2027). Scope: printed white mensural partbooks and
+choirbooks. Handwritten manuscripts are out of scope for now.
 
 ## Root
 

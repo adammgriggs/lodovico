@@ -1,13 +1,19 @@
 # Durations: the `late16` profile
 
-Lodovico turns a voice's recognised symbols into durations with **period profiles**. Only
-`late16` is built: practice of the late 16th century, c. 1570-1615 (the Gabrieli and Gardano
-prints). The other profiles (`mid16`, `late15`, `early15`) are stubs. They read nothing: every
-symbol gets no value and the voice gets one `PROFILE_STUB` flag for review.
+Lodovico turns a voice's recognised symbols into durations with **period profiles**. One
+profile is built. Its id is `late16`, and it is written from late-16th-century practice
+(the Apel rules below). Lodovico uses it for every print, including mid-century prints:
+they use the same signs and note values. Where practice differs (B S S B, minor colour,
+a bare 3, cut C), the choice is a setting for each source.
+
+Signs and practices this profile does not cover are never guessed. They get no value and
+a flag for review (see **Flagged for review, never guessed**). The other profiles
+(`mid16`, `late15`, `early15`) are placeholders. They read nothing: every symbol gets no
+value and the voice gets one `PROFILE_STUB` flag for review.
 
 The rules are Lodovico's own wording. Page references are to Willi Apel, *The Notation of
 Polyphonic Music 900-1600* (5th ed., 1961), Part II. Rule ids such as LG5 and IM1 are the ids in
-the owner's rule notes (`apel-rules/MENSURAL_RULES.md`, not in this repository). No text, figures
+the project author's rule notes (`apel-rules/MENSURAL_RULES.md`, not in this repository). No text, figures
 or examples from the book are included here.
 
 Code: `src/lodovico/rhythm/` (`read_voice`, `PROFILES`, `Settings`, `from_symbols.tokens_from_symbols`).
@@ -100,7 +106,7 @@ other voices.
 ## Validation
 
 * `tests/fixtures/rhythm/apel_cases_late16.json` holds 101 cases, built by
-  `tools/build_rhythm_fixture.py` from the owner's own schematic cases with page references.
+  `tools/build_rhythm_fixture.py` from the project author's own schematic cases with page references.
   * 64 match Apel's values exactly, sometimes with an honest `AMBIGUOUS` or `CHOICE` flag.
   * 33 are flagged out of profile, as they should be.
   * 4 have a documented late16 reading:

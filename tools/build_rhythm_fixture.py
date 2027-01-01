@@ -1,12 +1,21 @@
-"""Build tests/fixtures/rhythm/apel_cases_late16.json from $LODOVICO_PRIVATE_FIXTURES/apel-rules/test_cases.json
-(our own schematic encodings with Apel page refs; nothing from apel-rules/src/)."""
-import json, sys
+"""Build tests/fixtures/rhythm/apel_cases_late16.json from the private schematic cases.
+
+Pass the cases file as the first argument, or set LODOVICO_PRIVATE_FIXTURES and keep
+test_cases.json under apel-rules/ in that folder. Nothing from apel-rules/src/ is used.
+"""
+import json, os, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from lodovico.rhythm import read_voice
-# the owner's own test cases (never anything from apel-rules/src/)
-SRC = sys.argv[1] if len(sys.argv) > 1 else '$LODOVICO_PRIVATE_FIXTURES/apel-rules/test_cases.json'
+# the project author's own test cases (never anything from apel-rules/src/)
+if len(sys.argv) > 1:
+    SRC = sys.argv[1]
+else:
+    private = os.environ.get("LODOVICO_PRIVATE_FIXTURES")
+    SRC = str(Path(private) / "apel-rules" / "test_cases.json") if private else ""
+if not SRC or not Path(SRC).is_file():
+    sys.exit("Set LODOVICO_PRIVATE_FIXTURES or pass the private cases file. Nothing was written.")
 src = json.load(open(SRC))
 DEV = {
  "ALT-01": ("late16_reading", ["4", "2", "2", "4"], {"bssb": "alteration"},

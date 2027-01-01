@@ -1,6 +1,6 @@
 """Property-based fuzzing (Hypothesis) of the image, PDF, manifest, MEI and archive readers.
 
-Mutations are applied to real files (including the owner's Gabrieli page).
+Mutations are applied to real files (including the Gabrieli page).
 The decoders are called in-process here for speed, which is the stricter test:
 any crash would take down the test run itself. The only acceptable outcomes
 are success or a LodovicoError with a plain message.

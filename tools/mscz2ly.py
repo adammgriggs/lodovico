@@ -8,7 +8,7 @@ It writes absolute pitches and keeps the note values as MuseScore stored them (l
 semibreve = 1, minim = 2, ...). It writes no barlines. Each later clef in the file is taken
 as the start of a new staff line and gets `\\bar "" \\break` before it.
 
-It loses custodes, the height of rests on the staff, and the owner's \\sa / \\rpt tags.
+It loses custodes, the height of rests on the staff, and the editor's \\sa / \\rpt tags.
 A proper LilyPond exporter is planned.
 """
 from __future__ import annotations

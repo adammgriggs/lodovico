@@ -6,7 +6,7 @@
 * **Rests** split by barlines are rejoined: a run of rests that crosses a barline is added up
   and written as the largest rests first (L, B, S, ...). This is a reconstruction (the source
   may have grouped them otherwise) and is recorded on each rest.
-* **Accidentals** follow the owner's tags (staff text on the note):
+* **Accidentals** follow the editor's tags (staff text on the note):
   ``\\sa`` = printed in the source: written accidental (MEI ``accid``) and sounding;
   ``\\rpt`` = implied by repetition: editorial, sounding only (MEI ``accid.ges``, func="edit");
   no tag = editorial or uncertain: sounding only, and flagged; except a **restatement**: an

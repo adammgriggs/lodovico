@@ -8,7 +8,7 @@ version = "0.1.0.dev0"
 description = "Optical music recognition for early printed white mensural music."
 readme = "README.md"
 requires-python = ">=3.11"
-# No licence has been chosen yet. All rights reserved by the project owner.
+# No licence has been chosen yet. All rights reserved by the project author.
 license = "LicenseRef-Proprietary"
 classifiers = [
   "Private :: Do Not Upload",

@@ -146,7 +146,7 @@ def test_unreadable_input_file(project, write):
     os.chmod(f, 0)
     try:
         if os.access(f, os.R_OK):
-            pytest.skip("This system still lets the owner read a file after its permission bits are cleared.")
+            pytest.skip("This system still lets the user read a file after its permission bits are cleared.")
         rep = import_files(project, [f])
         assert "not allowed to read" in rep.files[0].message
     finally:

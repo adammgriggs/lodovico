@@ -5,6 +5,7 @@ Run with:  pytest -m e2e   (skipped when Playwright or Chrome is not available)
 import os
 import shutil
 import socket
+import tempfile
 import threading
 import time
 
@@ -798,16 +799,20 @@ def test_keyboard_note_input(page, server):
 
 
 # ---------------------------------------------------------------- .lodovico: Save as / Open
-SCREENS = "$LODOVICO_SCREENSHOTS"
+def _screens_dir():
+    d = os.environ.get("LODOVICO_SCREENSHOTS") or os.path.join(tempfile.gettempdir(), "lodovico-screenshots")
+    os.makedirs(d, exist_ok=True)
+    return d
 
 
 def _shot(pg, name, note):
-    """Screenshot for the owner (only where the screens folder exists)."""
-    if not os.path.isdir(SCREENS):
-        return
+    """Optional screenshot, written to LODOVICO_SCREENSHOTS or a temporary folder."""
+    screens = _screens_dir()
     fn = f"{time.strftime('%Y%m%d-%H%M')}-{name}.png"
-    pg.screenshot(path=f"{SCREENS}/{fn}")
-    os.system(f'{SCREENS}/log.sh "{note}" {fn}')
+    pg.screenshot(path=os.path.join(screens, fn))
+    log = os.path.join(screens, "log.sh")
+    if os.path.isfile(log):
+        os.system(f'{log} "{note}" {fn}')
 
 
 def _open_project_pane(pg):
@@ -1457,13 +1462,12 @@ def test_review_keys_overlay_labels_and_one_undo_for_a_dotted_note(page, server)
     # Start from the symbol clicked in the list. A accepts it and moves on. X rejects the next.
     page.locator(f"[data-testid=region-list] li[data-region={first['id']}]").click()
     page.wait_for_selector(f"[data-testid=overlay] [data-region='{first['id']}'].selected")
-    os.makedirs("$LODOVICO_SCREENSHOTS", exist_ok=True)
     page.keyboard.press("a")
     page.wait_for_function(
         "(id) => document.querySelector(`[data-testid=overlay] [data-region='${id}']`)?.classList.contains('selected')",
         arg=second["id"])
     assert next(r for r in regions(server, hdl) if r["id"] == first["id"])["status"] == "confirmed"
-    page.screenshot(path="$LODOVICO_SCREENSHOTS/review-active-label.png")
+    page.screenshot(path=os.path.join(_screens_dir(), "review-active-label.png"))
     page.keyboard.press("x")
     deadline = time.time() + 8
     while time.time() < deadline and any(r["id"] == second["id"] for r in regions(server, hdl)):
@@ -1569,5 +1573,4 @@ def test_page_browser_groups_sources_and_picks_a_working_set(page, server):
     cards.nth(0).click()
     cards.nth(1).click(modifiers=["Shift"])
     assert page.locator("[data-testid=page-browser] .thumbcard.on").count() == 2
-    os.makedirs("$LODOVICO_SCREENSHOTS", exist_ok=True)
-    page.screenshot(path="$LODOVICO_SCREENSHOTS/page-browser.png")
+    page.screenshot(path=os.path.join(_screens_dir(), "page-browser.png"))

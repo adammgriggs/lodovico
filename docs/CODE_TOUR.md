@@ -6,7 +6,8 @@ order below, and keep one printed page in mind — for example a Gabrieli
 partbook page.
 
 Lodovico is a work in progress. A usable first release is estimated around
-February 2027. The present work is early printed white mensural music.
+February 2027. The present work is printed white mensural partbooks and
+choirbooks. Handwritten manuscripts are out of scope for now.
 
 ## 1. What the project is
 

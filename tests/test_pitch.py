@@ -184,12 +184,12 @@ def test_gabrieli_pitches_and_mei_voice(tmp_path):
     v = voice_page.build()
     data = voice.to_mei(v, title="test")
     assert mei.schema_errors(data) == []
-    assert str(voice.minims_total(v)) == "66"           # 26 + 40, as the owner verified
+    assert str(voice.minims_total(v)) == "66"           # 26 + 40, as checked by hand
     assert data.count(b"<note ") == 45 and b'notationtype="mensural.white"' in data
 
 
 def test_gabrieli_staff9_rests_pass_through_pitch_voice_and_mei():
-    """Owner review: the rests on staff 9 must survive pitch, voice and MEI, in order."""
+    """Hand check: the rests on staff 9 must survive pitch, voice and MEI, in order."""
     import json
     sys.path.insert(0, str(ROOT / "tools"))
     import pitch_page
@@ -216,7 +216,7 @@ def test_gabrieli_staff9_rests_pass_through_pitch_voice_and_mei():
     assert [r for r in __import__("re").findall(rb'<rest dur="(\w+)"', body)] == [g.encode() for g in got]
 
 
-# --- clef lines from the image (owner's Iubilemus partbooks, 2026-12-01) ------------------
+# --- clef lines from the image (the Iubilemus partbooks, 2026-12-01) ------------------
 
 def _staff_img(w=60, h=200):
     import numpy as np
@@ -337,7 +337,7 @@ def test_g2_signature_b_flat_does_not_flatten_the_next_e():
     assert stepped == ["f5", "e5", "d5", "c5", "b4f"]
 
 
-def test_owner_can_mark_staff_start_e_flat_as_not_key_signature():
+def test_user_can_mark_staff_start_e_flat_as_not_key_signature():
     """G2, signature B-flat, then a flat on E before the first note.
 
     Automatically the E-flat is the next signature flat, so every E on the
@@ -366,7 +366,7 @@ def test_owner_can_mark_staff_start_e_flat_as_not_key_signature():
     assert all(k % 7 != 2 for k in r["signature"])          # 2 is the letter E
 
 
-def test_owner_can_mark_an_accidental_as_key_signature():
+def test_user_can_mark_an_accidental_as_key_signature():
     """A sharp that sits on the next note is normally a source accidental.
     Marked as a key signature, that letter stays sharp along the staff,
     including a later note of the same letter after the pitch has changed.

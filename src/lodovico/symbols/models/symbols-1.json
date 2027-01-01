@@ -62,7 +62,7 @@
  ],
  "threshold": 0.3,
  "training": {
-  "data": "synthetic strips only (tools/symbols/synth.py and period.py: Bravura glyphs, OFL; Cormorant Garamond lyrics, OFL; our own period drawings of mensuration signs and accidentals, and our own degradations). No real page, no IMSLP page and no owner file was used for training.",
+  "data": "synthetic strips only (tools/symbols/synth.py and period.py: Bravura glyphs, OFL; Cormorant Garamond lyrics, OFL; our own period drawings of mensuration signs and accidentals, and our own degradations). No real page, no IMSLP page and no private file was used for training.",
   "synth_sha256": "062a37b1a9e5b0d1674eb99bb0027e0f9a16cdace935d578b82c4101f37de0e7",
   "steps": 2700,
   "batch": 8,

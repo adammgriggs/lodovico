@@ -1,6 +1,6 @@
 """A semifusa rest can be stored, named in the vocabulary, and read as a duration.
 
-The symbol reader is not retrained here. The owner can still add the rest by
+The symbol reader is not retrained here. The user can still add the rest by
 hand, and the later reading and export steps already know a semifusa length.
 """
 from lodovico.rhythm import read_voice

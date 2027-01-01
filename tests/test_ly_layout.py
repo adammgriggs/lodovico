@@ -12,7 +12,7 @@ def _music(text: str) -> str:
     return text.split("music =", 1)[1].split("\n\\score", 1)[0]
 
 
-def test_owner_rest_run_example_round_trips():
+def test_rest_run_example_round_trips():
     events = [
         _clef("C", 3),
         _rest("longa", 8, rest_staff_position=0),

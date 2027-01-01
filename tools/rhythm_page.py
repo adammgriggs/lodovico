@@ -126,7 +126,7 @@ def evaluate(page="onb/gabrieli_ss1597_c32.jpg", model=True):
 
 
 def _verified(page, staff):
-    """The owner-verified reading of a staff, if there is one (tests/fixtures/rhythm/)."""
+    """The hand-checked reading of a staff, if there is one (tests/fixtures/rhythm/)."""
     f = FIX / "rhythm" / (Path(page).stem.replace("gabrieli_ss1597_c32", "gabrieli_c32") + "_verified.json")
     if not f.is_file():
         return None
@@ -184,7 +184,7 @@ def main(argv=None):
               f"off the minim grid {s['values_off_minim_grid']}; "
               f"flags {[f['code'] for f in s['flags']]}")
         if "matches_verified" in s:
-            print(f"   owner-verified reading: {'same' if s['matches_verified'] else 'DIFFERENT'}; "
+            print(f"   hand-checked reading: {'same' if s['matches_verified'] else 'DIFFERENT'}; "
                   f"verified syncopations {len(s['verified_syncopations'])}, unexplained off-grid {len(s['unexplained_off_grid'])}")
         if "unsure_rests" in s:
             print("   unsure rests:", s["unsure_rests"])

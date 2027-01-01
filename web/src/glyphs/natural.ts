@@ -1,6 +1,6 @@
 // Period natural sign, redrawn as a clean engraved outline.
 //
-// The model is the owner's reference naturals from a period print: two thin
+// The model is the reference naturals from a period print: two thin
 // upright stems, a compact box of two thick flat horizontal bars, the left
 // stem rising above the box, and the right stem running noticeably longer
 // below it. The traced paths were only a secondary check of those

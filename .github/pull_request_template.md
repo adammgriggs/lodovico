@@ -6,11 +6,9 @@
 
 ## Checklist
 
-- [ ] I claimed the area in `.agents/CLAIMS.md` (or I asked in the other agent's inbox before touching a claimed area).
 - [ ] The default test suite passes: `pytest` (stress, live and e2e tests are extra; say so if you also ran them).
-- [ ] I added a dated handoff entry in `.agents/HANDOFF.md`.
-- [ ] No owner fixtures, scans or editions are in this change (`$LODOVICO_PRIVATE_FIXTURES` and other private material stay out of git).
-- [ ] Docs that the owner will read are in plain language.
+- [ ] No private fixtures, scans or editions are in this change. Private material stays out of git.
+- [ ] Docs that a reader will read are in plain language.
 
 ## Tests I ran
 
@@ -18,4 +16,4 @@
 
 ## Notes for the reviewer
 
-<!-- Risks, follow-ups, or questions. Owner-level questions belong in `.agents/OWNER-QUESTIONS.md`, not only here. -->
+<!-- Risks, follow-ups, or questions. -->

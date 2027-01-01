@@ -1,7 +1,12 @@
 # Sources of the images and fonts Lodovico uses
 
-Lodovico learns to read early printed music from real printed pages, and it
-ships a few of those pages so that its tests and its demo library can use them.
+Lodovico learns to read printed white mensural partbooks and choirbooks from
+real printed pages, and it ships a few of those pages so that its tests and
+its demo library can use them. The staff reader's real training and checking
+strips come from prints of 1539 to 1616. Held-out test strips come from
+Morales 1546, Marenzio 1584 and Mussi 1620. Handwritten manuscripts are out
+of scope for now.
+
 This page lists every printed book those pages come from, whether the pages are
 kept in the repository or were used only for training and testing, and says how
 each book is used. It also credits the fonts that draw synthetic training
@@ -21,7 +26,7 @@ How each book is used:
 * **Demo library**: offered in the app's demo library, which downloads pages from the library when you import them.
 * **Real training strips**: single staves cut from the scans and used to train the staff reader (12 for training, 4 for checking progress during training).
 * **Held-out test strips**: staves kept apart to test the reader on prints it has never trained on.
-* **200-staff set**: staves prepared for the project owner to transcribe, for later training.
+* **200-staff set**: staves prepared for the project author to transcribe, for later training.
 * **Paper textures**: small patches of blank paper cut from the scans and laid under synthetic training strips, so they look like real aged paper.
 * **Text-reader test lines**: lines of printed text (underlay, headings, part names) kept apart to test the text reader.
 
@@ -257,7 +262,7 @@ source record are in `web/src/glyphs/`. Source:
 
 ## Notes
 
-* The transcriptions of the real staves are the project owner's own work.
+* The transcriptions of the real staves are the project author's own work.
 * The scans themselves are not stored in the repository, except the test
   fixture pages listed above.
 * Material kept for testing (the held-out test strips, the text-reader test

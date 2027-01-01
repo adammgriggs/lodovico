@@ -1,4 +1,4 @@
-"""Align an owner edition with our reading of its source page.
+"""Align a private edition with our reading of its source page.
 
     python tools/align_edition.py EDITION.mscx [--page onb/gabrieli_ss1597_c32.jpg] [--title T]
                                    [--json OUT] [--png OUT] [--model]

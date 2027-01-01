@@ -222,16 +222,16 @@ function LigatureButtons({ r, ids, projectRegions }: { r: Region; ids: string[];
   );
 }
 
-/** What the Regions pane says about a selected accidental: signature, source, and whether the owner set it. */
+/** What the Regions pane says about a selected accidental: signature, source, and whether the user set it. */
 function accidentalReading(rd: { role?: string; heeded?: boolean | null }, r: Region): string {
-  const ownerSet = r.key_signature != null || r.heeded != null;
+  const userSet = r.key_signature != null || r.heeded != null;
   let what: string;
   if (rd.role === "signature") what = "key signature";
   else if (rd.role === "unlikely" || r.key_signature === false) what = "not a key signature";
   else what = rd.heeded === false ? "unheeded" : "heeded";
-  // When the owner said it is not a signature, also say whether it is heeded on its note.
+  // When the user said it is not a signature, also say whether it is heeded on its note.
   const heededBit = r.key_signature === false ? ` · ${rd.heeded === false ? "unheeded" : "heeded"}` : "";
-  return `${what}${ownerSet ? " (set by you)" : ""}${heededBit}`;
+  return `${what}${userSet ? " (set by you)" : ""}${heededBit}`;
 }
 
 /** Flags for the selected symbol, so a misread key-signature flat is visible. */

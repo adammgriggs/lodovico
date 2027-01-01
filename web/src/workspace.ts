@@ -67,7 +67,7 @@ function ensureAllPanes(api: DockviewApi, only?: string) {
   for (const id of Object.keys(PANES)) {
     if ((only && id !== only) || api.getPanel(id)) continue;
     // An older saved layout has no Palette tab. Put the new tab in the same
-    // group as Pages, so it appears where the owner already looks for tools.
+    // group as Pages, so it appears where the user already looks for tools.
     if (id === "palette") {
       const pages = api.getPanel("pages");
       const facsimile = api.getPanel("facsimile");

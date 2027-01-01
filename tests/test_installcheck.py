@@ -91,7 +91,7 @@ def test_console_script_and_windows_notes(tmp_path):
     assert "lodovico.exe" in found.detail
 
     notes = check_notes(
-        executable=r"C:\Users\me\AppData\Local\Microsoft\WindowsApps\python.exe",
+        executable=r"C:\Example\AppData\Local\Microsoft\WindowsApps\python.exe",
         prefix="C:\\Python",
         base_prefix="C:\\Python",
         platform_name="win32",

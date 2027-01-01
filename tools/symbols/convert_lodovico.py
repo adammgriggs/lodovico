@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn Lodovico transcriptions of real staff strips into training labels.
 
-The owner transcribes each single-staff strip in Lodovico and saves it as a
+The user transcribes each single-staff strip in Lodovico and saves it as a
 ``.lodovico`` file named ``NNNN_<basename>.lodovico``, for example
 ``0042_susato1544-scan07-s03.lodovico``. This tool reads those files and
 writes one JSON label per staff, in the same token form that
@@ -30,7 +30,7 @@ What it does
    symbols, a staff that was not found, or more than one staff.
 
 Keep the ``.lodovico`` files, the labels and the summary outside the
-repository. Owner scans never belong in git.
+repository. Private scans never belong in git.
 """
 from __future__ import annotations
 

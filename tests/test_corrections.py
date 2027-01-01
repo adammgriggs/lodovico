@@ -88,7 +88,7 @@ def test_correcting_a_suggestion_makes_it_the_persons_and_keeps_the_readers_clas
 
 
 def test_key_signature_choice_round_trips_and_follows_the_class(proj):
-    """The owner's key-signature choice is saved in the project, comes back
+    """The user's key-signature choice is saved in the project, comes back
     on load, and is cleared when the symbol is no longer an accidental."""
     a = ops.add_region(proj, "p-0001", _box(60, 2), kind="symbol", cls="accid.flat", key_signature=False)
     assert a.key_signature is False
@@ -115,7 +115,7 @@ def test_key_signature_choice_round_trips_and_follows_the_class(proj):
 
 
 def test_stem_up_round_trips_and_follows_the_class(proj):
-    """The owner's stem direction is saved in the project, comes back on
+    """The user's stem direction is saved in the project, comes back on
     load, and is cleared when the symbol is no longer a stemmed note."""
     n = ops.add_region(proj, "p-0001", _box(100, 2), kind="symbol", cls="note.minima", stem_up=False)
     assert n.stem_up is False
@@ -243,7 +243,7 @@ def test_reading_names_the_letter_of_an_accidental(proj):
     assert rd2["symbols"][e.id]["accid_ges"] == "s"
 
 
-def test_reading_honours_the_owners_key_signature_choice(proj):
+def test_reading_honours_the_users_key_signature_choice(proj):
     """G2, B-flat signature, then a flat on E before the first note. Marking
     that E-flat not a key signature leaves later E notes natural, except the
     E the flat belongs to. Marking a later accidental as a key signature
