@@ -7,6 +7,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 CASES = [
+    "longa_and_maxima_stems_can_be_flipped",
     "boxes_keep_the_head_as_the_anchor",
     "fitted_clef_shadows_stay_inside_the_class_box",
     "g_clef_curl_lands_on_the_anchor_line",
