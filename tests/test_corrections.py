@@ -143,6 +143,9 @@ def test_stem_up_round_trips_and_follows_the_class(proj):
     breve = ops.add_region(proj, "p-0001", _box(180, 2), kind="symbol", cls="note.brevis")
     with pytest.raises(E.BadRegion):
         ops.update_region(proj, breve.id, stem_up=False)
+    for cls in ("note.longa", "note.maxima", "note.longa.colored"):
+        long_note = ops.add_region(proj, "p-0001", _box(220, 2), kind="symbol", cls=cls)
+        assert ops.update_region(proj, long_note.id, stem_up=False).stem_up is False
 
 
 def test_pos_and_heeded_follow_the_class(proj):
