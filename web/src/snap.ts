@@ -91,7 +91,8 @@ export function sortedLinePoints(ln: unknown): [number, number][] | null {
   return pts;
 }
 
-function lineY(ln: unknown, x: number): number | null {
+/** Height of one staff-line polyline at image x. The sorted points are kept with the line. */
+export function lineY(ln: unknown, x: number): number | null {
   const pts = sortedLinePoints(ln);
   if (!pts) return null;
   if (x <= pts[0][0]) return pts[0][1];

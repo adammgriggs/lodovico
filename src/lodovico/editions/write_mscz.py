@@ -22,7 +22,6 @@ from xml.sax.saxutils import escape
 from .. import __version__, errors as E
 from ..fsio import check_path_text, fsync_dir, sanitize_filename
 from ..meaning import from_voice, metadata_from_project
-from ..model import pitch_position
 from ..rhythm.signs import mscz_time
 
 MSCX_VERSION = "3.02"
@@ -141,18 +140,8 @@ def _key_accidental(signature: dict) -> int:
 
 
 def _signature_letters(signature: dict) -> dict[str, str]:
-    letters: dict[str, str] = {}
-    for k, v in (signature or {}).items():
-        if v not in ("f", "s"):
-            continue
-        if isinstance(k, str) and k.lower() in STEPS and not str(k).lstrip("-").isdigit():
-            letters[k.lower()] = v
-        else:
-            try:
-                letters["cdefgab"[int(k) % 7]] = v
-            except (TypeError, ValueError):
-                continue
-    return letters
+    from ..meaning.score import _signature_map
+    return _signature_map(signature)
 
 
 def _time(voice: dict) -> tuple[int, int, str]:
@@ -655,7 +644,7 @@ def voice_from_pages(project, page_ids: list[str] | None = None, *, diplomatic: 
     """
     from .. import voice as V
     from ..detect import read_layout
-    from ..reading import _gray, _staff_lines, _staff_of
+    from ..reading import _gray, _staff_lines, _staff_of, reader_symbol
 
     if staff is not None and symbol is not None:
         raise E.UsageError("Choose either one staff number or one symbol, not both.")
@@ -726,16 +715,7 @@ def voice_from_pages(project, page_ids: list[str] | None = None, *, diplomatic: 
             extra = {}
             if diplomatic:
                 extra["gray"] = gray
-            syms = [{"cls": r.cls, "box": [r.x, r.y, r.w, r.h], "id": r.id,
-                     **({"user_pos": auth} if (auth := pitch_position(r.cls, r.pos)) is not None else {}),
-                     **({"user_heeded": r.heeded} if r.heeded is not None else {}),
-                     **({"user_key_signature": r.key_signature} if r.key_signature is not None else {}),
-                     **({"intent": r.intent} if r.intent in ("reading", "emendation") else {}),
-                     **({"lyrics": r.lyrics} if r.lyrics else {}),
-                     **({"figured_bass": r.figured_bass} if r.figured_bass else {}),
-                     **({"ligature": r.ligature} if r.ligature else {}),
-                     **({"pos": r.pos} if r.pos is not None else {}),
-                     **({"stem_up": r.stem_up} if diplomatic and r.stem_up is not None else {})} for r in rs]
+            syms = [reader_symbol(r, lyrics=True, figured_bass=True, stem_up=diplomatic) for r in rs]
             staves_in.append({"n": n, "symbols": syms, "line_ys_at": L["at"], "space": L["space"],
                               "detected": i + 1, **extra})
         if not used:

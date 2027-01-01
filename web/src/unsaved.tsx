@@ -3,19 +3,15 @@
 // Close, quit, open and new all ask here. The reader clicks a button;
 // nothing is typed. Enter chooses Save, Escape chooses Cancel.
 import { useEffect, useRef, useState } from "preact/hooks";
+import { makePopup } from "./popup";
 
 export type LeaveChoice = "save" | "discard" | "cancel";
 
-let openFlag = false;
+const unsavedPopup = makePopup();
 let pending: ((choice: LeaveChoice) => void) | null = null;
-const listeners: Array<() => void> = [];
-
-function notify() {
-  for (const fn of listeners) fn();
-}
 
 export function unsavedDialogOpen() {
-  return openFlag;
+  return unsavedPopup.isOpen();
 }
 
 /** Enter is Save, Escape is Cancel. Other keys are left alone. */
@@ -28,13 +24,11 @@ export function leaveFromKey(key: string): LeaveChoice | null {
 /** Show the dialog and wait for one of the three buttons. */
 export function askUnsaved(): Promise<LeaveChoice> {
   if (pending) pending("cancel");
-  openFlag = true;
-  notify();
+  unsavedPopup.open();
   return new Promise((resolve) => {
     pending = (choice) => {
       pending = null;
-      openFlag = false;
-      notify();
+      unsavedPopup.close();
       resolve(choice);
     };
   });
@@ -48,12 +42,10 @@ export function UnsavedDialog() {
   const [, bump] = useState(0);
   const saveBtn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    const fn = () => bump((n) => n + 1);
-    listeners.push(fn);
-    return () => { listeners.splice(listeners.indexOf(fn), 1); };
+    return unsavedPopup.subscribe(() => bump((n) => n + 1));
   }, []);
   useEffect(() => {
-    if (!openFlag) return;
+    if (!unsavedPopup.isOpen()) return;
     saveBtn.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       const choice = leaveFromKey(e.key);
@@ -64,8 +56,8 @@ export function UnsavedDialog() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [openFlag]);
-  if (!openFlag) return null;
+  }, [unsavedPopup.isOpen()]);
+  if (!unsavedPopup.isOpen()) return null;
   return (
     <div class="pages-layer unsaved-layer" data-testid="unsaved-dialog">
       <button type="button" class="pages-backdrop" aria-label="Cancel" onClick={() => finish("cancel")} />

@@ -30,8 +30,14 @@ function RegionEditor({ r }: { r: Region }) {
       )}
       <LigatureButtons r={r} ids={regionIds} projectRegions={project?.regions || []} />
       <h4>Region {r.id}</h4>
-      <label>Label <input value={label} maxLength={200} onInput={(e) => setLabel((e.target as HTMLInputElement).value)} onBlur={commitLabel}
-        onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setLabel(r.label); }} data-testid="region-label" /></label>
+      {["text", "lyrics", "furniture", "initial", "voice"].includes(r.kind) ? (
+        <label>Text <textarea value={label} maxLength={200} rows={3} data-testid="region-text"
+          onInput={(e) => setLabel((e.target as HTMLTextAreaElement).value)} onBlur={commitLabel}
+          onKeyDown={(e) => { if (e.key === "Escape") setLabel(r.label); }} /></label>
+      ) : (
+        <label>Label <input value={label} maxLength={200} onInput={(e) => setLabel((e.target as HTMLInputElement).value)} onBlur={commitLabel}
+          onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setLabel(r.label); }} data-testid="region-label" /></label>
+      )}
       {r.status === "suggested" && (
         <div class="row" data-testid="suggestion-actions">
           <small>Suggested{r.origin ? ` by ${r.origin}` : ""}, {Math.round((r.confidence ?? 0) * 100)}% sure</small>
@@ -466,9 +472,9 @@ export function RegionsPanel() {
           <li class={`${r.id === regionId || regionIds.includes(r.id) ? "on" : ""}${r.status === "suggested" ? " suggested" : ""}`} onClick={(e) => {
             if (e.shiftKey) {
               const next = regionIds.includes(r.id) ? regionIds.filter((id) => id !== r.id) : [...regionIds, r.id];
-              setState({ regionId: r.id, regionIds: next, followSymbol: true });
+              setState({ regionId: r.id, regionIds: next, follow: "step" });
             } else {
-              setState({ regionId: r.id, regionIds: [r.id], followSymbol: true });
+              setState({ regionId: r.id, regionIds: [r.id], follow: "step" });
             }
           }} data-region={r.id}>
             <i style={{ background: KIND_COLOURS[r.kind] }} />

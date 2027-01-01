@@ -6,15 +6,14 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { PagesPanel } from "./browser";
 import { stepPage } from "./project";
+import { makePopup } from "./popup";
 import { getState, setState, useStore } from "./store";
 
-let openFlag = false;
-const listeners: Array<() => void> = [];
-function notify() { for (const fn of listeners) fn(); }
+const pagesPopup = makePopup();
 
-export function pagesDialogOpen() { return openFlag; }
-export function openPagesDialog() { openFlag = true; notify(); }
-export function closePagesDialog() { openFlag = false; notify(); }
+export function pagesDialogOpen() { return pagesPopup.isOpen(); }
+export function openPagesDialog() { pagesPopup.open(); }
+export function closePagesDialog() { pagesPopup.close(); }
 
 export function PageControl() {
   const project = useStore((s) => s.project);
@@ -52,19 +51,17 @@ export function PagesDialog() {
   const [, bump] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const fn = () => bump((n) => n + 1);
-    listeners.push(fn);
-    return () => { listeners.splice(listeners.indexOf(fn), 1); };
+    return pagesPopup.subscribe(() => bump((n) => n + 1));
   }, []);
   useEffect(() => {
-    if (!openFlag) return;
+    if (!pagesPopup.isOpen()) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") { closePagesDialog(); e.preventDefault(); }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [openFlag]);
-  if (!openFlag) return null;
+  }, [pagesPopup.isOpen()]);
+  if (!pagesPopup.isOpen()) return null;
   return (
     <div class="pages-layer" data-testid="pages-dialog">
       <button type="button" class="pages-backdrop" aria-label="Close pages" onClick={() => closePagesDialog()} />

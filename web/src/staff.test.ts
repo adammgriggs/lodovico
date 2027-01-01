@@ -29,7 +29,7 @@ import {
   STAFF_TIME_STEP,
   storedStaffPos,
 } from "./staff";
-import { centreOnPoint, FOLLOW_MARGIN, recenterHorizontal } from "./viewer/inset";
+import { FOLLOW_MARGIN, recenterHorizontal, staffCentreY, staffFullyVisible, staffVerticalTarget } from "./viewer/inset";
 import {
   FAIR_COPY_STEM,
   OVERLAY_STEM_REACH_SP,
@@ -820,17 +820,18 @@ const tests: Record<string, () => void> = {
     assert.equal(staffFollowScroll(0, 100, 10), 10);
     assert.equal(staffFollowScroll(40, 100, 90), 90);
   },
-  fair_copy_click_centres_even_when_the_symbol_is_already_on_screen() {
-    // Keyboard stepping leaves a symbol alone while it stays in the middle
-    // band. A Fair copy click still pans to that symbol's own centre, even
-    // when the symbol is already in view or sitting near the edge.
-    const bounds = { x: 0, y: 0, width: 100, height: 10 };
-    const center = { x: 50, y: 5 };
+  fair_copy_click_centres_sideways_and_follows_the_staff() {
+    // A Fair copy click always centres sideways on the symbol. Up and down
+    // it follows the staff: a click on the same visible staff does not pan,
+    // and a click onto another staff centres that staff.
+    const bounds = { x: 0, y: 0, width: 100, height: 100 };
+    const center = { x: 50, y: 50 };
     assert.equal(recenterHorizontal(bounds, center, { x: 50, y: 5 }), null);
-    assert.deepEqual(centreOnPoint({ x: 50, y: 5 }), { x: 50, y: 5 });
-    assert.equal(recenterHorizontal(bounds, center, { x: 10, y: 5 }), 10);
-    assert.deepEqual(centreOnPoint({ x: 10, y: 8 }), { x: 10, y: 8 });
-    assert.equal(centreOnPoint({ x: Number.NaN, y: 5 }), null);
+    assert.equal(staffFullyVisible(bounds, 40, 60), true);
+    assert.equal(staffVerticalTarget(bounds, center, 40, 60), null);
+    assert.equal(staffCentreY(40, 60), 50);
+    assert.equal(staffFullyVisible(bounds, 0, 10), false);
+    assert.equal(staffCentreY(0, 10), 5);
   },
   ficta_printed_sharp_on_b_in_b_flat_shows_natural_above_and_on_repeats() {
     const line = collectStaffLine({

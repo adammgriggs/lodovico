@@ -176,11 +176,32 @@ def register_editions(app: FastAPI, ctx: ServiceContext) -> None:
         _changed(h, proj)
         return {"working": working}
 
+    def _export_name(req_name: str, title: str, ext: str) -> str:
+        name = sanitize_filename(req_name.strip(), 100) if req_name.strip() else ""
+        name = name or sanitize_filename(title, 80) + ext
+        if not name.lower().endswith(ext):
+            name += ext
+        return name
+
+    def _save_export(write_fn, name: str, storage_what: str) -> dict:
+        clean_transfers("exports")
+        uid = secrets.token_hex(8)
+        d = transfer_dir("exports") / uid
+        try:
+            d.mkdir(parents=True)
+            rep = write_fn(d / name)
+            return {"download": uid, "name": name, "size": Path(rep.path).stat().st_size, **rep.to_dict()}
+        except OSError as e:
+            shutil.rmtree(d, ignore_errors=True)
+            raise E.storage_error_from_oserror(e, storage_what) from None
+        except BaseException:
+            shutil.rmtree(d, ignore_errors=True)
+            raise
+
     @app.post("/api/p/{h}/export/mscz")
     def export_mscz(h: str, req: ExportMscz) -> dict:
         """Export the current reading of a page (or of the whole project) as a MuseScore 3 .mscz file."""
         from ..editions.write_mscz import voice_from_pages, write_mscz
-        from ..fsio import sanitize_filename
         from ..collation import pages_for_export
         proj = _project(h)
         if req.page and not PAGE_RE.match(req.page):
@@ -191,23 +212,9 @@ def register_editions(app: FastAPI, ctx: ServiceContext) -> None:
         title = (req.title or proj.data.title or piece.imprint or "Untitled")[:300]
         label = req.label[:80] if req.label and req.label != "Voice" else (piece.part or req.label or "Voice")[:80]
         composer = piece.composer
-        name = sanitize_filename(req.name.strip(), 100) if req.name.strip() else ""
-        name = name or sanitize_filename(title, 80) + ".mscz"
-        if not name.lower().endswith(".mscz"):
-            name += ".mscz"
-        clean_transfers("exports")
-        uid = secrets.token_hex(8)
-        d = transfer_dir("exports") / uid
-        try:
-            d.mkdir(parents=True)
-            rep = write_mscz(voice, d / name, title=title, label=label, composer=composer)
-            return {"download": uid, "name": name, "size": Path(rep.path).stat().st_size, **rep.to_dict()}
-        except OSError as e:
-            shutil.rmtree(d, ignore_errors=True)
-            raise E.storage_error_from_oserror(e, "prepare the MuseScore file") from None
-        except BaseException:
-            shutil.rmtree(d, ignore_errors=True)
-            raise
+        name = _export_name(req.name, title, ".mscz")
+        return _save_export(lambda path: write_mscz(voice, path, title=title, label=label, composer=composer),
+                            name, "prepare the MuseScore file")
 
     def _ly_template(template_id, unsaved, *, breaks_override=None):
         """Pick the working template: unsaved copy, named id, or the active preset."""
@@ -337,21 +344,7 @@ def register_editions(app: FastAPI, ctx: ServiceContext) -> None:
         piece = proj.data.piece
         title = (req.title or proj.data.title or piece.imprint or "Untitled")[:300]
         label = (req.label or meta.part_name or piece.part or "Voice")[:80]
-        name = sanitize_filename(req.name.strip(), 100) if req.name.strip() else ""
-        name = name or sanitize_filename(title, 80) + ".ly"
-        if not name.lower().endswith(".ly"):
-            name += ".ly"
+        name = _export_name(req.name, title, ".ly")
         tmpl = _ly_template(req.template_id, req.template, breaks_override=req.breaks)
-        clean_transfers("exports")
-        uid = secrets.token_hex(8)
-        d = transfer_dir("exports") / uid
-        try:
-            d.mkdir(parents=True)
-            rep = write_ly(voice, d / name, title=title, label=label, metadata=meta, template=tmpl)
-            return {"download": uid, "name": name, "size": Path(rep.path).stat().st_size, **rep.to_dict()}
-        except OSError as e:
-            shutil.rmtree(d, ignore_errors=True)
-            raise E.storage_error_from_oserror(e, "prepare the LilyPond file") from None
-        except BaseException:
-            shutil.rmtree(d, ignore_errors=True)
-            raise
+        return _save_export(lambda path: write_ly(voice, path, title=title, label=label, metadata=meta, template=tmpl),
+                            name, "prepare the LilyPond file")

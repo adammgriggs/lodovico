@@ -270,8 +270,8 @@ function nextEvent(current: Region): Region | null {
 
 function advance(current: Region) {
   const next = nextEvent(current);
-  if (next) setState({ regionId: next.id, noteAfter: current.id, followSymbol: true });
-  else setState({ regionId: null, noteAfter: current.id, followSymbol: true });
+  if (next) setState({ regionId: next.id, noteAfter: current.id, follow: "step" });
+  else setState({ regionId: null, noteAfter: current.id, follow: "step" });
 }
 
 function remember(p: Pitch | null) {
@@ -339,30 +339,54 @@ function headFor(note: Region, st: StaffHit | null) {
   return noteHead(note, rd, st ? st.pos : null, (pos) => (st ? yForPos(st, pos) : centre(note).y));
 }
 
+function accidentalSpot(note: Region, pos: number, st: StaffHit | null) {
+  const space = st?.space ?? 20;
+  const y = st ? yForPos(st, pos) : centre(note).y;
+  return { space, y };
+}
+
+async function writeAccidentalBeside(
+  note: Region, which: string, pos: number, st: StaffHit | null,
+  opts: { removeSame?: boolean; skipSame?: boolean; intent?: "" | "emendation" } = {},
+) {
+  const { space, y } = accidentalSpot(note, pos, st);
+  const existing = leadingAccidental(note, space, y);
+  const cls = ACC_CLASS[which];
+  if (existing && existing.cls === cls) {
+    if (opts.removeSame) await deleteRegion(existing, "remove accidental");
+    return;
+  }
+  if (existing) {
+    correctSymbol(existing, { cls, pos, ...(opts.intent ? { intent: opts.intent } : {}) }, opts.intent ? "MIDI pitch" : "accidental");
+    return;
+  }
+  const pageId = getState().pageId;
+  if (!pageId) return;
+  const box = clampBox(boxAround(cls, note.x - 0.55 * space, y, space));
+  await addSymbol(pageId, box, cls, pos, "user-click", false, false, opts.intent || "reading");
+}
+
+function repitchPatch(note: Region, pos: number, st: StaffHit | null) {
+  const patch: { pos: number; box?: [number, number, number, number] } = { pos };
+  if (st) patch.box = clampBox([note.x, Math.round(yForPos(st, pos) - note.h / 2), note.w, note.h]);
+  return patch;
+}
+
+function newNoteClass() {
+  const dur = getState().noteDur;
+  const coloured = getState().noteColored && !["semiminima", "fusa", "semifusa"].includes(dur);
+  return coloured ? `note.${dur}.colored` : `note.${dur}`;
+}
+
 async function toggleAccidentalNow(which: "s" | "f" | "n") {
   const sel = selected();
   if (!sel || !(sel.cls || "").startsWith("note.")) {
     setState({ noteAcc: getState().noteAcc === which ? "" : which });
     return;
   }
-  const cls = ACC_CLASS[which];
   const st = staffNear(centre(sel).x, centre(sel).y);
-  const space = st?.space ?? 20;
   const head = headFor(sel, st);
-  const existing = leadingAccidental(sel, space, head.y);
-  if (existing && existing.cls === cls) {
-    await deleteRegion(existing, "remove accidental");
-    return;
-  }
-  const pos = head.pos;
-  if (existing) {
-    correctSymbol(existing, { cls, pos }, "accidental");
-    return;
-  }
-  const pageId = getState().pageId;
-  if (!pageId) return;
-  const box = clampBox(boxAround(cls, sel.x - 0.55 * space, head.y, space));
-  await addSymbol(pageId, box, cls, pos, "user-click", false);
+  await writeAccidentalBeside(sel, which, head.pos ?? 4, st, { removeSame: true });
 }
 
 function leadingAccidental(note: Region, space: number, headY?: number): Region | undefined {
@@ -423,11 +447,7 @@ async function enterLetterNow(letter: string) {
       return;
     }
     const st = staffNear(centre(sel).x, centre(sel).y);
-    const patch: { pos: number; box?: [number, number, number, number] } = { pos };
-    if (st) {
-      const top = Math.round(yForPos(st, pos) - sel.h / 2);
-      patch.box = clampBox([sel.x, top, sel.w, sel.h]);
-    }
+    const patch = repitchPatch(sel, pos, st);
     const acc = getState().noteAcc;
     correctSymbol(sel, patch, "re-pitch");
     if (acc) {
@@ -457,9 +477,7 @@ async function enterLetterNow(letter: string) {
     return;
   }
   remember(target);
-  const dur = getState().noteDur;
-  const coloured = getState().noteColored && !["semiminima", "fusa", "semifusa"].includes(dur);
-  await insertAt(coloured ? `note.${dur}.colored` : `note.${dur}`, pos, getState().noteAcc || null);
+  await insertAt(newNoteClass(), pos, getState().noteAcc || null);
 }
 
 export function toggleColourKey() {
@@ -476,19 +494,7 @@ export function toggleColourKey() {
 }
 
 async function applyAccidental(note: Region, which: "s" | "f" | "n", pos: number, st: StaffHit | null) {
-  const space = st?.space ?? 20;
-  const y = st ? yForPos(st, pos) : centre(note).y;
-  const existing = leadingAccidental(note, space, y);
-  const cls = ACC_CLASS[which];
-  if (existing && existing.cls === cls) return;
-  if (existing) {
-    correctSymbol(existing, { cls, pos }, "accidental");
-    return;
-  }
-  const pageId = getState().pageId;
-  if (!pageId) return;
-  const box = clampBox(boxAround(cls, note.x - 0.55 * space, y, space));
-  await addSymbol(pageId, box, cls, pos, "user-click", false);
+  await writeAccidentalBeside(note, which, pos, st, { skipSame: true });
 }
 
 export function cycleMensuration() {
@@ -616,9 +622,7 @@ async function placeSpelling(note: Region, spelling: Spelling) {
     return;
   }
   const st = staffNear(centre(note).x, centre(note).y);
-  const patch: { pos: number; box?: [number, number, number, number] } = { pos };
-  if (st) patch.box = clampBox([note.x, Math.round(yForPos(st, pos) - note.h / 2), note.w, note.h]);
-  correctSymbol(note, patch, "MIDI pitch");
+  correctSymbol(note, repitchPatch(note, pos, st), "MIDI pitch");
   const signature = signatureOnStaff(staff, centre(note).x)[spelling.letter] ?? 0;
   await writeEditorialAccidental(note, spelling.alter, signature, pos, st);
   remember({ letter: spelling.letter, oct: spelling.oct });
@@ -639,7 +643,7 @@ async function enterMidiNow(midi: number) {
     if (!spelling) return;
     await placeSpelling(note, spelling);
     if (getState().noteInput) advance(note);
-    else setState({ regionId: note.id, followSymbol: true });
+    else setState({ regionId: note.id, follow: "step" });
     return;
   }
   if (!getState().noteInput) {
@@ -661,9 +665,7 @@ async function enterMidiNow(midi: number) {
   }
   const pos = posForPitch({ letter: spelling.letter, oct: spelling.oct }, clef);
   if (pos == null) return;
-  const dur = getState().noteDur;
-  const coloured = getState().noteColored && !["semiminima", "fusa", "semifusa"].includes(dur);
-  await insertAt(coloured ? `note.${dur}.colored` : `note.${dur}`, pos, null);
+  await insertAt(newNoteClass(), pos, null);
   const madeId = getState().noteAfter;
   const made = madeId ? regions().find((r) => r.id === madeId) : null;
   if (made) {
@@ -671,7 +673,7 @@ async function enterMidiNow(midi: number) {
     await writeEditorialAccidental(made, spelling.alter, signature, pos, spot.st);
   }
   remember({ letter: spelling.letter, oct: spelling.oct });
-  setState({ followSymbol: true });
+  setState({ follow: "step" });
 }
 
 /** J: the next spelling of the same sounding pitch. */
@@ -684,7 +686,7 @@ export function cycleEnharmonic(): boolean {
   if (!cur) return false;
   const next = nextSpelling(cur);
   if (!next) return false;
-  enqueue(() => placeSpelling(note, next).then(() => setState({ regionId: note.id, followSymbol: true })));
+  enqueue(() => placeSpelling(note, next).then(() => setState({ regionId: note.id, follow: "step" })));
   return true;
 }
 

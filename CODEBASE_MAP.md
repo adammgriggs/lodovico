@@ -61,10 +61,11 @@ choirbooks. Handwritten manuscripts are out of scope for now.
 | `editions/ly_template.py` | LilyPond template placeholders, validation and substitution |
 | `editions/ly_store.py` | Saved LilyPond export presets in the user settings folder |
 | `editions/lilypond.py` | Read LilyPond files into a shared reading, including rest override/revert and bare-duration repeats |
-| `editions/ly_layout.py` | Choose LilyPond music line breaks after the tokens are known |
+| `editions/ly_layout.py` | Choose LilyPond music line breaks after the tokens are known; the writer then omits a repeated pitch on each line |
 | `service.py` | Starts the local web API: safety checks, shared tools, and `create_app()` |
 | `service_models.py` | Request bodies for the local web API |
-| `routes/` | Route groups: pages, regions, symbols, editions, desktop dialogs and updates, the older `/projects` routes, and session/import/jobs |
+| `routes/` | Route groups: pages, regions, symbols, editions, desktop dialogs and updates, and session/import/jobs |
+| `fsio.py` | Crash-safe writes, the user settings folder, and the check that a page image is unchanged |
 | `web/static/` | Built screens (from `web/`) |
 
 ## Screens `web/src/`
@@ -74,14 +75,14 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | Path | Job |
 | --- | --- |
 | `main.tsx` | Start the screens, the menu bar, the page dialog, and the temporary update banner |
-| `menubar.tsx` | File, Edit, View and Help menus, with native file dialogs |
+| `menubar.tsx` | File, Edit, View and Help menus, with native file dialogs. View › Panes lists every pane; Facsimile and Fair copy stay open |
 | `pagedialog.tsx` | Compact page control and the Pages pop-up |
 | `updatebanner.tsx` | TEMPORARY banner when a newer Lodovico is on GitHub |
 | `anchors.ts` | Intuitive click anchors for every placeable symbol |
 | `dirty.ts` | Unsaved-changes marker for the window title and close prompt |
 | `unsaved.tsx` | Save / Don't save / Cancel dialog used before close, quit, open and new |
 | `facsimile.tsx` | Re-exports the page viewer |
-| `viewer/facsimile.tsx` | Coordinator: tools, page image, pointer editing |
+| `viewer/facsimile.tsx` | Coordinator: tools, page image, pointer editing; one follow routine for keyboard steps and Fair copy clicks; moving a box keeps the score overlay and uses the same ink fit as placing a symbol |
 | `viewer/facsimileKeys.ts` | Keyboard shortcuts for the facsimile pane |
 | `viewer/viewport.ts` | Zoom, pan, mini inset, staff-anchored follow |
 | `viewer/inset.ts` | Mini-inset click mapping and staff-band centring, without the page viewer |
@@ -94,13 +95,13 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `glyphs/set.ts` | Internal glyph-set lookup for the staff pane; register a set and change the one choice; defaults to Parmesan |
 | `viewer/contextmenu.tsx` | Right-click menu on the facsimile and on symbol boxes |
 | `panels.tsx` | Re-exports the smaller panes so older imports keep working |
-| `panels/pages.tsx`, `panels/regions.tsx`, `panels/project.tsx`, `panels/jobs.tsx`, `panels/shortcuts.tsx`, `panels/rights.tsx` | One file per smaller pane: pages, regions and symbol corrections, project, jobs, shortcuts, and licences |
+| `panels/pages.tsx`, `panels/regions.tsx`, `panels/project.tsx`, `panels/jobs.tsx`, `panels/shortcuts.tsx`, `panels/rights.tsx` | One file per smaller pane: pages, regions and symbol corrections (including the text of a text region), project, jobs, shortcuts and pane keys, and licences |
 | `panels/lilypond-template.tsx` | LilyPond export template window: presets, placement choices, preview |
 | `progress.tsx` | Tucked-away learning-progress drawer (metrics and profiles) |
-| `keymap.ts`, `palette.ts` | Shortcuts and the list of palette symbols, including the semifusa rest |
+| `keymap.ts`, `palette.ts` | Shortcuts, including pane keys, and the list of palette symbols, including the semifusa rest |
 | `paletteui.tsx` | Palette tab: notes and rests lined up by value, other signs in groups; filled glyphs drawn with fill alone |
 | `glyphs/` | Parmesan outlines from LilyPond's Emmentaler font, with source and licence; `draw.tsx` draws them; `set.ts` is the staff pane's glyph-set lookup |
-| `workspace.ts` | Pane layout; `Workspaces.showPalette` brings the Palette forward for Add symbol; Pages, Project and Palette share the left-hand tabs; Staff sits under the facsimile |
+| `workspace.ts` | Pane layout; View › Panes and the pane keys open or close a pane where it was last; Facsimile and Fair copy stay open; Pages, Project and Palette share the left-hand tabs; Staff sits under the facsimile |
 | `project.ts` | Project actions shared by the panels, including undo |
 | `store.ts` | Shared store the panes subscribe to: project, page, selection |
 | `api.ts` | Calls to the local Lodovico service; failures become plain messages |

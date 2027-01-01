@@ -126,6 +126,9 @@ start. An old bookmark will not get you in.
 ## A working session
 
 The menu bar at the top has **File**, **Edit**, **View** and **Help**.
+**View › Panes** lists every pane. A tick means it is open. Click a pane to
+open it where it was last, or to close it. Facsimile and Fair copy stay open.
+F2 opens or closes Shortcuts, F4 Project, F8 Regions, F9 Palette.
 **File › Open Project…** and **File › New Project…** open a real folder
 dialog. If the project has unsaved changes, a small window asks **Save**,
 **Don't save**, or **Cancel**. Enter chooses Save; Escape chooses Cancel.
@@ -206,7 +209,10 @@ PageUp and PageDown turn pages.
      It is not a claim that the print itself is wrong.
    * Click a box once to select it. Click that same box again to pick it
      up. Move the pointer, then click to put it down. Clicking a different
-     box selects that one instead. No dragging is required.
+     box selects that one instead. No dragging is required. While the box
+     moves, the score overlay stays on that symbol and moves with it.
+     Moving uses the same ink fit as putting a sign down, then the staff
+     snap. Hold Alt to keep the move free. Resizing never snaps.
    * **N** turns note input on and off. A blue bar appears while it is
      on, and it lists the keys. Escape leaves note input. Tab moves to
      the next region (that used to be N).
@@ -269,7 +275,11 @@ PageUp and PageDown turn pages.
      button remembers one, so finding symbols again will not put that
      box back. It is not a silent deletion.
    * The page follows the symbol you are on, scrolling smoothly when
-     that symbol is off the screen.
+     that symbol is off the screen. Sideways, walking with the keys keeps
+     the symbol in a middle band; a click in Fair copy centres on the
+     symbol. Up and down, the view follows the staff, not the pitch of
+     one note. A click on the same staff that is already fully in view
+     does not pan up or down.
    * The selected box is drawn much heavier than the others, and its
      name is larger. Names move up if they would sit on top of each
      other. A note's name is the pitch Lodovico has already worked out
@@ -329,6 +339,9 @@ PageUp and PageDown turn pages.
      Changing the symbol to something other than an accidental clears it.
    The Regions pane says what Lodovico reads now, and whether you
    changed it. Your correction is kept if symbols are found again.
+   A text, lyrics, furniture, initial or voice region has a **Text**
+   field in the upper part of the Regions pane. Each edit is one undo
+   step. The facsimile itself is not edited in place.
    The fuller account is in [CORRECTIONS.md](CORRECTIONS.md).
 7. When you want the portable copy, use **Save as .lodovico…** in the
    Project pane. To open that file later, **Open .lodovico…**, or drop
@@ -359,7 +372,10 @@ command line that is `lodovico suggestions forget-rejected`.
 ## Keys
 
 These are the keys you will use most. The Shortcuts pane lists every
-one, and you can change them there.
+one, and you can change them there. Pane keys can be changed there too.
+If a chosen key is already used, Lodovico names that command and asks
+whether to move it or cancel. A key the browser often takes shows a
+warning and can still be used after you confirm.
 
 | Key | What it does |
 |---|---|
@@ -382,6 +398,10 @@ one, and you can change them there.
 | Ctrl+Shift+Z or Ctrl+Y | Redo |
 | + and − | Zoom the page |
 | 0 | Fit the whole page |
+| F2 | Open or close the Shortcuts pane |
+| F4 | Open or close the Project pane |
+| F8 | Open or close the Regions pane |
+| F9 | Open or close the Palette pane |
 
 ## The piece
 

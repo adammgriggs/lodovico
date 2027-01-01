@@ -15,6 +15,8 @@ export type Settings = {
   fairCopySpacing?: number;
   /** Reopen the last project when the screens start. Default is yes. */
   reopenLast?: boolean;
+  /** Pane shortcut overrides. Missing keys keep the defaults (F2, F4, F8, F9). */
+  paneKeys?: Record<string, string>;
 };
 
 let settings: Settings = {};

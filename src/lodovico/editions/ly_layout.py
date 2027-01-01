@@ -26,10 +26,6 @@ def _is_rest(tok: str) -> bool:
     return tok.startswith("r") and (len(tok) == 1 or tok[1] in "\\0123456789")
 
 
-def _is_override_line(tok: str) -> bool:
-    return tok.startswith("\\override ") or tok.startswith("\\revert ") or tok.startswith("\\once ")
-
-
 def break_score(prev: dict | None, nxt: dict) -> int:
     """Higher means a better place to start a new line before `nxt`."""
     if nxt.get("in_lig") and prev and prev.get("in_lig"):
@@ -51,48 +47,43 @@ def break_score(prev: dict | None, nxt: dict) -> int:
     return score
 
 
-def layout_tokens(bits: list[dict]) -> list[str]:
-    """Turn prepared music bits into indented LilyPond lines."""
-    lines: list[str] = []
-    cur: list[str] = []
-    cur_bits: list[dict] = []
+def pack_bits(bits: list[dict]) -> list[list[dict]]:
+    """Group prepared music bits into lines, using the active break rules.
+
+    An override or a bit marked own_line takes a line of its own. Other bits
+    stay together until the line would pass the target length and this is a
+    good place to break, or until the line would pass the hard limit. A
+    ligature is not split just because the line is long.
+    """
+    lines: list[list[dict]] = []
+    cur: list[dict] = []
 
     def flush():
-        nonlocal cur, cur_bits
+        nonlocal cur
         if cur:
-            lines.append(INDENT + " ".join(cur))
+            lines.append(cur)
         cur = []
-        cur_bits = []
 
-    for i, bit in enumerate(bits):
+    for bit in bits:
         text = str(bit.get("text") or "").strip()
         if not text:
             continue
-        # Overrides, reverts and once-commands each take a line of their own.
-        if bit.get("kind") == "override" or _is_override_line(text):
+        if bit.get("kind") == "override" or bit.get("own_line"):
             flush()
-            lines.append(INDENT + text)
+            lines.append([bit])
             continue
-        if bit.get("own_line"):
-            flush()
-            lines.append(INDENT + text)
-            continue
-
-        trial = cur + [text]
+        trial = [b["text"] for b in cur] + [text]
         length = _line_len(trial)
-        prev = cur_bits[-1] if cur_bits else None
+        prev = cur[-1] if cur else None
         if cur and length > TARGET:
-            # Prefer breaking here when this is a good break, or when the
-            # line would pass the soft limit.
             score = break_score(prev, bit)
-            leftover = bits[i:]
-            orphan = len(leftover) <= 1 and length <= LIMIT
-            if length > LIMIT or (score >= 5 and not orphan) or (score >= 0 and length > TARGET + 8):
+            if length > LIMIT or score >= 5 or (score >= 0 and length > TARGET + 8):
                 flush()
-        if cur and _line_len(cur + [text]) > LIMIT and not (bit.get("in_lig") and cur_bits and cur_bits[-1].get("in_lig")):
+        if cur and _line_len([b["text"] for b in cur] + [text]) > LIMIT and not (
+            bit.get("in_lig") and cur and cur[-1].get("in_lig")
+        ):
             flush()
-        cur.append(text)
-        cur_bits.append(bit)
+        cur.append(bit)
     flush()
     return lines
 

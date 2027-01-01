@@ -75,15 +75,9 @@ _LOCK = threading.RLock()
 
 
 def user_config_dir() -> Path:
-    """The same settings folder the screens use (see ``service.config_dir``)."""
-    env = os.environ.get("LODOVICO_CONFIG_DIR")
-    if env:
-        return Path(env)
-    if sys.platform == "win32":
-        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Lodovico"
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "Lodovico"
-    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "lodovico"
+    """The same settings folder the screens use. The real helper lives in fsio."""
+    from ..fsio import user_config_dir as folder
+    return folder()
 
 
 def profiles_root() -> Path:
@@ -743,15 +737,6 @@ def append_training_log(profile_id: str, entry: dict) -> dict:
         log = list(rec.get("training_log") or [])
         log.append(entry)
         rec["training_log"] = log[-200:]
-        return dict(_save(rec))
-
-
-def set_benchmark(profile_id: str, benchmark: dict) -> dict:
-    with _LOCK:
-        rec = _load(profile_id)
-        if rec.get("read_only") or rec["id"] == BASE_ID:
-            return rec
-        rec["benchmark"] = dict(benchmark or {})
         return dict(_save(rec))
 
 

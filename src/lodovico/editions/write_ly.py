@@ -44,7 +44,7 @@ from .. import errors as E
 from ..fsio import check_path_text
 from ..meaning import from_voice
 from ..meaning.score import PieceMetadata, _signature_map
-from .ly_layout import group_rest_overrides, layout_tokens
+from .ly_layout import group_rest_overrides, pack_bits
 from .ly_template import (
     LyTemplate,
     default_template,
@@ -896,42 +896,8 @@ class _MusicWriter:
 
     def _layout_bits(self, bits: list[dict]) -> list[str]:
         """Lay out tokens, then omit a repeated pitch inside each line."""
-        # Walk the same packing rules, keeping the bits that land on each line.
-        lines: list[list[dict]] = []
-        cur: list[dict] = []
-
-        def flush():
-            nonlocal cur
-            if cur:
-                lines.append(cur)
-            cur = []
-
-        from .ly_layout import LIMIT, TARGET, break_score, _line_len
-
-        for bit in bits:
-            text = str(bit.get("text") or "").strip()
-            if not text:
-                continue
-            if bit.get("kind") == "override" or bit.get("own_line"):
-                flush()
-                lines.append([bit])
-                continue
-            trial = [b["text"] for b in cur] + [text]
-            length = _line_len(trial)
-            prev = cur[-1] if cur else None
-            if cur and length > TARGET:
-                score = break_score(prev, bit)
-                if length > LIMIT or score >= 5 or (score >= 0 and length > TARGET + 8):
-                    flush()
-            if cur and _line_len([b["text"] for b in cur] + [text]) > LIMIT and not (
-                bit.get("in_lig") and cur and cur[-1].get("in_lig")
-            ):
-                flush()
-            cur.append(bit)
-        flush()
-
         out = []
-        for group in lines:
+        for group in pack_bits(bits):
             at_start = True
             words = []
             for bit in group:

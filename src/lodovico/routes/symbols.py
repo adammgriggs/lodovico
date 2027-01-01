@@ -64,25 +64,16 @@ def register_symbols(app: FastAPI, ctx: ServiceContext) -> None:
         pids = _pages_to_read(proj, req.pages)
 
         def run(job: Job):
-            rows = []
-            for i, pid in enumerate(pids):
-                if job.cancel.is_set():
-                    break
-                p = _project(h)
-                pg = p.data.page(pid)
-                jobs.progress(job, i, len(pids), f"Finding symbols: {pg.label if pg else pid}")
-                try:
-                    rows.append(detect_symbols(p, pid, threshold=req.threshold, cancel=job.cancel,
-                                               recogniser=req.recogniser))
-                except E.LodovicoError as e:
-                    if job.cancel.is_set():
-                        break
-                    log.info("symbols %s failed: %s | %s", pid, e.message, e.detail)
-                    rows.append({"page": pid, "error": e.user_text()})
-                _changed(h)
-                jobs.notify_event({"type": "layout", "handle": h, "page": pid})
-            jobs.progress(job, len(rows), len(pids), "Done")
-            return {"pages": rows}
+            from .common import run_page_jobs
+            return run_page_jobs(
+                job, pids, h,
+                progress=lambda pg, pid: f"Finding symbols: {pg.label if pg else pid}",
+                work=lambda p, pid, job: detect_symbols(p, pid, threshold=req.threshold, cancel=job.cancel,
+                                                        recogniser=req.recogniser),
+                error_text=lambda e: e.user_text(),
+                jobs=jobs, project=_project, changed=_changed, log=log,
+                log_fmt="symbols %s failed: %s | %s",
+            )
         return jobs.submit("symbols", f"Finding symbols on {len(pids)} page(s)", run, handle=h).to_dict()
 
     @app.get("/api/p/{h}/recogniser")

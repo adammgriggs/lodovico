@@ -59,7 +59,7 @@ const offs = [
     const rs = pageRegions(getState().pageId);
     if (!rs.length) return;
     const i = rs.findIndex((r) => r.id === getState().regionId);
-    setState({ regionId: rs[(i + 1) % rs.length].id, followSymbol: true });
+    setState({ regionId: rs[(i + 1) % rs.length].id, follow: "step" });
   }),
   onAction("region.deselect", () => {
     if (menuRef.current) { setMenu(null); return; }
@@ -91,7 +91,7 @@ const offs = [
     const r = cur && cur.kind === "symbol" ? cur : rs[0];
     if (!r) return;
     const next = nextSymbol(pageRegions(pageId), layoutRef.current, r.id);
-    const go = () => setState({ regionId: next ? next.id : null, followSymbol: true });
+    const go = () => setState({ regionId: next ? next.id : null, follow: "step" });
     if (r.status === "suggested") acceptRegion(r).then(go, showError);
     else go();
   }),
@@ -107,7 +107,7 @@ const offs = [
     const r = cur && cur.kind === "symbol" ? cur : rs[0];
     if (!r) return;
     const next = nextSymbol(pageRegions(pageId), layoutRef.current, r.id);
-    rejectRegion(r).then(() => setState({ regionId: next ? next.id : null, followSymbol: true }));
+    rejectRegion(r).then(() => setState({ regionId: next ? next.id : null, follow: "step" }));
   }),
   onAction("suggestion.next", () => {
     const pageId = getState().pageId;
@@ -115,7 +115,7 @@ const offs = [
     if (!rs.length) return;
     const i = rs.findIndex((r) => r.id === getState().regionId);
     const next = i < 0 ? rs[0] : rs[(i + 1) % rs.length];
-    setState({ regionId: next.id, followSymbol: true });
+    setState({ regionId: next.id, follow: "step" });
   }),
   onAction("layout.detect", () => {
     const pid = getState().pageId;

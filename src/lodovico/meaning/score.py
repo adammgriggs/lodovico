@@ -160,7 +160,10 @@ def fold_dots(events: list[dict], duple: bool) -> list[dict]:
 
 
 def _signature_map(signature: dict | None) -> dict[str, str]:
-    """Key signature -> letter -> 's' or 'f'."""
+    """Key signature -> letter -> 's' or 'f'.
+
+    A signature may name letters ('f') or staff steps (0 for C, 1 for D, …).
+    """
     letters: dict[str, str] = {}
     if not signature:
         return letters

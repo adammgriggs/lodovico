@@ -44,7 +44,6 @@ def detect_symbols(project, page_id: str, *, replace: bool = True, threshold: fl
                    recogniser: str | None = None) -> dict:
     from .. import ops
     from ..detect import analysis_file, read_layout
-    from ..fsio import sha256_file
     from ..worker import run_isolated
     from ..collation import require_working_page
     pg = require_working_page(project, page_id)
@@ -59,14 +58,8 @@ def detect_symbols(project, page_id: str, *, replace: bool = True, threshold: fl
         raise E.UsageError(f"Page {pg.label[:60]} has no staves found yet.",
                            "Find the staves first ('lodovico detect', or Find staves in the screens).")
     staves = rec["layout"].get("staves") or []
-    src = project.file(pg.image)
-    try:
-        same = sha256_file(src) == pg.image_sha256
-    except OSError:
-        same = False
-    if not same:
-        raise E.DamagedFile(f"The image of page {pg.label[:60]} is missing, damaged or was changed outside Lodovico.",
-                            "Run 'lodovico validate --repair' (or Check and repair in the screens).")
+    from ..fsio import require_page_image
+    src = require_page_image(project, pg)
     lim = project.limits
     budget = float(deadline_s if deadline_s is not None else min(120.0, lim.worker_page_timeout_s))
     t0 = time.monotonic()

@@ -1186,14 +1186,8 @@ def turn_page(project: Project, page_id: str, degrees: int, *, cancel=None) -> d
     pg = project.data.page(page_id)
     if pg is None:
         raise E.UsageError(f"There is no page '{str(page_id)[:40]}' in this project.")
-    src = project.file(pg.image)
-    try:
-        same = sha256_file(src) == pg.image_sha256
-    except OSError:
-        same = False
-    if not same:
-        raise E.DamagedFile(f"The image of page {pg.label[:60]} is missing, damaged or was changed outside Lodovico.",
-                            "Run 'lodovico validate --repair' (or Check and repair in the screens).")
+    from .fsio import require_page_image
+    src = require_page_image(project, pg)
     (project.path / "derived").mkdir(exist_ok=True)
     new_rel = f"derived/{pg.id}-turned-{uuid.uuid4().hex[:8]}.png"
     tmp = project.path / (new_rel + ".tmp")

@@ -244,25 +244,11 @@ def register_session(app: FastAPI, ctx: ServiceContext) -> None:
         safe = sanitize_filename(name or "upload", 120)
         uid = secrets.token_hex(8)
         d = proj.path / ".staging" / "uploads" / uid
-        try:
-            d.mkdir(parents=True)
-            target = d / safe
-            size = 0
-            with open(target, "xb") as f:
-                async for chunk in request.stream():
-                    size += len(chunk)
-                    if size > proj.limits.max_file_bytes:
-                        raise E.TooLarge("The file is larger than the size limit.")
-                    f.write(chunk)
-        except OSError as e:
-            shutil.rmtree(d, ignore_errors=True)
-            raise E.storage_error_from_oserror(e, "receive the file") from None
-        except BaseException:
-            shutil.rmtree(d, ignore_errors=True)
-            raise
-        if size == 0:
-            shutil.rmtree(d, ignore_errors=True)
-            raise E.DamagedFile(f"The file '{safe}' is empty (0 bytes).")
+        from .common import write_streamed_upload
+        size = await write_streamed_upload(
+            request, d, safe, proj.limits.max_file_bytes,
+            E.TooLarge("The file is larger than the size limit."),
+        )
         return {"upload": uid, "name": safe, "size": size}
 
     @app.post("/api/p/{h}/import/uploads")
@@ -412,24 +398,19 @@ def register_session(app: FastAPI, ctx: ServiceContext) -> None:
             if declared and shutil.disk_usage(d).free < declared + 256 * 1024**2:
                 raise E.StorageError("There is not enough free disk space to receive this file.",
                                      "Free some space and try again.")
-            size = 0
-            with open(d / safe, "xb") as f:
-                async for chunk in request.stream():
-                    size += len(chunk)
-                    if size > limits.max_archive_upload_bytes:
-                        raise E.TooLarge(f"The file is larger than the limit for opening in the browser "
-                                         f"({limits.max_archive_upload_bytes // 1024**2:,} MB). "
-                                         "Use 'lodovico unpack' instead.")
-                    f.write(chunk)
         except OSError as e:
             shutil.rmtree(d, ignore_errors=True)
             raise E.storage_error_from_oserror(e, "receive the file") from None
-        except BaseException:                         # includes the browser cancelling or disconnecting
+        except BaseException:
             shutil.rmtree(d, ignore_errors=True)
             raise
-        if size == 0:
-            shutil.rmtree(d, ignore_errors=True)
-            raise E.DamagedFile(f"The file '{safe}' is empty (0 bytes).")
+        from .common import write_streamed_upload
+        size = await write_streamed_upload(
+            request, d, safe, limits.max_archive_upload_bytes,
+            E.TooLarge(f"The file is larger than the limit for opening in the browser "
+                       f"({limits.max_archive_upload_bytes // 1024**2:,} MB). "
+                       "Use 'lodovico unpack' instead."),
+        )
         return {"upload": uid, "name": safe, "size": size}
 
     @app.post("/api/archive/inspect")

@@ -98,7 +98,14 @@ export const ACTIONS: Action[] = [
   { id: "note.stepDown", label: "Note input: one staff step down", keys: ["ArrowDown"], mode: "note" },
   { id: "note.octaveUp", label: "Note input: one octave up", keys: ["Ctrl+ArrowUp"] },
   { id: "note.octaveDown", label: "Note input: one octave down", keys: ["Ctrl+ArrowDown"] },
+  { id: "pane.shortcuts", label: "Show or hide the Shortcuts pane", keys: ["F2"] },
+  { id: "pane.project", label: "Show or hide the Project pane", keys: ["F4"] },
+  { id: "pane.regions", label: "Show or hide the Regions pane", keys: ["F8"] },
+  { id: "pane.palette", label: "Show or hide the Palette pane", keys: ["F9"] },
 ];
+
+export const PANE_ACTIONS = ["pane.shortcuts", "pane.project", "pane.regions", "pane.palette"] as const;
+export const BROWSER_KEYS = new Set(["F1", "F3", "F5", "F6", "F7", "F10", "F11", "F12"]);
 
 const DEFAULTS: Record<string, string[]> = Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys]));
 
@@ -117,12 +124,25 @@ export function comboFromEvent(e: KeyboardEvent): string | null {
 
 export function bindings(): Record<string, string[]> {
   const user = getSettings().keymap || {};
+  const pane = getSettings().paneKeys || {};
   const out: Record<string, string[]> = {};
   for (const a of ACTIONS) {
     const u = user[a.id];
     out[a.id] = Array.isArray(u) && u.every((x) => typeof x === "string") ? u : DEFAULTS[a.id];
+    if (PANE_ACTIONS.includes(a.id as typeof PANE_ACTIONS[number]) && typeof pane[a.id] === "string") {
+      out[a.id] = pane[a.id] ? [pane[a.id]] : [];
+    }
   }
   return out;
+}
+
+export function commandWithKey(combo: string, except?: string): Action | null {
+  const b = bindings();
+  for (const a of ACTIONS) {
+    if (except && a.id === except) continue;
+    if (b[a.id]?.includes(combo)) return a;
+  }
+  return null;
 }
 
 export function actionFor(combo: string): string | null {
@@ -158,11 +178,31 @@ export function assign(id: string, combo: string): string | null {
 export function clearBinding(id: string) {
   const b = bindings();
   b[id] = [];
-  updateSettings((s) => void (s.keymap = b), true);
+  updateSettings((s) => {
+    s.keymap = b;
+    if ((PANE_ACTIONS as readonly string[]).includes(id)) {
+      s.paneKeys = { ...(s.paneKeys || {}), [id]: "" };
+    }
+  }, true);
 }
 
 export function resetKeymap() {
-  updateSettings((s) => void delete s.keymap, true);
+  updateSettings((s) => {
+    delete s.keymap;
+    delete s.paneKeys;
+  }, true);
+}
+
+export function restorePaneKey(id: string) {
+  updateSettings((s) => {
+    if (s.paneKeys) delete s.paneKeys[id];
+  }, true);
+}
+
+export function setPaneKey(id: string, combo: string) {
+  updateSettings((s) => {
+    s.paneKeys = { ...(s.paneKeys || {}), [id]: combo };
+  }, true);
 }
 
 // A handler may return false: "not for me now" (the key then keeps its usual meaning).

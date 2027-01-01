@@ -434,9 +434,13 @@ carry it. If you restart Lodovico, use the new link.
 
 ### Using them
 
-* **Panes**: Pages, Facsimile, Regions, Jobs, Project and Shortcuts. Drag a
-  pane's tab to move it, drop it onto another pane to stack them as tabs, or
-  onto an edge to split; drag the dividers to resize. Your layout is
+* **Panes**: Pages, Facsimile, Fair copy, Regions, Jobs, Project, Palette and
+  Shortcuts. **View › Panes** lists them: a tick means the pane is open, and a
+  click opens it where it was last or closes it. Facsimile and Fair copy stay
+  open and have no close button. **Reset layout** is unchanged. F2 opens or
+  closes Shortcuts, F4 Project, F8 Regions, F9 Palette. Pages and Jobs have no
+  key. Drag a pane's tab to move it, drop it onto another pane to stack them as
+  tabs, or onto an edge to split; drag the dividers to resize. Your layout is
   remembered separately for each screen setup (phone, tablet, laptop,
   desktop, several screens); **Project › Workspaces** lets you save named
   layouts or go back to the standard one.
@@ -461,7 +465,11 @@ carry it. If you restart Lodovico, use the new link.
   to mark a region. With **Select** (V), drag a region to move it, drag its
   square handles to resize, and drag the round dot on its arrow to turn its
   reading direction (it snaps to quarter turns; hold Alt for any angle).
-  The Regions pane edits label, kind, direction and exact position.
+  The Regions pane edits label, kind, direction and exact position. A text,
+  lyrics, furniture, initial or voice region also has a **Text** field. While
+  a symbol box is moved, the score overlay stays on that symbol and follows
+  it. Moving uses the same ink fit as putting a sign down, then the staff
+  snap; Alt keeps the move free. Resizing never snaps.
 * **Find staves**: the toolbar button (Shift+D) or the Regions pane finds the
   staves of the page (or **All pages**). Found staff lines are drawn in red
   (**Lines** or L shows or hides them; **O** shows or hides the score overlay),
@@ -499,15 +507,19 @@ carry it. If you restart Lodovico, use the new link.
 * **Undo / redo**: Ctrl+Z and Ctrl+Shift+Z (or Ctrl+Y), or the toolbar buttons.
   Every change is saved straight away.
 * **Shortcuts pane**: click **Change** next to any action and press the new
-  keys; a key taken from another action is moved, with a note.
+  keys; a key taken from another action is moved, with a note. Pane keys can
+  be changed here too. If the key is already used, Lodovico names that command
+  and asks whether to move it here or cancel. A key the browser often takes
+  (F1, F3, F5, F6, F7, F10, F11, F12) shows a warning and can still be used
+  after you confirm. **Restore default** puts a pane key back.
 * Long tasks (imports, preparing zoom tiles, checks) run in the background
   with progress in the Jobs pane and can be cancelled; the screen never waits
   for them. Problems are shown as short messages; details go to the log.
 
 ### For other programs
 
-The same service has a token-protected API (header `X-Lodovico-Token`): the
-original `/projects/…` operations, and the `/api/…` routes the screens use.
+The same service has a token-protected API (header `X-Lodovico-Token`) with
+the `/api/…` routes the screens use.
 It only answers requests addressed to `127.0.0.1`/`localhost`, limits
 request sizes, and checks the origin of live-update (WebSocket) connections.
 
