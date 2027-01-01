@@ -207,3 +207,37 @@ labels, copy the approved `tokens` into the corresponding record and into
 
 The comparison picture is optional: `--no-render` writes only the label and
 does not need LilyPond. `--no-copy` leaves the transcription where it is.
+
+## 7. Intake of staves exported from Lodovico
+
+When a staff has been checked in Lodovico, the project can export it as a
+training strip without a LilyPond transcription. **File › Export verified
+staves…**, or `lodovico export-staves PROJECT --out FILE`, writes one zip of
+the open project. Only pages whose source licence is PDM-1.0 or CC0-1.0 are
+included. The zip holds `INDEX.json`, `staves/<id>.png`, `staves/<id>.json`,
+`LICENCES.md` and `CHECKSUMS.sha256`. Reader profiles and earlier learning
+are not included.
+
+Add that zip to the real-strip folder:
+
+```bash
+python tools/symbols/intake_staves.py "$DATA/export/Demo-staves.zip" --real-dir "$DATA/real"
+```
+
+`--dry-run` prints the report and writes nothing. The tool opens the zip
+carefully (no paths outside the bundle, size limits, no links), checks the
+checksums and the index, and refuses any item whose licence is not
+PDM-1.0 or CC0-1.0 or whose tokens are not in the reader's vocabulary.
+Copies already in the pool, and near-copies, are dropped. A labelling
+conflict (the same picture with different tokens) is listed so a person
+can check it.
+
+The split is by source: every staff of one source stays on one side.
+`DIR/SPLIT.json` remembers that choice. A source already present keeps its
+side. A new source goes to val with 20% probability, otherwise train.
+Each accepted staff is copied to `DIR/train` or `DIR/val` with `id`,
+`split`, `file`, `tokens` and the provenance fields from the export, and
+`DIR/INDEX.json` is updated.
+
+The LilyPond transcription route in section 6 is still the way to label a
+staff that was not checked in Lodovico.

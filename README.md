@@ -206,6 +206,7 @@ lodovico unpack "Arcadelt.lodovico" "Arcadelt copy"   # open it as a NEW project
 lodovico export-mscz "Arcadelt" cantus.mscz --page p-0001   # MuseScore 3 file of the current reading
 lodovico export-ly "Arcadelt" canto.ly --page p-0001        # LilyPond file of the current reading
 lodovico export-ly "Arcadelt" canto.ly --template "My house style"
+lodovico export-staves "Arcadelt" --out "Arcadelt-staves.zip"   # verified public-domain staves
 lodovico ly-templates list                                 # saved LilyPond export presets
 lodovico install-check                                # confirm this copy installed properly
 lodovico serve                                     # local service (needs the [service] extra)

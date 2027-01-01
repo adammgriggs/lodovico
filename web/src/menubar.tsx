@@ -7,7 +7,7 @@ import { useEffect, useState } from "preact/hooks";
 import { api } from "./api";
 import { nativeDialog } from "./filedialog";
 import { isDirty, markClean, titleFor } from "./dirty";
-import { exportLy, exportMscz, openProject } from "./project";
+import { exportLy, exportMscz, exportStaves, openProject } from "./project";
 import { getSettings, updateSettings } from "./settings";
 import { getState, setState, showError, toast, useStore } from "./store";
 import { redo, undo } from "./undo";
@@ -110,6 +110,7 @@ export function MenuBar() {
       { label: "MEI…", run: () => toast("The MEI file is already kept in the project folder as project.mei.", "", "info") },
       { label: "MuseScore…", run: () => void exportMscz(null) },
     ] },
+    { label: "Export verified staves…", disabled: !project, run: () => void exportStaves() },
     { label: "Close Project", disabled: !project, run: () => void closeProject() },
     { label: "Quit", keys: "Ctrl+Q", run: () => void (async () => {
       if (!(await closeProject())) return;

@@ -48,11 +48,9 @@ from lodovico import errors as E  # noqa: E402
 from lodovico.archive import MANIFEST, _open_zip, _read_member, _scan  # noqa: E402
 from lodovico.limits import Limits  # noqa: E402
 from lodovico.project import _parse_manifest  # noqa: E402
-from lodovico.symbols.agnostic import takes_position, token_for  # noqa: E402
-from lodovico.symbols.classes import CLASSES  # noqa: E402
+from lodovico.staves import tokens_for_staff  # noqa: E402
 
 NAME_RE = re.compile(r"^(\d{4}_.+)$")
-SKIP_ALWAYS = {"custos", "signum.congruentiae"}
 
 
 def strip_key(path: Path) -> tuple[str, str | None]:
@@ -100,34 +98,6 @@ def _staves_of(image_bytes: bytes | None) -> list:
         return []
 
 
-def _staff_lines(staff) -> list[list[float]]:
-    from lodovico.symbols.strips import _line
-    import numpy as np
-    lines = []
-    x0 = float(staff.x0 if hasattr(staff, "x0") else staff["x0"])
-    x1 = float(staff.x1 if hasattr(staff, "x1") else staff["x1"])
-    xs = np.linspace(x0, x1, 8)
-    for i in range(5):
-        lx, ly = _line(staff, i)
-        lines.append([float(np.interp(x, lx, ly)) for x in xs])
-    # staff_position wants five y values, top line first. Use the middle of the staff.
-    mid = len(xs) // 2
-    return [row[mid] for row in lines]
-
-
-def _measure_pos(region, staff) -> int | None:
-    """Staff position from the box when the person did not store one."""
-    if staff is None:
-        return None
-    try:
-        from lodovico.pitch.staffpos import staff_position
-        y = region.y + region.h / 2.0
-        pos, _dist = staff_position(y, _staff_lines(staff))
-        return int(pos)
-    except Exception:  # noqa: BLE001
-        return None
-
-
 def _staff_for(region, staves) -> int | None:
     """Which staff a symbol sits on: the nearest middle line."""
     if not staves:
@@ -135,56 +105,6 @@ def _staff_for(region, staves) -> int | None:
     from lodovico.reading import _staff_lines, _staff_of
     lines = _staff_lines(staves)
     return _staff_of(lines, (region.x, region.y, region.w, region.h))
-
-
-def _printed_cls(region) -> str:
-    """The sign the page shows. An emendation keeps the earlier class when there is one."""
-    if region.intent == "emendation" and region.was:
-        return region.was
-    return region.cls
-
-
-def tokens_for_staff(regions: list, staff) -> tuple[list[str], list[str]]:
-    """Turn the confirmed symbols of one staff into reader tokens, left to right."""
-    warnings: list[str] = []
-    ordered = sorted(regions, key=lambda r: (r.x, r.y, r.id))
-    tokens: list[str] = []
-    last_note_pos: int | None = None
-    for r in ordered:
-        cls = _printed_cls(r)
-        if cls in SKIP_ALWAYS:
-            continue
-        if cls.startswith("accid.") and r.intent == "emendation":
-            warnings.append(f"{r.id}: editorial accidental left out")
-            continue
-        if cls.startswith("accid.") and r.key_signature is True:
-            continue
-        if cls not in CLASSES:
-            warnings.append(f"{r.id}: unknown symbol '{cls}' left out")
-            continue
-        pos = r.pos if isinstance(r.pos, int) else _measure_pos(r, staff)
-        if cls.startswith("rest."):
-            tok = token_for(cls, 4)
-        elif cls == "dot":
-            if last_note_pos is None:
-                dot_pos = pos if pos is not None else 4
-            else:
-                dot_pos = last_note_pos if last_note_pos % 2 else last_note_pos + 1
-            tok = token_for("dot", dot_pos)
-        elif takes_position(cls):
-            if pos is None:
-                warnings.append(f"{r.id}: '{cls}' has no staff position")
-                continue
-            tok = token_for(cls, pos)
-            if cls.startswith("note."):
-                last_note_pos = pos
-        else:
-            tok = token_for(cls, None)
-        if tok:
-            tokens.append(tok)
-        else:
-            warnings.append(f"{r.id}: '{cls}' could not be labelled")
-    return tokens, warnings
 
 
 def convert_one(path: Path, limits: Limits | None = None) -> dict:
