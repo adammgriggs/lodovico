@@ -1192,18 +1192,25 @@ def _trace_staff(horiz, ink, coefs, S, T, xa, xb, xlim):
     xs_ = np.array(sorted(pts), float)
     Y = np.array([pts[int(x)] for x in xs_])          # n x 5
     # Smooth the five lines as one staff: a centre curve and a slowly changing
-    # line spacing. A note head sitting on one line can still move that line
-    # by at most about 1 px on its own.
+    # line spacing. First drop single bad measurements with a short median, as
+    # before. Then fit the staff shape. A note head sitting on one line can
+    # still move that line by at most about 1 px on its own.
     if len(xs_) >= 5:
-        centre = Y.mean(axis=1)
-        spacing = np.diff(Y, axis=1).mean(axis=1)
+        Ys = Y.copy()
+        for k in range(len(xs_)):
+            a, b = max(0, k - 2), min(len(xs_), k + 3)
+            Ys[k] = np.median(Y[a:b], axis=0)
+        centre = Ys.mean(axis=1)
+        spacing = np.diff(Ys, axis=1).mean(axis=1)
         c_s, s_s = centre.copy(), spacing.copy()
         for k in range(len(xs_)):
             a, b = max(0, k - 2), min(len(xs_), k + 3)
             c_s[k] = np.median(centre[a:b])
             s_s[k] = np.median(spacing[a:b])
         staff = np.stack([c_s + (i - 2) * s_s for i in range(5)], axis=1)
-        Y = staff + np.clip(Y - staff, -1.0, 1.0)
+        Y_staff = staff + np.clip(Ys - staff, -1.0, 1.0)
+        # Keep the new staff shape, but do not move a traced line by a whole pixel.
+        Y = Ys + np.clip(Y_staff - Ys, -0.49, 0.49)
     # where exactly the lines end: walk column by column past the outermost good sample
     def cover(x, ys):
         return _line_hits(ink, int(x) if isinstance(x, (int, np.integer)) else int(round(x)), ys, r)
