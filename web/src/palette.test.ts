@@ -1,10 +1,14 @@
 // Palette ladders and the notes-over-rests grid. Run through web/run-palette-test.mjs.
 import assert from "node:assert/strict";
 import { fittedClefBox, RestGlyph } from "./glyphs/draw";
-import { NOTE_VALUES, PALETTE, REST_VALUES, VALUE_COLUMNS, boxAround, boxExtents, stepValue } from "./palette";
+import { NOTE_VALUES, PALETTE, REST_VALUES, VALUE_COLUMNS, boxAround, boxExtents, hasFlippableStem, stepValue } from "./palette";
 import { paletteClefCentred, paletteClefFits, paletteClefGaps, paletteClefNudge, paletteGlyphSvgHeight, paletteGlyphViewBox } from "./paletteui";
 
 const tests: Record<string, () => void> = {
+  longa_and_maxima_stems_can_be_flipped() {
+    for (const cls of ["note.longa", "note.maxima", "note.longa.colored", "note.minima"]) assert.ok(hasFlippableStem(cls), cls);
+    for (const cls of ["note.brevis", "note.semibrevis", "rest.longa"]) assert.ok(!hasFlippableStem(cls), cls);
+  },
   both_longa_rests_draw_alike() {
     const perfect = "rest.longa.perfecta", imperfect = "rest.longa.imperfecta";
     // Compare both the usual outline and the simple fallback drawing.

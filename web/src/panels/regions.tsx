@@ -6,7 +6,7 @@ import { acceptRegion, bulkSuggestions, changeRegion, checkStaff, clearPageSymbo
 import { NOTE_LANGUAGES, spell, spellLetter } from "../notenames";
 import { readingOrder, showSymbol } from "../review";
 import { updateSettings } from "../settings";
-import { boxAround, hasPosition, isStemmedNote } from "../palette";
+import { boxAround, hasFlippableStem, hasPosition } from "../palette";
 import { setState, showError, toast, useStore } from "../store";
 import { printedStemUp } from "../glyphs/draw";
 import { nearestRestPos, validRestPositions } from "../snap";
@@ -146,7 +146,7 @@ function SymbolCorrection({ r }: { r: Region }) {
           <button onClick={() => stepSymbolValue(r, 1)} title="Shorter value (Alt+↓)">Shorter</button>
         </>}
         {isNote && <button onClick={() => toggleDot(r, Math.max(6, Math.min(r.w, r.h)), rd?.y)} title="Add or remove a dot after this note (D)" data-testid="toggle-dot">Dot</button>}
-        {isStemmedNote(cls) && (
+        {hasFlippableStem(cls) && (
           <button onClick={() => {
             // Use the stored stem if the person already flipped it; otherwise
             // read the printed box, and if that cannot be told, stems on the

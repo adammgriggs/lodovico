@@ -97,6 +97,11 @@ export function isStemmedNote(cls: string): boolean {
   return /^(note\.(minima|semiminima|fusa|semifusa))(\.colored)?$/.test(cls);
 }
 
+/** A note whose stem the person can turn the other way: the stemmed notes plus longa and maxima. */
+export function hasFlippableStem(cls: string): boolean {
+  return isStemmedNote(cls) || /^note\.(longa|maxima)(\.colored)?$/.test(cls);
+}
+
 /** A mensuration sign or a proportion figure. It sits on the middle of the staff. */
 export const isTimeSign = (cls: string) => cls.startsWith("mensur.") || cls.startsWith("proport.");
 

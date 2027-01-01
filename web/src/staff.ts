@@ -24,7 +24,7 @@
 // opening clef and signature, keeps a later clef or signature only when that
 // value actually changes, and leaves out the repeats.
 import type { Layout, PageReading, Region, ScorePiece, SymbolReading } from "./api";
-import { isStemmedNote } from "./palette";
+import { hasFlippableStem } from "./palette";
 import { staffAt } from "./snap";
 import { printedStemUp } from "./glyphs/draw";
 import { FOLLOW_SECONDS } from "./viewer/inset";
@@ -639,7 +639,7 @@ function layoutMarks(
     if ((r.cls || "").startsWith("note.")) {
       editorialAbove = fictaAboveNote(rd, carried.sig);
     }
-    const stemmed = isStemmedNote(r.cls || "");
+    const stemmed = hasFlippableStem(r.cls || "");
     const headY = typeof rd?.y === "number" ? rd.y : null;
     const corrected = typeof r.stem_up === "boolean"
       ? r.stem_up
