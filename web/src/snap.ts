@@ -7,10 +7,10 @@ import { clickToOriginY } from "./anchors";
 // snaps to the nearest line, because that line is the clef: position 0 is C1
 // or the bottom line, 2 is G2, 4 is F3, 6 is C4 or F4.
 //
-// Sideways, the click keeps the pointer's x, or a best-fit on the ink when
-// the page image is available (see inkfit.ts). Alt keeps the raw cursor x.
-// Vertical snap still runs. Ligatures are not snapped: one staff step cannot
-// describe them.
+// Sideways, the click keeps the pointer's x. Vertical snap still runs.
+// Ligatures are not snapped: one staff step cannot describe them.
+// Ink fitting is a separate step in the facsimile: by default placement is
+// free sideways; holding Alt snaps to the ink.
 
 export const POS_MIN = -12;
 export const POS_MAX = 20;
@@ -336,8 +336,9 @@ export function placeAt(
   // A ligature keeps the click, including the staff (so its box can be sized), and does not snap.
   if (!storesPlace(cls)) return { x: fx, y: fy, pos: null, anchor: null, st, snapped: false, free: false };
   if (!st) return { x: fx, y: fy, pos: null, anchor: null, st: null, snapped: false, free: alt };
-  // Alt keeps the raw cursor x. Vertical snap still runs, so the sign sits
-  // on a line or a space.
+  // The sideways place is the one the caller already chose: the pointer, or
+  // the ink fit when Alt asked for it. Vertical snap still runs, so the sign
+  // sits on a line or a space.
   let pos = st.pos;
   const raw = typeof st.raw === "number" ? st.raw : st.pos;
   // Round to a line from the real height, not from an already-rounded step.

@@ -130,7 +130,7 @@ start. An old bookmark will not get you in.
 The menu bar at the top has **File**, **Edit**, **View** and **Help**.
 **View › Panes** lists every pane. A tick means it is open. Click a pane to
 open it where it was last, or to close it. Facsimile and Fair copy stay open.
-F2 opens or closes Shortcuts, F4 Project, F8 Regions, F9 Palette.
+F2 opens or closes Shortcuts, F8 Regions, F9 Palette.
 **File › Open Project…** and **File › New Project…** open a real folder
 dialog. If the project has unsaved changes, a small window asks **Save**,
 **Don't save**, or **Cancel**. Enter chooses Save; Escape chooses Cancel.
@@ -176,7 +176,7 @@ PageUp and PageDown turn pages.
    [STAFF_CTC.md](STAFF_CTC.md). This reader can also be trained on strips in the
    default style, which Lodovico engraves with LilyPond 2.26; see
    [REBUILD_TRAINING.md](REBUILD_TRAINING.md).
-6. Correct what is wrong. The Palette tab, beside Pages and Project,
+6. Correct what is wrong. The Palette tab, beside Pages,
    has note and rest values, accidentals, the dot, custos, the fermata,
    the signum, clefs, ligatures, and the time signs (C, cut C, O, cut O,
    the dotted and reversed signs, and the figures 3, 3/2 and 2, including
@@ -200,10 +200,10 @@ PageUp and PageDown turn pages.
      clef, the same way a note does. Accidentals and dots may sit on
      a line or in a space. A time sign sits on the middle line of the
      staff. Click to put the sign down.
-     Sideways, the click keeps the pointer, or slides onto the nearby
-     ink of the sign. Hold **Alt** to keep the raw sideways place of
-     the pointer. Up and down, the sign still sits on the nearest line
-     or space. Escape, or moving off the staff, hides the shadow.
+     Sideways, the click keeps the pointer. Hold **Alt** to slide onto
+     the nearby ink of the sign, up and down as well as sideways. Up
+     and down, the sign still sits on the nearest line or space.
+     Escape, or moving off the staff, hides the shadow.
      You can still drag a box around a sign instead of clicking.
      Ligatures are not snapped. A ligature is several notes at once,
      and it needs its own way of being placed. That is still to do.
@@ -213,8 +213,8 @@ PageUp and PageDown turn pages.
      up. Move the pointer, then click to put it down. Clicking a different
      box selects that one instead. No dragging is required. While the box
      moves, the score overlay stays on that symbol and moves with it.
-     Moving uses the same ink fit as putting a sign down, then the staff
-     snap. Hold Alt to keep the move free. Resizing never snaps.
+     Moving uses the same staff snap as putting a sign down. Hold Alt
+     to snap onto nearby ink. Resizing never snaps.
    * **N** turns note input on and off. A blue bar appears while it is
      on, and it lists the keys. Escape leaves note input. Tab moves to
      the next region (that used to be N).
@@ -345,9 +345,8 @@ PageUp and PageDown turn pages.
    field in the upper part of the Regions pane. Each edit is one undo
    step. The facsimile itself is not edited in place.
    The fuller account is in [CORRECTIONS.md](CORRECTIONS.md).
-7. When you want the portable copy, use **Save as .lodovico…** in the
-   Project pane. To open that file later, **Open .lodovico…**, or drop
-   it on the Project pane. Opening makes a new project folder. It never
+7. When you want the portable copy, use **File › Save as .lodovico…**.
+   To open that file later, **Open .lodovico…**. Opening makes a new project folder. It never
    overwrites an existing one. If the file is larger than 4 GB, use
    `lodovico unpack` instead (see below).
 
@@ -382,7 +381,8 @@ warning and can still be used after you confirm.
 | Key | What it does |
 |---|---|
 | A | Accept the symbol and go to the next one |
-| X | Reject the symbol (this is remembered) and go to the next one |
+| Z | Reject the symbol (this is remembered) and go to the next one |
+| X | Flip the stem of the selected note |
 | S | Go to the next symbol without accepting or rejecting |
 | H | Hide or show every box and label |
 | O | Hide or show the score overlay |
@@ -401,13 +401,12 @@ warning and can still be used after you confirm.
 | + and − | Zoom the page |
 | 0 | Fit the whole page |
 | F2 | Open or close the Shortcuts pane |
-| F4 | Open or close the Project pane |
 | F8 | Open or close the Regions pane |
 | F9 | Open or close the Palette pane |
 
 ## The piece
 
-In the Project pane, **This piece** holds the title, the composer, how
+**File › Piece details…** holds the title, the composer, how
 many parts the work has, the name of this voice, the print, the year,
 the place, the library, the shelf mark, and a note for yourself.
 **Save piece details** keeps them with the project. They are written
@@ -476,7 +475,7 @@ The built-in preset is **Mensural diplomatic (default)**. It is
 read-only. You can copy it, change the copy, and keep as many as 50
 named presets. Saved presets belong to you, not to one project, and
 live in `lilypond-templates.json` in the Lodovico settings folder.
-**Use for export**, or the Template list in the Project pane, chooses
+**Use for export**, or the Template list in the LilyPond export dialog, chooses
 the preset ordinary export writes. Export from the template window
 uses the working copy even if you have not saved it yet.
 
@@ -529,7 +528,7 @@ folder. It is not deleted.
 
 ## Convert an older MuseScore file to LilyPond
 
-Direct LilyPond export from the Project pane is preferred. This older
+Direct LilyPond export from **File › Export › LilyPond…** is preferred. This older
 tool remains for a MuseScore file you already have.
 
 First export the page from Lodovico as a MuseScore file (a `.mscz` file).

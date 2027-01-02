@@ -453,8 +453,8 @@ def test_api_correction_round_trip(proj, tmp_path):
         assert c.patch(f"/api/p/{h}/regions/{s.id}", json={"heeded": True}, headers=Hd).status_code == 400
         ops.set_rights(proj, None, {"licence": "PDM-1.0"})
         c.patch(f"/api/p/{h}/regions/{s.id}", json={"cls": "note.minima"}, headers=Hd)
-        r = c.post(f"/api/p/{h}/export/training", json={"out": str(tmp_path / "train")}, headers=Hd)
-        assert r.status_code == 200 and r.json()["corrections"] >= 1, r.text
+        from lodovico.dataset import export
+        from lodovico.project import Project
+        rep = export([Project.open(proj.path)], tmp_path / "train")
+        assert rep["corrections"] >= 1
         assert (tmp_path / "train" / "corrections.json").is_file()
-        r = c.post(f"/api/p/{h}/export/training", json={"out": str(proj.path / "derived" / "ds")}, headers=Hd)
-        assert r.status_code == 400

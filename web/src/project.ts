@@ -5,7 +5,8 @@
 // The right-click menu adds a rest or a clef change with the same addSymbol
 // path as a click on the page.
 import { api, createProfileCopy, fetchProfiles, selectProjectProfile, type Layout, type Page, type PageReading, type ProfileRecord, type ProjectState, type Region, type Rights } from "./api";
-import { hasPosition, stepValue, storesPlace } from "./palette";
+import { boxAround, hasFlippableStem, hasPosition, stepValue, storesPlace } from "./palette";
+import { printedStemUp } from "./glyphs/draw";
 import { getState, setState, showError, toast } from "./store";
 import { clearHistory, grouped, perform } from "./undo";
 import { updateSettings } from "./settings";
@@ -184,6 +185,17 @@ export type SymbolPatch = { restNudge?: { dx: number; dy: number }; restStep?: n
 const symbolState = (r: Region) => ({ kind: r.kind, cls: r.cls || "other", box: [r.x, r.y, r.w, r.h] as [number, number, number, number], pos: r.pos ?? null, heeded: r.heeded ?? null,
   key_signature: r.key_signature ?? null, stem_up: r.stem_up ?? null, ligature: r.ligature ?? null, clef_change: !!r.clef_change,
   restore: { status: r.status || "confirmed", edited: r.edited || "", was: r.was || "", intent: r.intent || "" } });
+
+/** Turn the selected note's stem the other way, the same as the Flip stem button. */
+export function flipStem(r: Region, headY?: number | null, pos?: number | null) {
+  if (!hasFlippableStem(r.cls || "")) return;
+  const currentUp = printedStemUp(r, headY) ?? ((r.pos ?? pos ?? 4) <= 4);
+  const nextUp = !currentUp;
+  const space = Math.max(8, Math.min(r.w, r.h) || 20);
+  const y = typeof headY === "number" ? headY : r.y + r.h / 2;
+  const box = boxAround(r.cls || "", r.x + r.w / 2, y, space, { stemUp: nextUp, pos: r.pos ?? pos });
+  return correctSymbol(r, { stem_up: nextUp, box }, "flip stem");
+}
 
 export async function correctSymbol(r: Region, patch: SymbolPatch, label = "correct symbol") {
   const nextCls = patch.cls ?? r.cls ?? "";
@@ -476,15 +488,6 @@ export function loadReading(pageId: string | null, delay = 200) {
   }, delay);
 }
 
-export async function exportTraining(out: string, allowNonCommercial = false) {
-  try {
-    const r = await api<any>("POST", `/api/p/${handle()}/export/training`, { out, allow_non_commercial: allowNonCommercial }, { timeout: 10 * 60_000 });
-    toast(`Training data written: ${r.images} image(s), ${r.corrections} correction(s), ${r.negatives} rejected box(es).`, r.out, "info");
-  } catch (e) {
-    showError(e);
-  }
-}
-
 /** Start a browser download of a file the service has prepared. */
 export function saveDownload(href: string, name: string) {
   const a = document.createElement("a");
@@ -578,7 +581,7 @@ export async function detectLayout(pageIds?: string[]) {
   const h = handle();
   try {
     await api("POST", `/api/p/${h}/detect`, { pages: pageIds ?? null, suggest: true });
-    toast(pageIds && pageIds.length === 1 ? "Finding staves on this page…" : "Finding staves…", "Suggested regions appear dashed; accept (A) or reject (X) them.", "info");
+    toast(pageIds && pageIds.length === 1 ? "Finding staves on this page…" : "Finding staves…", "Suggested regions appear dashed; accept (A) or reject (Z) them.", "info");
   } catch (e) {
     showError(e);
   }
@@ -592,8 +595,8 @@ export async function detectSymbols(pageIds?: string[]) {
     await api("POST", `/api/p/${h}/symbols`, { pages: pageIds ?? null });
     toast(pageIds && pageIds.length === 1 ? "Finding symbols on this page…" : "Finding symbols…",
       whole
-        ? "Reading each staff as a line of symbols. Suggestions appear dashed; accept (A) or reject (X) each one. Staves you have checked or corrected are left as they are."
-        : "A first, rough model: symbol suggestions appear dashed; accept (A) or reject (X) each one.", "info");
+        ? "Reading each staff as a line of symbols. Suggestions appear dashed; accept (A) or reject (Z) each one. Staves you have checked or corrected are left as they are."
+        : "A first, rough model: symbol suggestions appear dashed; accept (A) or reject (Z) each one.", "info");
   } catch (e) {
     showError(e);
   }
@@ -788,12 +791,13 @@ export async function saveRights(sourceIds: string[] | null, rights: Partial<Rig
   }
 }
 
-export async function deletePage(pageId: string) {
+export async function deletePages(ids: string[]) {
   const h = handle();
+  if (!ids.length) return;
   try {
-    const res = await api<any>("DELETE", `/api/p/${h}/pages/${pageId}`);
-    clearHistory(); // regions of the removed page can no longer be restored by undo
-    toast(`Page removed${res.regions_removed ? ` with ${res.regions_removed} region(s)` : ""}.`, "", "info");
+    const res = await api<any>("POST", `/api/p/${h}/pages/remove`, { ids });
+    clearHistory(); // regions of the removed pages can no longer be restored by undo
+    toast(`Removed ${ids.length} page(s)${res.regions_removed ? ` with ${res.regions_removed} region(s)` : ""}.`, "", "info");
     await refresh();
   } catch (e) {
     showError(e);

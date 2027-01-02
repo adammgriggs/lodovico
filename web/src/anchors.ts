@@ -40,6 +40,7 @@ function originOf(cls: string): string {
   if (base.startsWith("clef.C")) return "named C line";
   if (base.startsWith("clef.F")) return "named F line";
   if (base.startsWith("rest.")) return REST_CLICK[base]?.origin || "rest line";
+  if (base === "accid.flat") return "bowl";
   if (base.startsWith("accid.") || base === "custos" || base === "dot") return "staff step";
   if (base.startsWith("mensur.") || base.startsWith("proport.")) return "middle of the staff";
   if (base.startsWith("barLine") || base === "repeat.sign") return "staff middle";

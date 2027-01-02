@@ -1,13 +1,17 @@
 // Pane layout: dockview (drag, resize, stack as tabs, split). Layouts are
 // remembered per screen setup (phone, tablet, laptop, desktop, several screens).
 //
-// The left-hand group holds Pages, Project and Palette as tabs. A layout saved
-// before the Palette tab existed still gains that tab, next to Pages.
-// The staff pane sits under the facsimile. Its title lives in staff.ts so it
-// can be renamed in one place. A layout saved before that pane existed still
-// gains it, below the facsimile.
+// The left-hand group holds Pages and Palette as tabs. The staff pane sits
+// under the facsimile. Its title lives in staff.ts so it can be renamed in
+// one place.
+//
+// A closed pane stays closed when the screens start again. Only Facsimile
+// and Fair copy are put back if they are missing. When a closed pane is
+// opened later, it returns to the place it last had, or to its usual place
+// in the standard layout.
 import { createDockview, themeLight, type DockviewApi, type IContentRenderer } from "dockview-core";
 import { h, render, type ComponentType } from "preact";
+import { currentPaletteLayout, savePaletteLayout, readPaletteLayout } from "./palettemodel";
 import { getSettings, updateSettings } from "./settings";
 import { STAFF_PANE_TITLE } from "./staff";
 import { toast } from "./store";
@@ -18,13 +22,17 @@ export const PANES: Record<string, { title: string; renderer?: "always" }> = {
   staff: { title: STAFF_PANE_TITLE, renderer: "always" },
   regions: { title: "Regions" },
   jobs: { title: "Jobs" },
-  project: { title: "Project" },
   palette: { title: "Palette" },
   shortcuts: { title: "Shortcuts" },
 };
 
 export const ALWAYS_ON = new Set(["facsimile", "staff"]);
-const lastPlace: Record<string, { referencePanel: string; direction: "within" | "left" | "right" | "above" | "below" }> = {};
+
+export type PanePlace = { referencePanel: string; direction: "within" | "left" | "right" | "above" | "below" };
+export { defaultPlace, pickPlace } from "./workspaceplace";
+import { defaultPlace, pickPlace } from "./workspaceplace";
+
+const lastPlace: Record<string, PanePlace> = {};
 
 class PreactPane implements IContentRenderer {
   readonly element = document.createElement("div");
@@ -48,52 +56,60 @@ function setup(): string {
   return multi + (w < 700 ? "phone" : w < 1100 ? "tablet" : w < 1700 ? "laptop" : "desktop");
 }
 
+function savedPlaces(): Record<string, PanePlace> {
+  const all = getSettings().workspaces?.places || {};
+  const here = all[setup()];
+  return here && typeof here === "object" ? here as Record<string, PanePlace> : {};
+}
+
+function rememberPlace(id: string, place: PanePlace) {
+  lastPlace[id] = place;
+  updateSettings((s) => {
+    s.workspaces = s.workspaces || {};
+    s.workspaces.places = { ...(s.workspaces.places || {}), [setup()]: { ...savedPlaces(), [id]: place } };
+  });
+}
+
 function defaultLayout(api: DockviewApi) {
   api.clear();
   const s = setup();
   const narrow = s.endsWith("phone");
   api.addPanel({ id: "facsimile", component: "facsimile", title: "Facsimile", renderer: "always" });
   if (narrow) {
-    for (const id of ["staff", "palette", "regions", "project", "jobs", "shortcuts"])
+    for (const id of ["staff", "palette", "pages", "regions", "jobs", "shortcuts"])
       api.addPanel({ id, component: id, title: PANES[id].title, position: { referencePanel: "facsimile", direction: "within" }, inactive: true });
     return;
   }
   api.addPanel({ id: "staff", component: "staff", title: PANES.staff.title, renderer: "always", position: { referencePanel: "facsimile", direction: "below" }, initialHeight: 148 });
-  api.addPanel({ id: "project", component: "project", title: "Project", position: { referencePanel: "facsimile", direction: "left" }, initialWidth: 300 });
-  api.addPanel({ id: "palette", component: "palette", title: "Palette", position: { referencePanel: "project", direction: "within" }, inactive: true });
+  api.addPanel({ id: "pages", component: "pages", title: "Pages", position: { referencePanel: "facsimile", direction: "left" }, initialWidth: 300 });
+  api.addPanel({ id: "palette", component: "palette", title: "Palette", position: { referencePanel: "pages", direction: "within" }, inactive: true });
   api.addPanel({ id: "regions", component: "regions", title: "Regions", position: { referencePanel: "facsimile", direction: "right" }, initialWidth: 300 });
   api.addPanel({ id: "jobs", component: "jobs", title: "Jobs", position: { referencePanel: "regions", direction: "below" }, initialHeight: 200 });
   api.addPanel({ id: "shortcuts", component: "shortcuts", title: "Shortcuts", position: { referencePanel: "jobs", direction: "within" }, inactive: true });
 }
 
-function ensureAllPanes(api: DockviewApi, only?: string) {
-  for (const id of Object.keys(PANES)) {
+function ensureAlwaysOn(api: DockviewApi, only?: string) {
+  for (const id of ALWAYS_ON) {
     if ((only && id !== only) || api.getPanel(id)) continue;
-    // An older saved layout has no Palette tab. Put the new tab in the same
-    // group as Pages, so it appears where the user already looks for tools.
-    if (id === "palette") {
-      const pages = api.getPanel("pages");
-      const facsimile = api.getPanel("facsimile");
-      const ref = pages || facsimile;
-      api.addPanel({
-        id, component: id, title: PANES[id].title,
-        position: ref ? { referencePanel: ref.id, direction: "within" } : undefined,
-        inactive: true,
-      });
-      continue;
-    }
-    // An older saved layout has no staff pane. Put it under the facsimile.
-    if (id === "staff") {
-      const facsimile = api.getPanel("facsimile");
-      api.addPanel({
-        id, component: id, title: PANES[id].title, renderer: "always",
-        position: facsimile ? { referencePanel: facsimile.id, direction: "below" } : undefined,
-        initialHeight: 148,
-      });
-      continue;
-    }
-    api.addPanel({ id, component: id, title: PANES[id].title, renderer: PANES[id].renderer });
+    const place = defaultPlace(id, setup().endsWith("phone"));
+    api.addPanel({
+      id, component: id, title: PANES[id].title, renderer: PANES[id].renderer,
+      position: place && api.getPanel(place.referencePanel) ? place : undefined,
+      initialHeight: id === "staff" ? 148 : undefined,
+    });
   }
+}
+
+function addClosedPane(api: DockviewApi, id: string) {
+  if (api.getPanel(id) || !PANES[id]) return;
+  const openIds = new Set(api.panels.map((p) => p.id));
+  const place = pickPlace(id, lastPlace[id] || savedPlaces()[id], openIds, setup().endsWith("phone"));
+  api.addPanel({
+    id, component: id, title: PANES[id].title, renderer: PANES[id].renderer,
+    position: place,
+    initialHeight: id === "staff" ? 148 : id === "jobs" ? 200 : undefined,
+    initialWidth: id === "pages" || id === "regions" ? 300 : undefined,
+  });
 }
 
 function markAlwaysOnTabs() {
@@ -105,19 +121,28 @@ function markAlwaysOnTabs() {
 }
 
 function applyStaffTitle(api: DockviewApi) {
-  // A layout saved while the pane was titled "Staff" still holds that old
-  // tab name. Put the current title back without moving any other pane.
   const panel = api.getPanel("staff");
   if (panel && panel.title !== STAFF_PANE_TITLE) panel.api.setTitle(STAFF_PANE_TITLE);
 }
 
+function layoutOf(saved: unknown): unknown {
+  if (saved && typeof saved === "object" && saved !== null && "layout" in (saved as object)) {
+    return (saved as { layout: unknown }).layout;
+  }
+  return saved;
+}
+
 function tryLoad(api: DockviewApi, layout: unknown): boolean {
-  if (!layout || typeof layout !== "object") return false;
+  const json = layoutOf(layout);
+  if (!json || typeof json !== "object") return false;
   restoring = true;
   try {
-    api.fromJSON(layout as any);
-    ensureAllPanes(api);
+    api.fromJSON(json as any);
+    ensureAlwaysOn(api);
     applyStaffTitle(api);
+    if (layout && typeof layout === "object" && layout !== null && "palette" in (layout as object)) {
+      savePaletteLayout(readPaletteLayout((layout as { palette: unknown }).palette));
+    }
     return true;
   } catch (e) {
     console.warn("layout restore failed", e);
@@ -140,12 +165,12 @@ export function createWorkspace(el: HTMLElement, comps: Record<string, Component
   let current = setup();
   dock.onDidRemovePanel((panel) => {
     if (ALWAYS_ON.has(panel.id) && dock && !restoring) {
-      ensureAllPanes(dock, panel.id);
+      ensureAlwaysOn(dock, panel.id);
       return;
     }
     const group = panel.group;
     const neighbour = group?.panels.find((p) => p.id !== panel.id);
-    if (neighbour) lastPlace[panel.id] = { referencePanel: neighbour.id, direction: "within" };
+    if (neighbour) rememberPlace(panel.id, { referencePanel: neighbour.id, direction: "within" });
   });
   markAlwaysOnTabs();
   dock.onDidLayoutChange(() => {
@@ -158,7 +183,6 @@ export function createWorkspace(el: HTMLElement, comps: Record<string, Component
       s.workspaces.auto = { ...(s.workspaces.auto || {}), [key]: json };
     });
   });
-  // Switching screen setup (e.g. window moved to a small screen): use that setup's layout.
   let t: number | undefined;
   window.addEventListener("resize", () => {
     clearTimeout(t);
@@ -182,28 +206,19 @@ export function createWorkspace(el: HTMLElement, comps: Record<string, Component
 
 export const Workspaces = {
   setup,
-  /** Show the Palette when the person asks to add a symbol. */
   showPalette() {
     if (!dock) return;
-    // The person may have closed the Palette. Reopen it beside Pages without
-    // reopening any other closed panes.
-    if (!dock.getPanel("palette")) ensureAllPanes(dock, "palette");
+    if (!dock.getPanel("palette")) addClosedPane(dock, "palette");
     const panel = dock.getPanel("palette");
     if (!panel) return;
-    // A different pane enlarged to fill the workspace would hide the Palette.
     if (dock.hasMaximizedGroup() && !panel.api.isMaximized()) dock.exitMaximizedGroup();
     const group = panel.api.group.api;
     if (group.isCollapsed()) group.expand();
     const location = panel.api.location;
     if (location.type === "edge") dock.setEdgeGroupVisible(location.position, true);
     if (location.type === "popout") location.getWindow().focus();
-    // Selecting the tab brings the Palette in front of the other tabs in its
-    // group. Activating a floating group also brings that window forward.
     if (location.type === "floating" && panel.api.isGroupActive) {
       const other = dock.groups.find((g) => g.id !== panel.api.group.id && g.panels.length > 0);
-      // Dockview raises floating windows when their active state changes.
-      // Briefly changing the active group therefore raises a Palette that
-      // was already active but is covered by another floating window.
       if (other) (other.activePanel || other.panels[0]).api.setActive();
     }
     panel.api.setActive();
@@ -216,7 +231,7 @@ export const Workspaces = {
     const panel = dock.getPanel(id);
     if (!panel) return;
     const neighbour = panel.group.panels.find((p) => p.id !== id);
-    if (neighbour) lastPlace[id] = { referencePanel: neighbour.id, direction: "within" };
+    if (neighbour) rememberPlace(id, { referencePanel: neighbour.id, direction: "within" });
     panel.api.close();
   },
   togglePane(id: string) {
@@ -229,17 +244,7 @@ export const Workspaces = {
   },
   showPane(id: string) {
     if (!dock) return;
-    if (!dock.getPanel(id)) {
-      const place = lastPlace[id];
-      if (place && dock.getPanel(place.referencePanel)) {
-        dock.addPanel({
-          id, component: id, title: PANES[id].title, renderer: PANES[id].renderer,
-          position: { referencePanel: place.referencePanel, direction: place.direction },
-        });
-      } else {
-        ensureAllPanes(dock, id);
-      }
-    }
+    if (!dock.getPanel(id)) addClosedPane(dock, id);
     dock.getPanel(id)?.api.setActive();
   },
   reset() {
@@ -248,10 +253,10 @@ export const Workspaces = {
   },
   saveNamed(name: string) {
     if (!dock) return;
-    const json = dock.toJSON();
+    const packed = { layout: dock.toJSON(), palette: currentPaletteLayout(), places: savedPlaces() };
     updateSettings((s) => {
       s.workspaces = s.workspaces || {};
-      s.workspaces.named = { ...(s.workspaces.named || {}), [name.slice(0, 80)]: json };
+      s.workspaces.named = { ...(s.workspaces.named || {}), [name.slice(0, 80)]: packed };
     }, true);
     toast(`Layout “${name}” saved.`, "", "info");
   },
@@ -261,7 +266,6 @@ export const Workspaces = {
       toast("That layout could not be loaded; the standard layout is shown.");
       defaultLayout(dock);
     } else if (dock) {
-      // Remember it as this setup's layout too.
       const json = dock.toJSON();
       updateSettings((s) => {
         s.workspaces = s.workspaces || {};

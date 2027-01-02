@@ -91,10 +91,26 @@ def _parse_manifest(raw: bytes, label: str = "manifest.json") -> ProjectData:
             "This project was saved by a newer version of Lodovico.",
             "Update Lodovico to open it. The project has not been changed.")
     try:
+        _map_legacy_accidentals(obj)
         return ProjectData.model_validate(obj)
     except (ValidationError, RecursionError, TypeError, ValueError) as e:
         raise E.ProjectDamaged(f"The project file {label} contains inconsistent information.",
                                detail=str(e)[:4000]) from None
+
+
+def _map_legacy_accidentals(obj: dict) -> None:
+    """An older project may still name a double sharp or double flat. Load those as a sharp or a flat."""
+    for r in obj.get("regions") or []:
+        if not isinstance(r, dict):
+            continue
+        if r.get("cls") == "accid.dblsharp":
+            r["cls"] = "accid.sharp"
+        elif r.get("cls") == "accid.dblflat":
+            r["cls"] = "accid.flat"
+        if r.get("was") == "accid.dblsharp":
+            r["was"] = "accid.sharp"
+        elif r.get("was") == "accid.dblflat":
+            r["was"] = "accid.flat"
 
 
 @dataclass

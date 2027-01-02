@@ -8,6 +8,12 @@ pull a box off its sign.
 
 Each blob is given to at most one box. Boxes are handled left to right and
 never cross a neighbour. If nothing qualifies, the box stays where it was.
+
+After that sideways slide, each rest is moved up or down onto the ink blob
+under it. The reader used to label every rest at the middle line, so the
+box sat at the wrong height. The blob's centre becomes the rest's staff
+position, rounded to a line this rest may sit on. If no blob qualifies,
+the rest stays where it was.
 """
 from __future__ import annotations
 
@@ -151,4 +157,59 @@ def snap_boxes(symbols: list[dict], strip: np.ndarray) -> list[dict]:
         used.add(best_j)
         new_x = best["cx"] - w / 2.0
         rec["box"] = [round(new_x, 2), round(y, 2), round(w, 2), round(h, 2)]
+    return snap_rests(out, strip)
+
+
+def _nearest_allowed(pos: int, allowed: tuple[int, ...]) -> int:
+    """Nearest allowed rest line. A tie chooses the higher line."""
+    best = allowed[0]
+    for p in allowed:
+        if abs(p - pos) <= abs(best - pos):
+            best = p
+    return best
+
+
+def snap_rests(symbols: list[dict], strip: np.ndarray) -> list[dict]:
+    """Move each rest box onto the ink blob under it, and set its staff position."""
+    from ..voice import valid_rest_positions
+
+    if not symbols or not isinstance(strip, np.ndarray) or strip.ndim != 2:
+        return symbols
+    blobs = _blobs(strip)
+    out = [dict(s) for s in symbols]
+    reach = 3  # staff steps
+    for rec in out:
+        cls = str(rec.get("cls") or "")
+        if not cls.startswith("rest."):
+            continue
+        allowed = valid_rest_positions(cls)
+        if not allowed:
+            continue
+        box = rec.get("box")
+        if not (isinstance(box, (list, tuple)) and len(box) == 4):
+            continue
+        x, y, w, h = (float(v) for v in box)
+        cx = x + w / 2.0
+        cy = y + h / 2.0
+        here = rec.get("pos")
+        here_pos = int(here) if isinstance(here, int) and not isinstance(here, bool) else _blob_pos(cy)
+        best = None
+        best_d = None
+        for blob in blobs:
+            if not _plausible(blob, cls):
+                continue
+            if abs(blob["cx"] - cx) > w / 2.0 + 0.4 * SPACE:
+                continue
+            blob_pos = _blob_pos(blob["cy"])
+            if abs(blob_pos - here_pos) > reach:
+                continue
+            d = abs(blob["cy"] - cy)
+            if best_d is None or d < best_d:
+                best, best_d = blob, d
+        if best is None:
+            continue
+        new_pos = _nearest_allowed(_blob_pos(best["cy"]), allowed)
+        new_y = best["cy"] - h / 2.0
+        rec["box"] = [round(x, 2), round(new_y, 2), round(w, 2), round(h, 2)]
+        rec["pos"] = int(new_pos)
     return out

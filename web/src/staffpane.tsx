@@ -214,6 +214,9 @@ export function StaffPanel() {
   useEffect(() => {
     const el = scroller.current;
     if (!el || currentX == null) return;
+    // Clearing the selection must not move Fair copy. Only a new selection
+    // may recentre the line.
+    if (!regionId) return;
     // The drawing is magnified as a whole, so the follow has to use the
     // on-screen place of the symbol, not the unscaled staff coordinate.
     const next = staffFollowScroll(el.scrollLeft, el.clientWidth, currentX * scale);
@@ -345,7 +348,7 @@ export function StaffPanel() {
             return (
               <g
                 key={m.id}
-                class={`staff-pane-mark${m.current ? " current" : ""}${m.carried ? " carried" : ""}`}
+                class={`staff-pane-mark${m.current ? " current" : ""}${m.carried ? " carried" : ""}${m.preview ? " preview" : ""}`}
                 data-region={m.carried ? undefined : m.id}
                 data-pos={String(m.pos)}
                 data-cls={m.cls}
@@ -396,7 +399,7 @@ export function StaffPanel() {
                   // upward stem.
                   <g class="staff-pane-editorial" data-testid="editorial-accidental" transform={fictaAccidentalTransform(STAFF_PANE_SP, m)}>
                     <ShadowMark
-                      cls={m.editorialAbove === "f" ? "accid.flat" : m.editorialAbove === "s" ? "accid.sharp" : m.editorialAbove === "n" ? "accid.natural" : m.editorialAbove === "ss" || m.editorialAbove === "x" ? "accid.dblsharp" : "accid.dblflat"}
+                      cls={m.editorialAbove === "f" ? "accid.flat" : m.editorialAbove === "n" ? "accid.natural" : "accid.sharp"}
                       pos={m.pos}
                       sp={STAFF_PANE_SP * 0.85}
                       sx={m.x}

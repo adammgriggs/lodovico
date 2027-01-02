@@ -1,16 +1,14 @@
-"""Finding symbols, the staff reader, recognition profiles, vocabulary, and training-data export."""
+"""Finding symbols, the staff reader, recognition profiles, and vocabulary."""
 
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-
 from fastapi import FastAPI
 
 from .. import errors as E
 from ..service_models import (
     ProfileCreate, ProfileRename, ProfileSelect, ReaderUpdate,
-    SymbolsRequest, TrainingExport, TuneRequest,
+    SymbolsRequest, TuneRequest,
 )
 from .common import HOLDING_RE, PROFILE_RE
 
@@ -37,26 +35,6 @@ def register_symbols(app: FastAPI, ctx: ServiceContext) -> None:
     ws_clients = ctx.ws_clients
     token = ctx.token
     fetcher_factory = ctx.fetcher_factory
-    @app.post("/api/p/{h}/export/training")
-    def export_training(h: str, req: TrainingExport) -> dict:
-        from ..dataset import export
-        from ..fsio import check_path_text
-        proj = _project(h)
-        check_path_text(req.out, "dataset folder")
-        out = Path(req.out).expanduser()
-        if not out.is_absolute():
-            raise E.UsageError("Give the full path of the folder to write the training data to.")
-        try:
-            inside = out.resolve().is_relative_to(proj.path.resolve())
-        except (OSError, ValueError):
-            inside = False
-        if inside:
-            raise E.UsageError("The training data cannot be written inside the project folder.",
-                               "Choose a folder outside the project.")
-        rep = export([proj], out, allow_non_commercial=req.allow_non_commercial,
-                     include_unknown=req.include_unknown, include_suggested=req.include_suggested)
-        return rep
-
     @app.post("/api/p/{h}/symbols")
     def symbols_job(h: str, req: SymbolsRequest) -> dict:
         from ..symbols.run import detect_symbols

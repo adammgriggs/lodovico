@@ -175,6 +175,24 @@ def test_pyramid_job_is_deduplicated_and_page_delete_removes_tiles(client, tmp_p
     assert client.delete(f"/api/p/{h}/pages/..%2fx", headers=H).status_code in (400, 404)
 
 
+def test_remove_selected_pages(client, tmp_path):
+    h = open_project(client, tmp_path)
+    import_png(client, h, w=200, hgt=160, name="a.png")
+    import_png(client, h, w=220, hgt=180, name="b.png")
+    pages = client.get(f"/api/p/{h}", headers=H).json()["pages"]
+    assert len(pages) >= 2
+    ids = [pages[0]["id"], pages[1]["id"]]
+    made = client.post(f"/api/p/{h}/regions", json={"page": ids[0], "box": [10, 10, 20, 16], "kind": "music"}, headers=H)
+    assert made.status_code == 200, made.text
+    r = client.post(f"/api/p/{h}/pages/remove", json={"ids": ids}, headers=H)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["removed"] == ids
+    assert body["regions_removed"] >= 1
+    left = {p["id"] for p in client.get(f"/api/p/{h}", headers=H).json()["pages"]}
+    assert ids[0] not in left and ids[1] not in left
+
+
 def test_bad_upload_reports_plainly(client, tmp_path):
     h = open_project(client, tmp_path)
     r = client.put(f"/api/p/{h}/upload?name=empty.png", content=b"", headers=H)

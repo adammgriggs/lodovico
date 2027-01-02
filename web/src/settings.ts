@@ -4,7 +4,11 @@ import { api } from "./api";
 
 export type Settings = {
   keymap?: Record<string, string[]>;
-  workspaces?: { auto?: Record<string, unknown>; named?: Record<string, unknown> };
+  workspaces?: {
+    auto?: Record<string, unknown>;
+    named?: Record<string, unknown>;
+    places?: Record<string, Record<string, { referencePanel: string; direction: "within" | "left" | "right" | "above" | "below" }>>;
+  };
   lastProject?: string;
   noteLanguage?: string;
   showScoreOverlay?: boolean;
@@ -15,8 +19,10 @@ export type Settings = {
   fairCopySpacing?: number;
   /** Reopen the last project when the screens start. Default is yes. */
   reopenLast?: boolean;
-  /** Pane shortcut overrides. Missing keys keep the defaults (F2, F4, F8, F9). */
+  /** Pane shortcut overrides. Missing keys keep the defaults (F2, F8, F9). */
   paneKeys?: Record<string, string>;
+  /** Named palettes, their order, and how each one looks. */
+  palette?: unknown;
 };
 
 let settings: Settings = {};

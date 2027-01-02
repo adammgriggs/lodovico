@@ -435,23 +435,22 @@ carry it. If you restart Lodovico, use the new link.
 
 ### Using them
 
-* **Panes**: Pages, Facsimile, Fair copy, Regions, Jobs, Project, Palette and
+* **Panes**: Pages, Facsimile, Fair copy, Regions, Jobs, Palette and
   Shortcuts. **View › Panes** lists them: a tick means the pane is open, and a
   click opens it where it was last or closes it. Facsimile and Fair copy stay
-  open and have no close button. **Reset layout** is unchanged. F2 opens or
-  closes Shortcuts, F4 Project, F8 Regions, F9 Palette. Pages and Jobs have no
-  key. Drag a pane's tab to move it, drop it onto another pane to stack them as
-  tabs, or onto an edge to split; drag the dividers to resize. Your layout is
-  remembered separately for each screen setup (phone, tablet, laptop,
-  desktop, several screens); **Project › Workspaces** lets you save named
-  layouts or go back to the standard one.
-* **Project pane**: type a folder to **Open** or **Create** a project (recent
-  projects are listed), then add pages with **Choose files…**, file paths, or
-  a IIIF link, with an optional page selection such as `1-5,8`.
-* **Project file** (in the Project pane): **Save as .lodovico…** finishes your
+  open and have no close button. **View › Reset layout** restores the standard
+  layout. F2 opens or closes Shortcuts, F8 Regions, F9 Palette. Pages and Jobs
+  have no key. Drag a pane's tab to move it, drop it onto another pane to stack
+  them as tabs, or onto an edge to split; drag the dividers to resize. Your
+  layout is remembered separately for each screen setup (phone, tablet, laptop,
+  desktop, several screens); **View › Layouts** lets you save named layouts.
+* **File** menu: **Open Project…**, **New Project…**, **Import Pages…**
+  (files, a page range, a IIIF link, or the demo library), **Piece details…**,
+  **Sources and licences…**, **Check project…**, and **Export**.
+* **Project file**: **File › Save as .lodovico…** finishes your
   latest edits, then downloads the whole project (originals, corrections and
   any unsaved work) as one file; a progress bar shows while it is prepared and
-  you can cancel. **Open .lodovico…** (or drop a file onto the Project pane)
+  you can cancel. **Open .lodovico…**
   sends the file to Lodovico, shows what it holds (title, pages), and asks for
   the folder of the new project (a free name is suggested; an existing project
   is never overwritten). Progress is shown and the upload can be cancelled.
@@ -546,7 +545,7 @@ others). Your corrections carry their provenance in each annotation (`origin`,
 `edited`, `was` = the class the model gave, `pos`, `heeded`; `approx_box` for a box
 placed by a click). They are also listed in `corrections.json`. Suggestions you
 rejected and detections you deleted are exported as "not this" boxes
-(`lodovico_negatives`). The screens export the same way (Project › Training data). Images whose licence does not allow commercial use are left out unless
+(`lodovico_negatives`). Images whose licence does not allow commercial use are left out unless
 you add `--allow-non-commercial` (they are then marked), and images with no recorded
 licence are left out unless you add `--include-unknown`.
 
@@ -561,7 +560,7 @@ deferred.
 `lodovico symbols PROJECT [--pages 1-3] [--threshold 0.3]`, or **Find symbols** in the
 screens, suggests notation symbols along the staves found (find the staves first). The
 suggestions are dashed regions of kind "symbol" with a class and a confidence: accept (A)
-or reject (X) each one. Rejected ones are not suggested again, and finding staves again
+or reject (Z) each one. Rejected ones are not suggested again, and finding staves again
 does not remove symbol suggestions.
 
 The symbol-box model (`symbols-1`, 1.2 MB, ONNX, CPU) was trained on synthetic
@@ -730,15 +729,8 @@ The printed books and scans Lodovico uses, in the repository and for training, a
 
 ## Acknowledgements
 
-Warm thanks to [IMSLP, the Petrucci Music Library](https://imslp.org).
-Its freely shared scans are indispensable to this work: so many of the
-prints Lodovico is built to read are within reach only because of IMSLP's
-volunteers and contributors.
-
-None of IMSLP's material is part of Lodovico. No IMSLP scan or file is included in this repository, none was used to train Lodovico's readers, and Lodovico never downloads from IMSLP; it only links to it.
-
-Warm thanks also to [LilyPond](https://lilypond.org) and
+Warm thanks to [LilyPond](https://lilypond.org) and
 [MuseScore Studio](https://musescore.org), indispensable tools for engraving
 and editing music. Lodovico can export a MuseScore 3 file (`.mscz`) of a voice reading, and can import
-both MuseScore and LilyPond editions, and can export LilyPond (`.ly`) from the
-Project pane, with saved export templates. (Lodovico does not include or use any of their code.)
+both MuseScore and LilyPond editions, and can export LilyPond (`.ly`) from
+**File › Export**, with saved export templates. (Lodovico does not include or use any of their code.)

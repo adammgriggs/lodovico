@@ -161,6 +161,15 @@ const tests: Record<string, () => void> = {
     assert.ok(semiMoved);
     assert.equal(semiMoved!.pos, 4);
   },
+  flat_bowl_lands_on_the_hovered_step() {
+    for (const cls of ["accid.flat", "accid.sharp", "accid.natural"]) {
+      for (const p of [2, 3, 4, 5, 6]) {
+        const placed = placeAt(cls, 200, yOf(p), layout(), [], {});
+        assert.equal(placed.pos, p, cls + " at " + p);
+        assert.ok(Math.abs(placed.y - yOf(p)) < 1e-6);
+      }
+    }
+  },
   custos_and_accidental() {
     const c = placeAt("custos", 140, yOf(3) + 1, layout(), [], {});
     assert.equal(c.pos, 3);

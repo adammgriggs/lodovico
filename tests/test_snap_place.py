@@ -15,6 +15,7 @@ CASES = [
     "g_clef_near_g_line",
     "breve_snaps_as_reliably_as_a_semibreve",
     "custos_and_accidental",
+    "flat_bowl_lands_on_the_hovered_step",
     "keeps_click_x",
     "alt_keeps_x_and_snaps_y",
     "mensur_on_middle_line",

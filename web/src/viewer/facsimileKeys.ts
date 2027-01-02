@@ -6,9 +6,9 @@
 import type { Layout } from "../api";
 import { onAction } from "../keymap";
 import { nextSymbol, readingOrder } from "../review";
-import { acceptRegion, changeRegion, correctSymbol, deleteRegion, detectLayout, pageRegions, rejectRegion, stepPage, stepPitch, stepSymbolValue, toggleDot, toggleHeeded } from "../project";
+import { acceptRegion, changeRegion, correctSymbol, deleteRegion, detectLayout, flipStem, pageRegions, rejectRegion, stepPage, stepPitch, stepSymbolValue, toggleDot, toggleHeeded } from "../project";
 import { cycleEnharmonic, cycleMensuration, enterLetter, enterMensuration, enterRest, leaveNoteInput, octaveSelected, setDuration, stepSelected, toggleAccidental, toggleColourKey, toggleDotKey, toggleNoteInput } from "../noteinput";
-import { hasPosition, PALETTE } from "../palette";
+import { hasFlippableStem, hasPosition, PALETTE } from "../palette";
 import { pickPalette } from "../paletteui";
 import { staffAt, validRestPositions } from "../snap";
 import { Workspaces } from "../workspace";
@@ -101,7 +101,7 @@ const offs = [
       if (cur.status === "suggested") rejectRegion(cur);
       return;
     }
-    // X rejects a symbol and records the rejection, then moves on.
+    // Z rejects a symbol and records the rejection, then moves on.
     const pageId = getState().pageId;
     const rs = readingOrder(pageRegions(pageId), layoutRef.current);
     const r = cur && cur.kind === "symbol" ? cur : rs[0];
@@ -201,6 +201,12 @@ const offs = [
   onAction("accidental.heeded", () => {
     const r = sel();
     if (r) toggleHeeded(r);
+  }),
+  onAction("note.flipStem", () => {
+    const r = sel();
+    if (!r || r.kind !== "symbol" || !hasFlippableStem(r.cls || "")) return false;
+    const rd = getState().reading?.page === r.page_id ? getState().reading?.symbols[r.id] : undefined;
+    flipStem(r, rd?.y, rd?.pos);
   }),
   ...PALETTE.map((p) => onAction(`palette.${p.cls}`, () => pickPalette(p.cls))),
   onAction("note.input", () => {

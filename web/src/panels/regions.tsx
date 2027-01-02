@@ -2,13 +2,12 @@
 // for the selected symbol.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, fetchProfiles, type Layout, type ProfileRecord, type Region } from "../api";
-import { acceptRegion, bulkSuggestions, changeRegion, checkStaff, clearPageSymbols, copyAndUseProfile, correctSymbol, deleteRegion, detectLayout, detectSymbols, forgetRejections, BASE_PROFILE_ID, normaliseProfileId, KIND_COLOURS, KINDS, loadLayout, loadVocabulary, pageSuggestions, refresh, rejectRegion, resetReader, setAdapt, setReader, stepPitch, stepSymbolValue, toggleDot, toggleHeeded, useProfile, vocabulary } from "../project";
+import { acceptRegion, bulkSuggestions, changeRegion, checkStaff, clearPageSymbols, copyAndUseProfile, correctSymbol, deleteRegion, detectLayout, detectSymbols, flipStem, forgetRejections, BASE_PROFILE_ID, normaliseProfileId, KIND_COLOURS, KINDS, loadLayout, loadVocabulary, pageSuggestions, refresh, rejectRegion, resetReader, setAdapt, setReader, stepPitch, stepSymbolValue, toggleDot, toggleHeeded, useProfile, vocabulary } from "../project";
 import { NOTE_LANGUAGES, spell, spellLetter } from "../notenames";
 import { readingOrder, showSymbol } from "../review";
 import { updateSettings } from "../settings";
-import { boxAround, hasFlippableStem, hasPosition } from "../palette";
+import { hasFlippableStem, hasPosition } from "../palette";
 import { setState, showError, toast, useStore } from "../store";
-import { printedStemUp } from "../glyphs/draw";
 import { nearestRestPos, validRestPositions } from "../snap";
 import { drawnRestPos } from "../project";
 
@@ -42,7 +41,7 @@ function RegionEditor({ r }: { r: Region }) {
         <div class="row" data-testid="suggestion-actions">
           <small>Suggested{r.origin ? ` by ${r.origin}` : ""}, {Math.round((r.confidence ?? 0) * 100)}% sure</small>
           <button onClick={() => acceptRegion(r)} title="Accept (A)" data-testid="accept">Accept</button>
-          <button onClick={() => rejectRegion(r)} title="Reject (X)" data-testid="reject">Reject</button>
+          <button onClick={() => rejectRegion(r)} title="Reject (Z)" data-testid="reject">Reject</button>
         </div>
       )}
       <label>Kind <select value={r.kind} onChange={(e) => changeRegion(r, { kind: (e.target as HTMLSelectElement).value }, "change kind")} data-testid="region-kind">
@@ -147,17 +146,7 @@ function SymbolCorrection({ r }: { r: Region }) {
         </>}
         {isNote && <button onClick={() => toggleDot(r, Math.max(6, Math.min(r.w, r.h)), rd?.y)} title="Add or remove a dot after this note (D)" data-testid="toggle-dot">Dot</button>}
         {hasFlippableStem(cls) && (
-          <button onClick={() => {
-            // Use the stored stem if the person already flipped it; otherwise
-            // read the printed box, and if that cannot be told, stems on the
-            // middle line and below usually go up.
-            const currentUp = printedStemUp(r, rd?.y) ?? ((r.pos ?? rd?.pos ?? 4) <= 4);
-            const nextUp = !currentUp;
-            const space = Math.max(8, Math.min(r.w, r.h) || 20);
-            const headY = typeof rd?.y === "number" ? rd.y : r.y + r.h / 2;
-            const box = boxAround(r.cls || "", r.x + r.w / 2, headY, space, { stemUp: nextUp, pos: r.pos ?? rd?.pos });
-            correctSymbol(r, { stem_up: nextUp, box }, "flip stem");
-          }} title="Turn the stem the other way" data-testid="flip-stem">Flip stem</button>
+          <button onClick={() => flipStem(r, rd?.y, rd?.pos)} title="Turn the stem the other way (X)" data-testid="flip-stem">Flip stem</button>
         )}
         {isAcc && <label class="toggle" title="Heeded: it changes the sounding pitch (F)">
           <input type="checkbox" checked={(r.heeded ?? rd?.heeded ?? true) !== false} onChange={() => toggleHeeded(r)} data-testid="heeded" />Heeded</label>}

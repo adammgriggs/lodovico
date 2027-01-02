@@ -434,7 +434,8 @@ def facsimile_from_mei(data: bytes) -> dict:
                     elif tok == "suggested":
                         reg["status"] = "suggested"
                     elif tok.startswith("cls:"):
-                        reg["cls"] = tok[4:]
+                        cls = tok[4:]
+                        reg["cls"] = "accid.sharp" if cls == "accid.dblsharp" else "accid.flat" if cls == "accid.dblflat" else cls
                     elif tok.startswith("conf:"):
                         reg["confidence"] = float(tok[5:])
                     elif tok.startswith("origin:"):

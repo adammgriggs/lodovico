@@ -1,7 +1,7 @@
 // Page browser: the whole source, grouped by print or manuscript, then by book.
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api, type Book, type Holding, type Page, type ScorePiece } from "./api";
-import { refresh } from "./project";
+import { deletePages, refresh } from "./project";
 import { getState, setState, showError, toast, useStore } from "./store";
 
 const PAGE_KINDS: [string, string][] = [
@@ -52,22 +52,48 @@ export function PagesPanel() {
   });
   const visibleIds = visible.map((p) => p.id);
 
-  function onCardClick(id: string, shift: boolean) {
+  function onCardClick(id: string, shift: boolean, ctrl: boolean) {
     if (shift && anchor.current && visibleIds.includes(anchor.current)) {
       const a = visibleIds.indexOf(anchor.current);
       const b = visibleIds.indexOf(id);
       const [lo, hi] = a < b ? [a, b] : [b, a];
-      const range = visibleIds.slice(lo, hi + 1);
-      setSelected((cur) => {
-        const have = new Set(cur);
-        range.forEach((x) => have.add(x));
-        return visibleIds.filter((x) => have.has(x));
-      });
+      setSelected(visibleIds.slice(lo, hi + 1));
+      return;
+    }
+    if (ctrl) {
+      anchor.current = id;
+      setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
       return;
     }
     anchor.current = id;
-    setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+    setSelected([id]);
   }
+
+  async function removeSelected() {
+    if (!selected.length) return;
+    const n = selected.length;
+    if (!confirm(`Remove ${n} pages? Their boxes and corrections are removed; your original files are kept. Undo history is cleared.`)) return;
+    await deletePages(selected);
+    setSelected([]);
+  }
+
+  useEffect(() => {
+    const onRemove = () => { void removeSelected(); };
+    const onKey = (e: KeyboardEvent) => {
+      const host = document.querySelector("[data-testid=pages]");
+      if (!host || !host.contains(document.activeElement)) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        setSelected(visibleIds);
+      }
+    };
+    window.addEventListener("lodovico-remove-pages", onRemove);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("lodovico-remove-pages", onRemove);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [selected, visibleIds.join(",")]);
 
   async function call(path: string, method: string, body?: unknown, done?: string) {
     try {
@@ -107,7 +133,7 @@ export function PagesPanel() {
   return (
     <div class="browser" data-testid="pages">
       <div class="tools">
-        <p class="hint">Click to select, shift-click for a range, double-click to open. Recognition runs only on the working set.</p>
+        <p class="hint">Click to select one page, Shift-click for a range, Ctrl-click to add or remove one, Ctrl+A to select all. Double-click to open. Recognition runs only on the working set.</p>
         <div class="filters">
           <select data-testid="filter-source" aria-label="Filter by source" value={sourceF} onChange={(e) => setSourceF((e.target as HTMLSelectElement).value)}>
             <option value="all">All sources</option>
@@ -168,12 +194,15 @@ export function PagesPanel() {
         <small>{selected.length} selected · {working.size} in the working set · {project.pages.length} pages</small>
       </div>
       <div class="scroll" data-testid="page-browser">
-        {!project.pages.length && <div class="empty">No pages yet. Import files from the Project pane. Each file becomes a book in the source you choose.</div>}
+        {!project.pages.length && <div class="empty">No pages yet. Use File › Import Pages. Each file becomes a book in the source you choose.</div>}
         {groups.map((g) => (
           <SourceGroup key={g.src.id} holding={g.src} books={g.books} pageId={pageId} selected={selected}
             thumbTick={thumbTick} handle={h} holdings={holdings}
             onCardClick={onCardClick} onOpen={openPage} />
         ))}
+      </div>
+      <div class="row">
+        <button type="button" class="danger" data-testid="remove-pages" disabled={!selected.length} onClick={() => void removeSelected()}>Remove selected pages…</button>
       </div>
     </div>
   );
@@ -182,7 +211,7 @@ export function PagesPanel() {
 function SourceGroup({ holding, books, pageId, selected, thumbTick, handle, holdings, onCardClick, onOpen }: {
   holding: Holding; books: { book: Book; pages: Page[] }[]; pageId: string | null; selected: string[];
   thumbTick: number; handle: string; holdings: Holding[];
-  onCardClick: (id: string, shift: boolean) => void; onOpen: (id: string) => void;
+  onCardClick: (id: string, shift: boolean, ctrl: boolean) => void; onOpen: (id: string) => void;
 }) {
   const [name, setName] = useState(holding.name);
   const [siglum, setSiglum] = useState(holding.siglum || "");
@@ -225,7 +254,7 @@ function SourceGroup({ holding, books, pageId, selected, thumbTick, handle, hold
             {g.pages.map((p) => (
               <div key={p.id} class={`thumbcard${selected.includes(p.id) ? " on" : ""}${p.id === pageId ? " open" : ""}`}
                 data-page={p.id} title="Click to select. Shift-click for a range. Double-click to open."
-                onClick={(e) => { if (e.shiftKey) onCardClick(p.id, true); else onOpen(p.id); }}
+                onClick={(e) => onCardClick(p.id, e.shiftKey, e.ctrlKey || e.metaKey)}
                 onDblClick={() => onOpen(p.id)}
                 tabIndex={0}
                 onKeyDown={(e) => {

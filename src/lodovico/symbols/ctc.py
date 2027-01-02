@@ -270,6 +270,7 @@ def read_strip(sess, strip: np.ndarray, *, floor: float = 0.15) -> list[dict]:
     spans = _separate_breve_and_sharp(spans, strip)
     found = symbols_from_spans(spans, strip.shape[1], stride=WIDTH_STRIDE)
     from .inksnap import snap_boxes
+    # Sideways first, then each rest onto the ink under it.
     return snap_boxes(found, strip)
 
 

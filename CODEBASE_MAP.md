@@ -45,7 +45,7 @@ choirbooks. Handwritten manuscripts are out of scope for now.
 | `symbols/numpy_onnx.py` | Built-in CPU runner used when ONNX Runtime is missing |
 | `symbols/run.py` | Find symbols on a project page and store suggestions: whole-staff reader by default, symbol-box reader as the second choice |
 | `symbols/ctc.py` | Run the single included whole-staff reader, `staff-ctc-2`, and identify saved copies of removed readers |
-| `symbols/inksnap.py` | Slide each reader box sideways onto nearby ink of a plausible size |
+| `symbols/inksnap.py` | Slide each reader box sideways onto nearby ink, then move each rest onto the ink under it |
 | `symbols/profiles.py` | Named recognition profiles: read-only `base-mensural`, branch, blank, rename; move saved profiles to the current whole-staff reader |
 | `symbols/learn.py` | Continuous learning on the active mutable profile |
 | `symbols/metrics.py` | Recognition counts, confused pairs, and timestamped snapshots |
@@ -79,6 +79,7 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | --- | --- |
 | `main.tsx` | Start the screens, the menu bar, the page dialog, and the temporary update banner |
 | `menubar.tsx` | File, Edit, View and Help menus, with native file dialogs. File › Staff exchange stores the repository and key. View › Panes lists every pane; Facsimile and Fair copy stay open |
+| `dialogs.tsx` | Menu-bar dialogs: import pages, export, piece details, licences, check project, About |
 | `exchange.tsx` | Staff-exchange dialog, next-staff fetch, and sending a checked batch |
 | `pagedialog.tsx` | Compact page control and the Pages pop-up |
 | `updatebanner.tsx` | TEMPORARY banner when a newer Lodovico is on GitHub |
@@ -99,19 +100,19 @@ The built files live in `src/lodovico/web/static/` after `npm run build` in `web
 | `glyphs/set.ts` | Internal glyph-set lookup for the staff pane; register a set and change the one choice; defaults to Parmesan |
 | `viewer/contextmenu.tsx` | Right-click menu on the facsimile and on symbol boxes |
 | `panels.tsx` | Re-exports the smaller panes so older imports keep working |
-| `panels/pages.tsx`, `panels/regions.tsx`, `panels/project.tsx`, `panels/jobs.tsx`, `panels/shortcuts.tsx`, `panels/rights.tsx` | One file per smaller pane: pages, regions and symbol corrections (including the text of a text region), project, jobs, shortcuts and pane keys, and licences |
+| `panels/pages.tsx`, `panels/regions.tsx`, `panels/jobs.tsx`, `panels/shortcuts.tsx`, `panels/rights.tsx` | One file per smaller pane: pages (including multi-select and removing pages), regions and symbol corrections (including the text of a text region), jobs, shortcuts and pane keys, and the licence form |
 | `panels/lilypond-template.tsx` | LilyPond export template window: presets, placement choices, preview |
 | `progress.tsx` | Tucked-away learning-progress drawer (metrics and profiles) |
 | `keymap.ts`, `palette.ts` | Shortcuts, including pane keys, and the list of palette symbols, including the semifusa rest |
-| `paletteui.tsx` | Palette tab: notes and rests lined up by value, other signs in groups; filled glyphs drawn with fill alone |
+| `paletteui.tsx`, `palettemodel.ts` | Palette tab: named collapsible palettes, search, and the saved palette layout |
 | `glyphs/` | Parmesan outlines from LilyPond's Emmentaler font, with source and licence; `draw.tsx` draws them; `set.ts` is the staff pane's glyph-set lookup |
-| `workspace.ts` | Pane layout; View › Panes and the pane keys open or close a pane where it was last; Facsimile and Fair copy stay open; Pages, Project and Palette share the left-hand tabs; Staff sits under the facsimile |
+| `workspace.ts`, `workspaceplace.ts` | Pane layout; closed panes stay closed across restarts; View › Panes and the pane keys reopen a pane at its saved place; Pages and Palette share the left-hand tabs; Staff sits under the facsimile |
 | `project.ts` | Project actions shared by the panels, including undo |
 | `store.ts` | Shared store the panes subscribe to: project, page, selection |
 | `api.ts` | Calls to the local Lodovico service; failures become plain messages |
 | `noteinput.ts` | Keyboard note entry, including a semifusa rest |
 | `lodovicofile.tsx` | Save and open a `.lodovico` file |
-| `snap.ts` | Staff snap up and down; `validRestPositions`, `nearestRestPos`, `stepRestPos` and `moveRestBox` limit rests to allowed lines inside the staff; `moveNoteBox` snaps a note by its head; sideways placement comes from inkfit.ts, Alt places exactly at the pointer |
+| `snap.ts` | Staff snap up and down; `validRestPositions`, `nearestRestPos`, `stepRestPos` and `moveRestBox` limit rests to allowed lines inside the staff; `moveNoteBox` snaps a note by its head; sideways placement is free unless Alt asks inkfit.ts to snap to ink |
 | `inkfit.ts` | Best-fit of a click or a move onto nearby page ink |
 
 ## Tests and tools

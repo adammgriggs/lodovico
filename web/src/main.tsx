@@ -14,12 +14,14 @@ import { installKeyboard, onAction } from "./keymap";
 import { Workspaces } from "./workspace";
 import { installMidi } from "./midi";
 import { enterMidi } from "./noteinput";
-import { JobsPanel, PagesPanel, ProjectPanel, RegionsPanel, ShortcutsPanel } from "./panels";
+import { JobsPanel, PagesPanel, RegionsPanel, ShortcutsPanel } from "./panels";
 import { PalettePanel } from "./paletteui";
 import { StaffPanel } from "./staffpane";
 import { ProgressDrawer } from "./progress";
 import { LilypondTemplateWindow } from "./panels/lilypond-template";
 import { ExchangeDialog, nextExchangeStaff, sendExchangeNow } from "./exchange";
+import { MenuDialogs } from "./dialogs";
+import { LodovicoFileSection } from "./lodovicofile";
 import { forgetLayout, loadVocabulary, openProject, refresh } from "./project";
 import { getSettings, loadSettings } from "./settings";
 import { getState, setState, toast, useStore } from "./store";
@@ -86,7 +88,6 @@ async function start() {
   if (typeof getSettings().showUnderlay === "boolean") setState({ showUnderlay: !!getSettings().showUnderlay });
   installKeyboard();
   onAction("pane.shortcuts", () => Workspaces.togglePane("shortcuts"));
-  onAction("pane.project", () => Workspaces.togglePane("project"));
   onAction("pane.regions", () => Workspaces.togglePane("regions"));
   onAction("pane.palette", () => Workspaces.togglePane("palette"));
   installMidi((midi) => {
@@ -145,6 +146,20 @@ async function start() {
     document.body.appendChild(exchangeHost);
   }
   render(<ExchangeDialog />, exchangeHost);
+  let menuDialogHost = document.getElementById("menu-dialog");
+  if (!menuDialogHost) {
+    menuDialogHost = document.createElement("div");
+    menuDialogHost.id = "menu-dialog";
+    document.body.appendChild(menuDialogHost);
+  }
+  render(<MenuDialogs />, menuDialogHost);
+  let lodoHost = document.getElementById("lodovico-file-host");
+  if (!lodoHost) {
+    lodoHost = document.createElement("div");
+    lodoHost.id = "lodovico-file-host";
+    document.body.appendChild(lodoHost);
+  }
+  render(<LodovicoFileSection />, lodoHost);
   loadVocabulary().catch(() => undefined); // symbol classes and licences, for the pickers
   createWorkspace(document.getElementById("dock")!, {
     pages: PagesPanel,
@@ -152,7 +167,6 @@ async function start() {
     staff: StaffPanel,
     regions: RegionsPanel,
     jobs: JobsPanel,
-    project: ProjectPanel,
     palette: PalettePanel,
     shortcuts: ShortcutsPanel,
   });
