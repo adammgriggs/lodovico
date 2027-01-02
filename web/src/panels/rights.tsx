@@ -1,10 +1,10 @@
-// Licence badge and the sources-and-licences section of the Project pane.
+// Licence badge and the sources-and-licences form used by File › Sources and licences.
 import { useEffect, useState } from "preact/hooks";
 import { type Rights, type Source } from "../api";
 import { loadVocabulary, saveRights, vocabulary } from "../project";
 
 export function LicenceBadge({ rights }: { rights: Rights | null }) {
-  if (!rights) return <span class="badge unknown" title="No licence recorded for this source (set it in the Project pane)">licence?</span>;
+  if (!rights) return <span class="badge unknown" title="No licence recorded for this source (set it in File › Sources and licences)">licence?</span>;
   const nc = rights.commercial === false;
   return <span class={`badge${nc ? " nc" : rights.licence === "unknown" ? " unknown" : ""}`}
     title={`${rights.licence}${rights.attribution ? ` · ${rights.attribution}` : ""}${nc ? " · not for commercial use" : ""}`}>{rights.licence}{nc ? " · NC" : ""}</span>;

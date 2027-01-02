@@ -381,24 +381,6 @@ export function SignGlyph({ cls, sp, pos, glyphs = PARMESAN, fitClefToBox = fals
       </g>
     );
   }
-  if (cls === "accid.dblflat") {
-    return (
-      <g>
-        <line class="shadow-ink" x1={-sp * 0.28} y1={-sp * 0.95} x2={-sp * 0.28} y2={sp * 0.55} />
-        <path class="shadow-ink" d={`M ${-sp * 0.28} ${sp * 0.05} c ${sp * 0.4} ${-sp * 0.05}, ${sp * 0.4} ${sp * 0.55}, 0 ${sp * 0.45}`} />
-        <line class="shadow-ink" x1={sp * 0.02} y1={-sp * 0.95} x2={sp * 0.02} y2={sp * 0.55} />
-        <path class="shadow-ink" d={`M ${sp * 0.02} ${sp * 0.05} c ${sp * 0.4} ${-sp * 0.05}, ${sp * 0.4} ${sp * 0.55}, 0 ${sp * 0.45}`} />
-      </g>
-    );
-  }
-  if (cls === "accid.dblsharp") {
-    return (
-      <g>
-        <line class="shadow-ink" x1={-sp * 0.28} y1={-sp * 0.28} x2={sp * 0.28} y2={sp * 0.28} />
-        <line class="shadow-ink" x1={-sp * 0.28} y1={sp * 0.28} x2={sp * 0.28} y2={-sp * 0.28} />
-      </g>
-    );
-  }
   if (cls === "accid.natural") {
     return <path class="shadow-head" transform={`scale(${sp})`} d={NATURAL_PATH} />;
   }

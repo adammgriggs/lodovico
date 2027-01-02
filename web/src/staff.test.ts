@@ -21,6 +21,7 @@ import {
   STAFF_PANE_SP,
   STAFF_PANE_TITLE,
   STAFF_PRINTED_ACCIDENTAL_STEP,
+  STAFF_SIG_GAP,
   staffFollowScroll,
   staffPaneSvgHeight,
   staffPaneTopRoom,
@@ -29,6 +30,7 @@ import {
   STAFF_TIME_STEP,
   storedStaffPos,
 } from "./staff";
+import { boxExtents } from "./palette";
 import { FOLLOW_MARGIN, recenterHorizontal, staffCentreY, staffFullyVisible, staffVerticalTarget } from "./viewer/inset";
 import {
   FAIR_COPY_STEM,
@@ -958,6 +960,60 @@ const tests: Record<string, () => void> = {
     });
     assert.equal(line.marks.find((m) => m.id === "n1")?.ligStart, true);
     assert.equal(line.marks.find((m) => m.id === "n2")?.ligEnd, true);
+  },
+  key_signature_accidentals_stack_like_lilypond() {
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "n1", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("ks1", "accid.flat", 100, 8),
+        region("ks2", "accid.flat", 112, 6),
+        region("n1", "note.minima", 150, 4),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        ks1: { staff: 1, pos: 8, role: "signature", pname: "b" },
+        ks2: { staff: 1, pos: 6, role: "signature", pname: "e" },
+        n1: { staff: 1, pos: 4 },
+      }, flags: [] } },
+    });
+    const clef = line.marks.find((m) => m.id === "c")!;
+    const ks1 = line.marks.find((m) => m.id === "ks1")!;
+    const ks2 = line.marks.find((m) => m.id === "ks2")!;
+    const n1 = line.marks.find((m) => m.id === "n1")!;
+    const width = boxExtents("accid.flat").left + boxExtents("accid.flat").right;
+    assert.equal(ks1.x - clef.x, STAFF_CLEF_SIG_STEP * STAFF_PANE_SP);
+    assert.ok(Math.abs((ks2.x - ks1.x) - STAFF_SIG_GAP * width * STAFF_PANE_SP) < 1e-6);
+    assert.ok(ks2.x - ks1.x < STAFF_STEP * STAFF_PANE_SP);
+    assert.equal(ks1.pos, 8);
+    assert.equal(ks2.pos, 6);
+    assert.equal(n1.x - ks2.x, STAFF_STEP * STAFF_PANE_SP);
+  },
+  selected_suggestion_is_previewed_on_the_fair_copy() {
+    const line = collectStaffLine({
+      pageIds: ["p1"], pageId: "p1", regionId: "n2", lastStaff: null,
+      regions: [
+        region("c", "clef.C", 70, 4),
+        region("n1", "note.minima", 120, 4),
+        region("n2", "note.minima", 160, 6, { status: "suggested", stem_up: false }),
+        region("n3", "note.minima", 200, 5, { status: "suggested" }),
+      ] as any,
+      layouts: { p1: layout() as any },
+      readings: { p1: { page: "p1", staves: 1, symbols: {
+        c: { staff: 1, pos: 4, clef: { shape: "C", pos: 4 } },
+        n1: { staff: 1, pos: 4 },
+        n2: { staff: 1, pos: 6, stem_up: false },
+        n3: { staff: 1, pos: 5 },
+      }, flags: [] } },
+    });
+    const ids = line.marks.filter((m) => !m.carried).map((m) => m.id);
+    assert.deepEqual(ids, ["c", "n1", "n2"]);
+    const preview = line.marks.find((m) => m.id === "n2")!;
+    assert.equal(preview.preview, true);
+    assert.equal(preview.pos, 6);
+    assert.equal(preview.stemUp, false);
+    assert.equal(line.marks.some((m) => m.id === "n3"), false);
   },
 };
 

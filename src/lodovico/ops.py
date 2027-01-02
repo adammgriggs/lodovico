@@ -18,7 +18,7 @@ from .fsio import atomic_write_bytes, read_limited, safe_join, sha256_file
 from .model import (
     BOOL_SYMBOL_ATTR, BOOL_SYMBOL_ATTRS, POS_MAX, POS_MIN, REGION_KINDS, SYMBOL_CLASSES,
     ProjectData, Region, clean_text, edit_time, found_by_reader, has_position,
-    now_iso, stores_place,
+    has_stem, now_iso, stores_place,
 )
 from .project import MANIFEST, MEI_FILE, Project
 
@@ -800,6 +800,54 @@ def _in_zones(box, zones) -> bool:
     return False
 
 
+def _suggestion_stem_up(project: Project, page_id: str, cls: str, box: tuple[int, int, int, int],
+                        pos: int | None) -> bool | None:
+    """Read a stemmed note's stem from the page ink when the reader did not store one.
+
+    The same rule as the screens: more ink above the head than below means the
+    stem goes up. A box that cannot be read leaves the stem unset.
+    """
+    if not has_stem(cls):
+        return None
+    from .voice import printed_stem_up
+    x, y, w, h = box
+    head_y = y + h / 2.0
+    guessed = printed_stem_up([x, y, w, h], head_y)
+    try:
+        from PIL import Image
+        import numpy as np
+        from .fsio import require_page_image
+        pg = project.data.page(page_id)
+        if pg is None:
+            return guessed
+        src = require_page_image(project, pg)
+        with Image.open(src) as im:
+            gray = np.asarray(im.convert("L"))
+    except Exception:  # noqa: BLE001 - a missing picture leaves the box rule
+        return guessed
+    if gray.ndim != 2:
+        return guessed
+    space = max(8.0, float(min(w, h) or 20))
+    cx, cy = x + w / 2.0, head_y
+    reach = int(round(3.2 * space))
+    half_w = max(1, int(round(0.25 * space)))
+    above = below = 0.0
+    H, W = gray.shape
+    for dy in range(1, reach + 1):
+        for dx in range(-half_w, half_w + 1):
+            xa, ya = int(round(cx + dx)), int(round(cy - dy))
+            xb, yb = int(round(cx + dx)), int(round(cy + dy))
+            if 0 <= xa < W and 0 <= ya < H and gray[ya, xa] < 128:
+                above += 1
+            if 0 <= xb < W and 0 <= yb < H and gray[yb, xb] < 128:
+                below += 1
+    if above > below * 1.4 and above > space:
+        return True
+    if below > above * 1.4 and below > space:
+        return False
+    return guessed
+
+
 def replace_suggestions(project: Project, page_id: str, suggestions: list[dict], origin: str,
                         protect: list[dict] | None = None) -> list[Region]:
     """Swap a page's earlier suggestions from ``origin`` for new ones, in one save.
@@ -843,11 +891,14 @@ def replace_suggestions(project: Project, page_id: str, suggestions: list[dict],
                         pos = _check_pos(kind, cls, int(sgg.get("pos")))
                     except (E.LodovicoError, TypeError, ValueError):
                         pos = None
+                stem_up = sgg.get("stem_up") if isinstance(sgg.get("stem_up"), bool) else None
+                if stem_up is None and kind == "symbol":
+                    stem_up = _suggestion_stem_up(project, page_id, cls, (x, y, w, h), pos)
                 reg = Region(id=d.next_id("region"), page_id=page_id, x=x, y=y, w=w, h=h,
                              rotate=parse_rotation(sgg.get("rotate", 0)), label=clean_text(sgg.get("label", ""), 200),
                              kind=kind, cls=cls,
                              status="suggested", confidence=_check_conf(sgg.get("confidence")), origin=origin,
-                             pos=pos)
+                             pos=pos, stem_up=stem_up)
             except (E.LodovicoError, KeyError, TypeError, ValueError):
                 continue
             d.regions.append(reg)

@@ -5,6 +5,7 @@ import { getSettings, updateSettings } from "./settings";
 import { getState } from "./store";
 import { lilypondTemplateOpen } from "./panels/lilypond-template";
 import { unsavedDialogOpen } from "./unsaved";
+import { menuDialogOpen } from "./dialogs";
 
 export type Action = { id: string; label: string; keys: string[]; mode?: "note" };
 
@@ -39,7 +40,7 @@ export const ACTIONS: Action[] = [
   { id: "kind.custos", label: "New regions: custos", keys: [] },
   { id: "kind.staff", label: "New regions: staff", keys: [] },
   { id: "suggestion.accept", label: "Accept the selected suggestion", keys: ["A"] },
-  { id: "suggestion.reject", label: "Reject the selected suggestion", keys: ["X"] },
+  { id: "suggestion.reject", label: "Reject the selected suggestion", keys: ["Z"] },
   { id: "suggestion.next", label: "Select the next suggestion", keys: ["S"] },
   { id: "layout.detect", label: "Find staves and suggest regions on this page", keys: ["Shift+D"] },
   { id: "view.staves", label: "Show or hide found staff lines", keys: ["L"] },
@@ -65,6 +66,7 @@ export const ACTIONS: Action[] = [
   { id: "symbol.longer", label: "Selected note or rest: next longer value", keys: ["Alt+ArrowUp"] },
   { id: "symbol.shorter", label: "Selected note or rest: next shorter value", keys: ["Alt+ArrowDown"] },
   { id: "symbol.dot", label: "Selected note: add or remove a dot after it", keys: ["D"] },
+  { id: "note.flipStem", label: "Flip the stem of the selected note", keys: ["X"] },
   { id: "accidental.heeded", label: "Selected accidental: heeded / unheeded", keys: ["F"] },
   ...PALETTE.map((p) => ({ id: `palette.${p.cls}`, label: `Palette: ${p.label}`, keys: p.keys || [] })),
   // Note input (N). These keys apply only while note input is on, except N itself
@@ -99,12 +101,11 @@ export const ACTIONS: Action[] = [
   { id: "note.octaveUp", label: "Note input: one octave up", keys: ["Ctrl+ArrowUp"] },
   { id: "note.octaveDown", label: "Note input: one octave down", keys: ["Ctrl+ArrowDown"] },
   { id: "pane.shortcuts", label: "Show or hide the Shortcuts pane", keys: ["F2"] },
-  { id: "pane.project", label: "Show or hide the Project pane", keys: ["F4"] },
   { id: "pane.regions", label: "Show or hide the Regions pane", keys: ["F8"] },
   { id: "pane.palette", label: "Show or hide the Palette pane", keys: ["F9"] },
 ];
 
-export const PANE_ACTIONS = ["pane.shortcuts", "pane.project", "pane.regions", "pane.palette"] as const;
+export const PANE_ACTIONS = ["pane.shortcuts", "pane.regions", "pane.palette"] as const;
 export const BROWSER_KEYS = new Set(["F1", "F3", "F5", "F6", "F7", "F10", "F11", "F12"]);
 
 const DEFAULTS: Record<string, string[]> = Object.fromEntries(ACTIONS.map((a) => [a.id, a.keys]));
@@ -230,7 +231,7 @@ export function installKeyboard() {
         return;
       }
       // The template window and the unsaved-changes dialog keep keys for themselves.
-      if (lilypondTemplateOpen() || unsavedDialogOpen()) return;
+      if (lilypondTemplateOpen() || unsavedDialogOpen() || menuDialogOpen()) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) {
         if (e.key !== "Escape") return;

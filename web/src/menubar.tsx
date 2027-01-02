@@ -7,17 +7,17 @@ import { useEffect, useState } from "preact/hooks";
 import { api } from "./api";
 import { nativeDialog } from "./filedialog";
 import { isDirty, markClean, titleFor } from "./dirty";
-import { exportLy, exportMscz, openProject } from "./project";
+import { openProject } from "./project";
 import { getSettings, updateSettings } from "./settings";
 import { getState, setState, showError, toast, useStore } from "./store";
 import { redo, undo } from "./undo";
 import { bindings } from "./keymap";
 import { ALWAYS_ON, PANES, Workspaces } from "./workspace";
-import { openLilypondTemplate } from "./panels/lilypond-template";
 import { nextExchangeStaff, sendExchangeNow, showExchangeDialog } from "./exchange";
 import { askUnsaved } from "./unsaved";
+import { openDialog } from "./dialogs";
 
-type Item = { label: string; keys?: string; run?: () => void; disabled?: boolean; children?: Item[] };
+type Item = { label: string; keys?: string; run?: () => void; disabled?: boolean; children?: Item[]; sep?: boolean };
 
 async function confirmLeave(): Promise<"save" | "discard" | "cancel"> {
   if (!getState().project || !isDirty()) return "discard";
@@ -88,15 +88,9 @@ export function MenuBar() {
       label: r.title || r.path,
       run: () => void withLeave(async () => { await openProject(r.path); }),
     })) : [{ label: "No recent projects", disabled: true }] },
-    { label: "Import Pages…", disabled: !project, run: () => void (async () => {
-      try {
-        const d = await nativeDialog("open-files", "Import pages");
-        if (!d.paths.length || !project) return;
-        await api("POST", `/api/p/${project.handle}/import/paths`, { files: d.paths });
-        toast("Import started; see the Jobs pane.", "", "info");
-      } catch (e) { showError(e); }
-    })() },
+    { label: "Import Pages…", disabled: !project, run: () => openDialog("import") },
     { label: "Save", keys: "Ctrl+S", disabled: !project, run: () => void saveProject() },
+    { label: "Open .lodovico…", run: () => document.querySelector<HTMLButtonElement>("[data-testid=open-lodovico]")?.click() },
     { label: "Save As .lodovico…", disabled: !project, run: () => void (async () => {
       try {
         const d = await nativeDialog("save-as", "Save as .lodovico");
@@ -107,10 +101,13 @@ export function MenuBar() {
       } catch (e) { showError(e); }
     })() },
     { label: "Export", disabled: !project, children: [
-      { label: "LilyPond…", run: () => { openLilypondTemplate(null); } },
+      { label: "LilyPond…", run: () => openDialog("export-ly") },
       { label: "MEI…", run: () => toast("The MEI file is already kept in the project folder as project.mei.", "", "info") },
-      { label: "MuseScore…", run: () => void exportMscz(null) },
+      { label: "MuseScore…", run: () => openDialog("export-mscz") },
     ] },
+    { label: "Piece details…", disabled: !project, run: () => openDialog("piece") },
+    { label: "Sources and licences…", disabled: !project, run: () => openDialog("rights") },
+    { label: "Check project…", disabled: !project, run: () => openDialog("check") },
     { label: "Staff exchange…", run: () => showExchangeDialog() },
     { label: "Next exchange staff", run: () => void nextExchangeStaff() },
     { label: "Send checked exchange staves now", disabled: !project, run: () => void sendExchangeNow() },
@@ -128,6 +125,7 @@ export function MenuBar() {
       { label: "Undo", keys: "Ctrl+Z", disabled: !undoLabel, run: () => void undo().catch(showError) },
       { label: "Redo", keys: "Ctrl+Shift+Z", disabled: !redoLabel, run: () => void redo().catch(showError) },
       { label: "Delete", keys: "Delete", run: () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete" })) },
+      { label: "Remove selected pages…", disabled: !project, run: () => document.dispatchEvent(new CustomEvent("lodovico-remove-pages")) },
     ] },
     { id: "view", label: "View", items: [
       { label: "Zoom in", keys: "+", run: () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "+" })) },
@@ -138,7 +136,7 @@ export function MenuBar() {
       { label: "Staff lines", keys: "L", run: () => setState({ showStaves: !getState().showStaves }) },
       { label: "Panes", children: Object.entries(PANES).map(([id, pane]) => {
         const open = Workspaces.paneOpen(id);
-        const keyId = id === "shortcuts" ? "pane.shortcuts" : id === "project" ? "pane.project" : id === "regions" ? "pane.regions" : id === "palette" ? "pane.palette" : "";
+        const keyId = id === "shortcuts" ? "pane.shortcuts" : id === "regions" ? "pane.regions" : id === "palette" ? "pane.palette" : "";
         const keys = keyId ? (bindings()[keyId] || [])[0] : "";
         const always = ALWAYS_ON.has(id);
         return {
@@ -147,12 +145,26 @@ export function MenuBar() {
           run: always ? undefined : () => Workspaces.togglePane(id),
         };
       }) },
+      { label: "Learning progress", disabled: !project, run: () => setState({ showProgress: true }) },
+      { label: "Layouts", children: [
+        ...Object.keys(getSettings().workspaces?.named || {}).map((n) => ({ label: n, run: () => Workspaces.loadNamed(n) })),
+        { label: "Save current layout…", run: () => {
+          const name = prompt("Name of this layout");
+          if (name?.trim()) Workspaces.saveNamed(name.trim());
+        } },
+        { label: "Delete…", run: () => {
+          const names = Object.keys(getSettings().workspaces?.named || {});
+          if (!names.length) { toast("There are no saved layouts.", "", "info"); return; }
+          const name = prompt(`Delete which layout? ${names.join(", ")}`);
+          if (name && names.includes(name)) Workspaces.deleteNamed(name);
+        } },
+      ] },
       { label: "Reset layout", run: () => Workspaces.reset() },
     ] },
     { id: "help", label: "Help", items: [
       { label: "Manual", run: () => window.open("/static/manual-placeholder", "_blank") },
       { label: "Shortcuts", run: () => Workspaces.showPane("shortcuts") },
-      { label: "About", run: () => toast("Lodovico reads printed white mensural partbooks and choirbooks.", "Handwritten manuscripts are out of scope for now. Private project; all rights reserved.", "info") },
+      { label: "About", run: () => openDialog("about") },
     ] },
   ];
 

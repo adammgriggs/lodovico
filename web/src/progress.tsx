@@ -253,7 +253,7 @@ export function ProgressDrawer() {
   );
 }
 
-/** Opens the tucked-away drawer. Used by the facsimile toolbar and the Project pane. */
+/** Opens the tucked-away drawer. Used by the facsimile toolbar and View › Learning progress. */
 export function ProgressButton({ className }: { className?: string }) {
   return (
     <button type="button" class={className} data-testid="open-progress" title="Show how the reader is learning, without covering the page while you work"

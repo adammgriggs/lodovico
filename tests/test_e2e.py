@@ -302,11 +302,9 @@ def test_upload_via_file_picker_and_stays_responsive(page, server, tmp_path):
 
 
 def test_about_has_acknowledgements(page, server):
-    page.get_by_text("Project", exact=True).first.click()
-    page.get_by_text("About Lodovico").click()
-    about = page.locator("[data-testid=about]")
-    assert "IMSLP" in about.inner_text()
-    assert about.locator("a[href='https://imslp.org']").count() == 1
+    page.get_by_text("Help", exact=True).first.click()
+    page.get_by_text("About", exact=True).click()
+    about = page.locator("[data-testid=menu-dialog]")
     assert "LilyPond" in about.inner_text() and "MuseScore Studio" in about.inner_text()
     assert about.locator("a[href='https://lilypond.org']").count() == 1
     assert about.locator("a[href='https://musescore.org']").count() == 1

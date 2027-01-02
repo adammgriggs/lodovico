@@ -108,15 +108,15 @@ MEI is checked against the MEI 5.1 schema.
   `restore: {status, edited, was}` to put a region back exactly (undo).
 * `DELETE /api/p/{h}/regions/{id}`: delete.
 * `GET /api/p/{h}/pages/{pid}/reading`: the reading now.
-* `POST /api/p/{h}/export/training` with `{out}`: the training export (below). The
-  folder must be outside the project.
+* Training data is written with `lodovico dataset`. The screens no longer
+  export it.
 
 Bad input is refused with a plain message and never crashes the service. The API and
 `ops.update_region` are fuzzed (tests/test_corrections.py, tests/test_webapi_fuzz.py).
 
 ## Training data
 
-`lodovico dataset`, or Project › Training data in the screens, exports:
+`lodovico dataset` exports:
 
 * each annotation with its provenance: `origin`, `edited`, `corrected` (a model
   detection the person changed), `change` (`added` / `changed`), `was`, `pos`,

@@ -320,6 +320,10 @@ class PageMove(BaseModel):
     index: int | None = Field(default=None, ge=0, le=100_000)
 
 
+class PagesRemove(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=10_000)
+
+
 class PageOrder(BaseModel):
     book: str = Field(min_length=1, max_length=20)
     pages: list[str] = Field(min_length=1, max_length=5000)

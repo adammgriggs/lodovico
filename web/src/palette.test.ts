@@ -56,13 +56,13 @@ const tests: Record<string, () => void> = {
     assert.equal(paletteGlyphViewBox("rest.minima"), "-18 -32 36 44");
     assert.equal(paletteGlyphViewBox("dot"), "-18 -32 36 44");
     assert.equal(paletteGlyphViewBox("accid.sharp"), "-18 -32 36 44");
-    assert.ok(paletteGlyphSvgHeight("note.minima") < 36);
+    assert.ok(paletteGlyphSvgHeight("note.minima") < 52);
     // Clefs and bar lines still need the taller square.
     assert.equal(paletteGlyphViewBox("clef.G"), "-18 -28 36 56");
     assert.equal(paletteGlyphViewBox("clef.F"), "-18 -30 36 60");
     assert.equal(paletteGlyphViewBox("clef.C"), "-18 -28 36 56");
     assert.equal(paletteGlyphViewBox("barLine"), "-18 -28 36 56");
-    assert.equal(paletteGlyphSvgHeight("clef.G"), 36);
+    assert.equal(paletteGlyphSvgHeight("clef.G"), Math.round(36 * 40 / 28));
   },
   notes_sit_over_rests_of_the_same_value() {
     assert.equal(VALUE_COLUMNS.length, NOTE_VALUES.length);

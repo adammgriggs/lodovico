@@ -11,5 +11,5 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
   "include": ["src"],
-  "exclude": ["src/snap.test.ts", "src/palette.test.ts", "src/staff.test.ts", "src/inkfit.test.ts", "src/unsaved.test.ts"]
+  "exclude": ["src/snap.test.ts", "src/palette.test.ts", "src/staff.test.ts", "src/inkfit.test.ts", "src/unsaved.test.ts", "src/palettemodel.test.ts", "src/workspace.test.ts", "src/browser.test.ts"]
 }

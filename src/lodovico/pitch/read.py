@@ -55,8 +55,7 @@ from .staffpos import c_clef_line, head_y, staff_position
 
 LETTERS = "cdefgab"
 CLEF_REF = {"clef.C": ("c", 4), "clef.F": ("f", 3), "clef.G": ("g", 4)}
-ACC = {"accid.flat": "f", "accid.sharp": "s", "accid.natural": "n",
-       "accid.dblsharp": "ss", "accid.dblflat": "ff"}
+ACC = {"accid.flat": "f", "accid.sharp": "s", "accid.natural": "n"}
 SIGN = ("mensur.", "proport.")
 
 

@@ -303,7 +303,7 @@ export function FacsimilePanel() {
       openKey.current = null;
       openedPageId.current = null;
       v.close();
-      setStatus({ text: project ? "This project has no pages yet. Import some from the Project pane." : "Open or create a project to begin." });
+      setStatus({ text: project ? "This project has no pages yet. Use File › Import Pages." : "Open or create a project to begin." });
       return;
     }
     const key = `${project.handle}/${page.tileKey}`;
@@ -484,13 +484,13 @@ export function FacsimilePanel() {
     return ys;
   };
 
-  /** Snap to the staff, then slide onto nearby ink unless Alt is held. */
+  /** Snap to the staff. By default the sideways place stays free; holding Alt slides onto nearby ink. */
   const placeWithInk = (cls: string, x: number, y: number, alt: boolean, hover = false) => {
     const layoutNow = layoutRef.current;
     const regionsNow = regionsRef.current;
     let px = x, py = y;
     let stemUp: boolean | undefined;
-    if (!alt) {
+    if (alt) {
       const st0 = staffAt(layoutNow, x, y);
       const space = st0?.space ?? 20;
       const sampled = sampleInk(x, y, Math.max(12, space * 4));
@@ -522,10 +522,17 @@ export function FacsimilePanel() {
           }
         }
       }
+      // A flat's ink sits mostly in the stem above the bowl. Move the fitted
+      // height back onto the bowl so the sign lands on the hovered line.
+      if (cls.startsWith("accid.")) {
+        const space = staffAt(layoutNow, x, y)?.space ?? 20;
+        const g = cls === "accid.flat" ? 0.744 : cls === "accid.natural" ? -0.27 : 0;
+        py = py + g * space;
+      }
     } else if (hover) {
       lastHeadRef.current = null;
     }
-    const place = placeAt(cls, px, py, layoutNow, regionsNow, { alt });
+    const place = placeAt(cls, px, py, layoutNow, regionsNow, { alt: false });
     return { place, stemUp };
   };
 
@@ -751,7 +758,7 @@ export function FacsimilePanel() {
   };
 
   const inkForMove = (region: Region, cls: string, x: number, y: number, alt: boolean) => {
-    if (alt || !cls) return null;
+    if (!alt || !cls) return null;
     const layoutNow = layoutRef.current;
     let searchX = x, searchY = y;
     const st = staffAt(layoutNow, x, y);
@@ -860,10 +867,10 @@ export function FacsimilePanel() {
     const dx = p.x - c.grabX, dy = p.y - c.grabY;
     if (c.handle === "body") {
       const cls = c.region.kind === "symbol" ? (c.region.cls || "") : "";
-      const free = e.altKey || altRef.current;
+      const snapInk = e.altKey || altRef.current;
       const cx = c.origin.x + c.origin.w / 2 + dx, cy = c.origin.y + c.origin.h / 2 + dy;
-      const moved = moveSymbol(c.region, c.origin, dx, dy, free, layoutRef.current, regionsRef.current,
-        drawnRestPos(c.region, layoutRef.current), inkForMove(c.region, cls, cx, cy, free));
+      const moved = moveSymbol(c.region, c.origin, dx, dy, false, layoutRef.current, regionsRef.current,
+        drawnRestPos(c.region, layoutRef.current), inkForMove(c.region, cls, cx, cy, snapInk));
       setCarry({ ...c, box: clampBox(moved.box, pg), setPos: moved.setPos, placePos: moved.placePos });
     } else {
       // A resize follows the pointer. No ink fit and no staff snap move this edge.
@@ -905,11 +912,11 @@ export function FacsimilePanel() {
       let placePos: number | null = null;
       if (d.mode === "move") {
         const cls = r.kind === "symbol" ? (r.cls || "") : "";
-        const free = e.altKey || altRef.current;
+        const snapInk = e.altKey || altRef.current;
         const origin = { x: r.x, y: r.y, w: r.w, h: r.h };
         const cx = r.x + r.w / 2 + dx, cy = r.y + r.h / 2 + dy;
-        const moved = moveSymbol(r, origin, dx, dy, free, layoutRef.current, regionsRef.current,
-          drawnRestPos(r, layoutRef.current), inkForMove(r, cls, cx, cy, free));
+        const moved = moveSymbol(r, origin, dx, dy, false, layoutRef.current, regionsRef.current,
+          drawnRestPos(r, layoutRef.current), inkForMove(r, cls, cx, cy, snapInk));
         x = moved.box.x; y = moved.box.y; w = moved.box.w; h = moved.box.h;
         setPos = moved.setPos;
         placePos = moved.placePos;
@@ -926,7 +933,7 @@ export function FacsimilePanel() {
     if (!d || !page || !xf) return;
     if (d.mode === "add") {
       // a missed symbol: a dragged box is the symbol's own box. A click snaps onto the
-      // staff (Alt places it exactly where the pointer is) and records that staff step.
+      // staff (holding Alt snaps onto nearby ink) and records that staff step.
       const cls = getState().paletteCls;
       const b = d.box;
       if (b.w * xf.s >= 4 && b.h * xf.s >= 4) {

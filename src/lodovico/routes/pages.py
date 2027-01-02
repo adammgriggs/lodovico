@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, Response
 from .. import errors as E
 from .. import ops, tiles
 from ..jobs import Job
-from ..service_models import DetectRequest, PageMeta, PageMove, PageOrder, TurnRequest
+from ..service_models import DetectRequest, PageMeta, PageMove, PageOrder, PagesRemove, TurnRequest
 from .common import PAGE_RE, TILEKEY_RE
 
 from .context import ServiceContext
@@ -182,6 +182,21 @@ def register_pages(app: FastAPI, ctx: ServiceContext) -> None:
         n = ops.remove_page(proj, pid)
         _changed(h, proj)
         return {"removed": pid, "regions_removed": n}
+
+    @app.post("/api/p/{h}/pages/remove")
+    def remove_pages(h: str, req: PagesRemove) -> dict:
+        proj = _project(h)
+        ids = []
+        for pid in req.ids:
+            if not PAGE_RE.match(pid):
+                raise E.UsageError("That page id is not valid.")
+            if pid not in ids:
+                ids.append(pid)
+        total = 0
+        for pid in ids:
+            total += ops.remove_page(proj, pid)
+        _changed(h, proj)
+        return {"removed": ids, "regions_removed": total}
 
     @app.patch("/api/p/{h}/pages/{pid}")
     def patch_page(h: str, pid: str, req: PageMeta) -> dict:

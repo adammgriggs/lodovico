@@ -1,4 +1,4 @@
-// Which confirmed symbols the bottom staff pane shows, and where they sit.
+// Which symbols the bottom staff pane shows, and where they sit.
 //
 // The pane draws one staff line: every confirmed symbol of the current
 // piece, in reading order, including symbols after the one now selected.
@@ -6,6 +6,9 @@
 // symbol on that page's staves. The selected symbol stays marked as the
 // current point, so it can stay highlighted and in the middle of the pane.
 // A symbol counts as confirmed when its status is not "suggested".
+// The currently selected suggestion is drawn as well, in a preview style,
+// using its stored stem direction and staff position. Other suggestions stay
+// off the line.
 // Custos signs are left out: a custos points from the end of one staff
 // to the first note of the next, and Fair copy is one continuous line.
 // Bar lines stay, drawn as full-height strokes at their place on the line.
@@ -16,15 +19,18 @@
 // and the next note sits a little closer after the dot than an ordinary step.
 // A printed accidental sits close to the note after it. A printed
 // accidental before a mensuration sign keeps a wider gap. A clef sits closer
-// to a following key signature. Key-signature accidentals keep the ordinary
-// step, unless a mensuration sign follows.
+// to a following key signature. Key-signature accidentals stack right after
+// the clef, each at its own staff position, with a small LilyPond-style gap
+// of about 0.9 of the accidental's width. They do not take a note-like step.
+// After the last signature accidental the usual gap before the first note
+// stays.
 //
 // The source often reprints the same clef and the same key signature at the
 // start of later staves. Fair copy is one continuous line, so it keeps the
 // opening clef and signature, keeps a later clef or signature only when that
 // value actually changes, and leaves out the repeats.
 import type { Layout, PageReading, Region, ScorePiece, SymbolReading } from "./api";
-import { hasFlippableStem } from "./palette";
+import { boxExtents, hasFlippableStem } from "./palette";
 import { staffAt } from "./snap";
 import { printedStemUp } from "./glyphs/draw";
 import { FOLLOW_SECONDS } from "./viewer/inset";
@@ -47,6 +53,12 @@ export const STAFF_CLEF_STEP = 2.1;
 export const STAFF_CLEF_NOTE_STEP = 2.4;
 /** Tighter gap from a clef to the first key-signature accidental. */
 export const STAFF_CLEF_SIG_STEP = 1.65;
+/**
+ * Gap between two accidentals of one key signature, as a share of the
+ * accidental's width. LilyPond packs a signature this tightly; each sign
+ * keeps its own staff position and does not take a note-like step.
+ */
+export const STAFF_SIG_GAP = 0.9;
 export const STAFF_MAXIMA_STEP = 2.2;
 /** Least space before a wide mensuration or time sign. */
 export const STAFF_TIME_BEFORE_STEP = 1.85;
@@ -95,17 +107,12 @@ export const STAFF_FICTA_SCALE = 0.85;
  *
  * The sharp and the flat are the Parmesan outlines, whose stored boxes give
  * these edges (the sharp runs from -0.44 to 0.44, the flat ends at 0.364).
- * The natural, double sharp and double flat are drawn as plain lines, so
- * their edges are the ends of those lines plus half the line thickness
- * (about 0.06 of the sign's own staff space at the Fair copy size).
+ * The natural is a filled outline whose right stem ends at 1.92.
  */
 const FICTA_BOTTOM_SP: Record<string, number> = {
   s: 0.44,
   f: 0.364,
-  n: 0.759,
-  ss: 0.339,
-  x: 0.339,
-  ff: 0.609,
+  n: 1.92,
 };
 
 /**
@@ -168,6 +175,8 @@ export type StaffMark = {
   carried?: boolean;
   editorialAbove?: string | null;
   current?: boolean;
+  /** Drawn as a preview of the selected suggestion, not yet confirmed. */
+  preview?: boolean;
   /** Printed stem direction. Undefined when it cannot be told, or the mark is not a stemmed note. */
   stemUp?: boolean;
   /** Shared ligature group name, when the person joined this note to its neighbours. */
@@ -189,9 +198,6 @@ const ACC_CLS: Record<string, string> = {
   s: "accid.sharp",
   f: "accid.flat",
   n: "accid.natural",
-  ss: "accid.dblsharp",
-  x: "accid.dblsharp",
-  ff: "accid.dblflat",
 };
 
 /** A suggestion is not yet confirmed. A missing status is treated as confirmed. */
@@ -415,7 +421,8 @@ export function collectStaffLine(opts: {
 
   const consider = (item: WalkItem) => {
     const r = item.region;
-    if (isConfirmed(r) && !omittedFromFairCopy(r.cls)) {
+    const preview = !!(regionId && r.id === regionId && r.status === "suggested");
+    if ((isConfirmed(r) || preview) && !omittedFromFairCopy(r.cls)) {
       shown.push(item);
     } else if (!shown.length && ((r.cls || "").startsWith("clef.") || (r.cls || "").startsWith("accid."))) {
       // An opening clef or key-signature accidental that is still a suggestion
@@ -491,6 +498,10 @@ function markAdvance(cls: string, role: string | undefined, nextCls: string | un
     step = STAFF_AFTER_DOT_STEP;
   } else if (cls.startsWith("accid.") && role !== "signature" && !!nextCls && nextCls.startsWith("note.")) {
     step = STAFF_PRINTED_ACCIDENTAL_STEP;
+  } else if (cls.startsWith("accid.") && role === "signature") {
+    // After the last signature accidental, keep the ordinary gap before the
+    // first note. A following mensuration sign still takes the wider floor.
+    step = STAFF_STEP;
   } else if (isWideTimeSign(cls)) {
     step = STAFF_TIME_STEP;
   }
@@ -571,9 +582,12 @@ function layoutMarks(
     drewClef = true;
   }
   if (carriedSig.length) {
+    let firstCarried = true;
     for (const s of carriedSig) {
       const cls = accidClass(s.acc);
       if (!cls) continue;
+      if (!firstCarried) x += sp * signatureGap(cls) * stretch;
+      firstCarried = false;
       marks.push({
         id: `carried-sig-${s.letter}`,
         pageId: firstShown?.pageId || "",
@@ -582,10 +596,10 @@ function layoutMarks(
         x,
         carried: true,
       });
-      x += sp * 1.3 * stretch;
       drewSig = true;
     }
-    x += sp * 0.4 * stretch;
+    const nextAfterSig = nextDrawnClass(shown, -1);
+    x += sp * markAdvance(accidClass(carriedSig[carriedSig.length - 1].acc) || "accid.flat", "signature", nextAfterSig) * stretch;
   }
 
   // True while we are drawing the accidentals of a signature that did change.
@@ -654,10 +668,17 @@ function layoutMarks(
       x,
       editorialAbove,
       current: r.id === currentId,
+      preview: r.status === "suggested",
       stemUp: stemmed ? printedStemUp(r, headY, corrected) : undefined,
       ligature: (r.cls || "").startsWith("note.") ? (r.ligature || null) : null,
     });
-    x += sp * markAdvance(r.cls || "", rd?.role, nextDrawnClass(shown, i)) * stretch;
+    const nextCls = nextDrawnClass(shown, i);
+    const nextRd = i + 1 < shown.length ? readingOf(readings, shown[i + 1].pageId, shown[i + 1].region.id) : undefined;
+    if (rd?.role === "signature" && nextRd?.role === "signature" && (nextCls || "").startsWith("accid.")) {
+      x += sp * signatureGap(nextCls || r.cls || "accid.flat") * stretch;
+    } else {
+      x += sp * markAdvance(r.cls || "", rd?.role, nextCls) * stretch;
+    }
   }
 
   markLigatureEnds(marks);
@@ -694,8 +715,15 @@ function fictaAboveNote(
 
 function soundingCode(code: string | null | undefined): string | null {
   if (!code) return null;
-  if (code === "x") return "ss";
+  if (code === "x" || code === "ss") return "s";
+  if (code === "ff") return "f";
   return code;
+}
+
+/** Width of one accidental, in staff spaces, used for the signature gap. */
+function signatureGap(cls: string): number {
+  const e = boxExtents(cls);
+  return STAFF_SIG_GAP * (e.left + e.right);
 }
 
 /** In this period a sharp on a signature flat sounds natural, and the reverse. */
@@ -739,10 +767,7 @@ export const STAFF_PANE_TOP_ROOM = 0;
 const FICTA_TOP_SP: Record<string, number> = {
   s: 0.44,
   f: 1.55,
-  n: 0.759,
-  ss: 0.339,
-  x: 0.339,
-  ff: 0.609,
+  n: 1.38,
 };
 
 /**

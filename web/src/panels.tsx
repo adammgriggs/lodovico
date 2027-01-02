@@ -4,12 +4,11 @@
 // re-exports the same names, so the rest of the screens can keep importing
 // from "./panels".
 //
-// The learning-progress drawer is not one of these panes. A button in the
-// Project pane opens it, so the numbers stay one click away without taking
+// The learning-progress drawer is not one of these panes. View › Learning
+// progress opens it, so the numbers stay one click away without taking
 // space from transcription.
 export { PagesPanel } from "./panels/pages";
 export { LicenceBadge } from "./panels/rights";
 export { RegionsPanel } from "./panels/regions";
 export { JobsPanel } from "./panels/jobs";
-export { ProjectPanel } from "./panels/project";
 export { ShortcutsPanel } from "./panels/shortcuts";

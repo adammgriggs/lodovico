@@ -28,8 +28,6 @@ export const PALETTE: PaletteItem[] = [
   { cls: "accid.flat", short: "♭", label: "Flat", group: "Signs" },
   { cls: "accid.sharp", short: "♯", label: "Sharp", group: "Signs" },
   { cls: "accid.natural", short: "♮", label: "Natural", group: "Signs" },
-  { cls: "accid.dblsharp", short: "𝄪", label: "Double sharp", group: "Signs" },
-  { cls: "accid.dblflat", short: "𝄫", label: "Double flat", group: "Signs" },
   { cls: "dot", short: "·", label: "Dot", group: "Signs" },
   { cls: "custos", short: "w", label: "Custos", group: "Signs" },
   { cls: "fermata", short: "Fe", label: "Fermata", group: "Signs" },
@@ -140,8 +138,8 @@ export function boxExtents(cls: string, opts?: { stemUp?: boolean; pos?: number 
   if (base === "clef.G" || base.startsWith("clef.G")) return gClefExtents();
   if (base === "clef.C" || base.startsWith("clef.C")) return { left: 0.7, right: 0.7, above: 1.6, below: 1.6 };
   if (base === "clef.F" || base.startsWith("clef.F")) return { left: 0.7, right: 0.8, above: 1.4, below: 1.8 };
-  if (base === "accid.flat") return { left: 0.45, right: 0.45, above: 1.6, below: 0.5 };
-  if (base === "accid.natural") return { left: 0.35, right: 0.35, above: 1.45, below: 2.05 };
+  if (base === "accid.flat") return { left: 0.29, right: 0.29, above: 1.85, below: 0.36 };
+  if (base === "accid.natural") return { left: 0.25, right: 0.25, above: 1.38, below: 1.92 };
   if (base.startsWith("accid.")) return { left: 0.45, right: 0.45, above: 1.3, below: 1.3 };
   if (base === "rest.semibrevis") return { left: 0.35, right: 0.35, above: 0.12, below: 0.75 };
   // A breve rest fills one staff space from its line up to the next line.

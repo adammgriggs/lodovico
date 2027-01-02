@@ -200,9 +200,9 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .palette .ptitle { font-weight: 600; }
 .palette .pgroup { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding-bottom: 6px; border-bottom: 1px solid #e3e3e3; }
 .palette .pgroup small { color: #777; width: 100%; }
-.palette .pvalue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 4px; width: 100%; }
+.palette .pvalue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 4px; width: 100%; }
 .palette .pvalue-col { display: flex; flex-direction: column; gap: 3px; align-items: stretch; }
-.palette button { min-width: 36px; padding: 1px 3px; font-size: 11px; display: inline-flex; flex-direction: column; align-items: center; gap: 0; }
+.palette button { min-width: 50px; padding: 1px 3px; font-size: 11px; display: inline-flex; flex-direction: column; align-items: center; gap: 0; }
 .palette button .pglyph { display: block; }
 .palette button .tag { font-weight: 600; letter-spacing: .02em; }
 /* Palette drawings use the same filled Parmesan shapes. A stroke on those
@@ -216,6 +216,15 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .palette button.on .shadow-head { fill: #fff; stroke: none; }
 .palette button.on .shadow-ink { stroke: #fff; }
 .palette button.on text.shadow-ink { fill: #fff; stroke: none; }
+.palette-top, .palette-bottom, .palette-title { display: flex; align-items: center; gap: 6px; }
+.palette-top input { flex: 1; }
+.palette-menu { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid #ddd; background: #fff; }
+.palette button.picked { outline: 2px solid #2f5fd0; }
+.palette-more { width: 100%; margin-top: 6px; }
+.palette-more-row { display: flex; justify-content: space-between; gap: 6px; }
+.menu-dialog { width: min(520px, 100%); }
+#lodovico-file-host { position: fixed; right: 12px; bottom: 12px; z-index: 55; max-width: 360px; background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+#lodovico-file-host:not(:has(.lodovico-status:not(:empty))) { display: none; }
 .overlay .layer-score { pointer-events: none; }
 /* Score overlay, also called the glyph overlay: filled note heads and other
    filled shapes keep a see-through fill so the manuscript still shows.
@@ -361,6 +370,9 @@ kbd { display: inline-block; padding: 0 5px; margin: 0 2px; border: 1px solid #c
 .staff-pane-mark { cursor: pointer; }
 .staff-pane-mark.current .shadow-head { fill: #9a3d00; stroke: none; }
 .staff-pane-mark.current .shadow-ink { stroke: #9a3d00; }
+.staff-pane-mark.preview { opacity: .5; }
+.staff-pane-mark.preview .shadow-head { fill: #6b4ea0; fill-opacity: .55; }
+.staff-pane-mark.preview .shadow-ink { stroke: #6b4ea0; stroke-dasharray: 3 2; }
 .staff-pane-editorial .shadow-head { fill: #000; stroke: none; }
 .staff-pane-editorial .shadow-ink { stroke: #000; }
 .staff-pane-bar { stroke: #1a1a1a; stroke-width: 1.2; }

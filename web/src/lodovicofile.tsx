@@ -1,4 +1,4 @@
-// "Save as .lodovico…" and "Open .lodovico…": a whole project in one file, from the Project pane.
+// "Save as .lodovico…" and "Open .lodovico…": a whole project in one file.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, ApiError, uploadWithProgress, type Job, type Upload } from "./api";
 import { openProject, saveDownload } from "./project";

@@ -44,7 +44,7 @@ JSON_ROUTES = [
     ("POST", "/api/p/{h}/regions"), ("PATCH", "/api/p/{h}/regions/r-0001"),
     ("POST", "/api/p/{h}/import/paths"), ("POST", "/api/p/{h}/import/uploads"),
     ("POST", "/api/p/{h}/import/iiif"), ("POST", "/api/p/{h}/validate"), ("PUT", "/api/settings"),
-    ("POST", "/api/p/{h}/export/training"),
+    ("POST", "/api/p/{h}/pages/remove"),
 ]
 
 MALFORMED = [b"", b"{", b"}", b"[]", b"null", b"0", b'"x"', b"{'a':1}", b'{"box": NaN}', b"\xff\xfe\x00",
@@ -179,12 +179,8 @@ def test_reading_and_export_bad_input(env, tmp_path):
     c, h = env
     for pid in ["p-9999", "x", "..", "p-0001%00"]:
         ok_error(c.get(f"/api/p/{h}/pages/{pid}/reading", headers=H))
-    for out in ["relative/dir", "", "\x00", str(tmp_path / "x\x00y"), "~" * 5000]:
-        ok_error(c.post(f"/api/p/{h}/export/training", json={"out": out}, headers=H))
-    proj_dir = c.get(f"/api/p/{h}", headers=H).json()["summary"].get("path")
-    if proj_dir:
-        r = c.post(f"/api/p/{h}/export/training", json={"out": proj_dir + "/sources/ds"}, headers=H)
-        assert r.status_code == 400
+    for ids in [[], [".."], ["p-9999"], "nope"]:
+        ok_error(c.post(f"/api/p/{h}/pages/remove", json={"ids": ids}, headers=H))
 
 
 def test_project_still_valid_after_fuzzing(env):

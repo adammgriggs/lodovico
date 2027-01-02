@@ -16,8 +16,8 @@ const POS_MAX = 20;
 const CLEF_PITCH: Record<string, { letter: string; oct: number }> = {
   C: { letter: "c", oct: 4 }, F: { letter: "f", oct: 3 }, G: { letter: "g", oct: 4 },
 };
-const ACC_CLASS: Record<string, string> = { s: "accid.sharp", f: "accid.flat", n: "accid.natural", ss: "accid.dblsharp", ff: "accid.dblflat" };
-const ACC_ALTER: Record<string, number> = { "accid.sharp": 1, "accid.flat": -1, "accid.natural": 0, "accid.dblsharp": 2, "accid.dblflat": -2 };
+const ACC_CLASS: Record<string, string> = { s: "accid.sharp", f: "accid.flat", n: "accid.natural" };
+const ACC_ALTER: Record<string, number> = { "accid.sharp": 1, "accid.flat": -1, "accid.natural": 0 };
 
 export const DURATIONS: { id: string; label: string }[] = [
   { id: "semifusa", label: "semifusa" },
